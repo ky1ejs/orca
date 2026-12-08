@@ -15,8 +15,11 @@ export const MAX_FAILURES_PER_IP = 30;
 const WINDOW_MS = 15 * 60 * 1000;
 /** Above this many tracked keys, expired ones are swept before adding more. */
 const SWEEP_THRESHOLD = 1000;
-/** Hard cap on tracked keys; the oldest are dropped past it. */
-const MAX_TRACKED_KEYS = 50_000;
+/**
+ * Hard cap on tracked keys; the oldest are dropped past it. Reaching it takes
+ * failures from over 3,000 separate IPs (or IPv6 /64s) inside one window.
+ */
+const MAX_TRACKED_KEYS = 100_000;
 
 interface Window {
   count: number;
@@ -29,8 +32,28 @@ function accountKey(email: string): string {
   return `account:${email.trim().toLowerCase()}`;
 }
 
+/**
+ * IPv4 addresses count one by one. IPv6 counts per /64, since one client
+ * usually holds a whole /64 and could otherwise rotate through it.
+ */
 function ipKey(ip: string): string {
-  return `ip:${ip}`;
+  const address = ip.trim().toLowerCase().split('%')[0];
+  if (!address.includes(':')) return `ip:${address}`;
+  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return `ip:${mapped[1]}`;
+  const [head, tail] = address.split('::');
+  const headGroups = head ? head.split(':') : [];
+  const tailGroups = tail ? tail.split(':') : [];
+  const groups =
+    tail === undefined
+      ? headGroups
+      : [
+          ...headGroups,
+          ...Array<string>(Math.max(0, 8 - headGroups.length - tailGroups.length)).fill('0'),
+          ...tailGroups,
+        ];
+  const prefix = groups.slice(0, 4).map((group) => (parseInt(group, 16) || 0).toString(16));
+  return `ip:${prefix.join(':')}::/64`;
 }
 
 function isExpired(window: Window, now: number): boolean {
@@ -104,9 +127,15 @@ export function recordSignInFailure(attempt: SignInAttempt, now: number = Date.n
   }
 }
 
-/** Clears an account's failures after it signs in. The IP's count stays. */
-export function recordSignInSuccess(email: string): void {
-  failures.delete(accountKey(email));
+/**
+ * After a sign-in succeeds: clears the account's failures, and takes back
+ * the IP's count for this attempt, which `signInWithPassword` counted before
+ * checking. The IP's earlier failures stay.
+ */
+export function recordSignInSuccess({ email, ip }: SignInAttempt, now: number = Date.now()): void {
+  if (email) failures.delete(accountKey(email));
+  const window = ip ? activeWindow(ipKey(ip), now) : undefined;
+  if (window && window.count > 0) window.count -= 1;
 }
 
 type PasswordSignIn = { user: User } | { blocked: string } | { invalid: true };
@@ -115,6 +144,10 @@ type PasswordSignIn = { user: User } | { blocked: string } | { invalid: true };
  * Checks an email and password under the limits: refuses while blocked,
  * counts a wrong email or password as a failure, and clears the account's
  * count on success. Every password sign-in path goes through this.
+ *
+ * The attempt is counted as a failure before the password check and taken
+ * back on success. Counting after the await would let many concurrent
+ * requests all pass the block check before any of them is counted.
  */
 export async function signInWithPassword(
   prisma: PrismaClient,
@@ -123,13 +156,13 @@ export async function signInWithPassword(
   const attempt = { email, ip };
   const blocked = signInBlockedReason(attempt);
   if (blocked) return { blocked };
+  recordSignInFailure(attempt);
 
   const user = email ? await prisma.user.findUnique({ where: { email } }) : null;
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
-    recordSignInFailure(attempt);
     return { invalid: true };
   }
-  recordSignInSuccess(email);
+  recordSignInSuccess(attempt);
   return { user };
 }
 

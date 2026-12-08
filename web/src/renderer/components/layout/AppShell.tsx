@@ -1,4 +1,15 @@
-import { useState, useEffect, useCallback, useMemo, useRef, memo, lazy, Suspense } from 'react';
+import {
+  Component,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  memo,
+  lazy,
+  Suspense,
+  type ReactNode,
+} from 'react';
 import { Download } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { isActiveSessionStatus, SessionStatus } from '../../../shared/session-status.js';
@@ -37,6 +48,26 @@ import { useNarrowScreen } from '../../hooks/useNarrowScreen.js';
 const AgentTerminal = lazy(() =>
   import('../terminal/AgentTerminal.js').then((m) => ({ default: m.AgentTerminal })),
 );
+
+/** Shows a message in the terminal pane if the terminal's code fails to load. */
+class TerminalLoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="p-4 text-body-sm text-fg-muted" data-testid="terminal-load-error">
+          The terminal couldn't load. Restart Orca to try again.
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 interface AppShellProps {
   onLogout: () => void;
@@ -92,16 +123,18 @@ const TerminalPanel = memo(function TerminalPanel({
 }) {
   return (
     <div className="flex-1 overflow-hidden relative">
-      <Suspense fallback={null}>
-        {sessions.map((session) => (
-          <AgentTerminal
-            key={session.id}
-            sessionId={session.id}
-            visible={session.id === activeSessionId}
-            status={session.status}
-          />
-        ))}
-      </Suspense>
+      <TerminalLoadBoundary>
+        <Suspense fallback={null}>
+          {sessions.map((session) => (
+            <AgentTerminal
+              key={session.id}
+              sessionId={session.id}
+              visible={session.id === activeSessionId}
+              status={session.status}
+            />
+          ))}
+        </Suspense>
+      </TerminalLoadBoundary>
     </div>
   );
 });
@@ -432,32 +465,33 @@ export function AppShell({ onLogout }: AppShellProps) {
 
   return (
     <div className="flex h-dvh bg-surface text-fg">
-      {narrowScreen ? (
-        drawerOpen && (
-          <>
-            <div
-              className="fixed inset-0 bg-surface-overlay z-modal-backdrop animate-fade-in"
-              onClick={() => setDrawerOpen(false)}
-              aria-hidden="true"
-              data-testid="sidebar-drawer-backdrop"
-            />
-            <div className="fixed inset-y-0 left-0 z-modal flex max-w-[85vw]">
-              <Sidebar
-                collapsed={false}
-                onToggleCollapse={() => setDrawerOpen(false)}
-                onLogout={onLogout}
-                inDrawer
-              />
-            </div>
-          </>
-        )
-      ) : (
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-          onLogout={onLogout}
+      {narrowScreen && drawerOpen && (
+        <div
+          className="fixed inset-0 bg-surface-overlay z-modal-backdrop animate-fade-in"
+          onClick={() => setDrawerOpen(false)}
+          aria-hidden="true"
+          data-testid="sidebar-drawer-backdrop"
         />
       )}
+      {/* One Sidebar for both layouts, so its expanded sections survive the
+          drawer closing and the window crossing the breakpoint. */}
+      <div
+        className={
+          narrowScreen
+            ? `fixed inset-y-0 left-0 z-modal flex max-w-[85vw] transition-transform ${drawerOpen ? '' : '-translate-x-full invisible'}`
+            : 'contents'
+        }
+        data-testid={narrowScreen ? 'sidebar-drawer' : undefined}
+      >
+        <Sidebar
+          collapsed={!narrowScreen && sidebarCollapsed}
+          onToggleCollapse={
+            narrowScreen ? () => setDrawerOpen(false) : () => setSidebarCollapsed((prev) => !prev)
+          }
+          onLogout={onLogout}
+          inDrawer={narrowScreen}
+        />
+      </div>
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         {updateVersion && platform.kind === 'electron' && (
           <div className="bg-surface-overlay border-b border-edge-subtle text-fg px-4 py-2 text-body-sm flex items-center justify-between shrink-0">

@@ -2,9 +2,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const readToken = vi.fn();
+const storeToken = vi.fn();
+const clearToken = vi.fn();
+let platformKind: 'electron' | 'browser' = 'electron';
 
 vi.mock('../platform/usePlatform.js', () => ({
-  getPlatform: () => ({ kind: 'electron', orca: { auth: { readToken } } }),
+  getPlatform: () =>
+    platformKind === 'electron'
+      ? { kind: 'electron', orca: { auth: { readToken, storeToken, clearToken } } }
+      : { kind: 'browser' },
 }));
 
 const fetchMock = vi.fn();
@@ -19,6 +25,11 @@ afterEach(() => {
   vi.resetModules();
   fetchMock.mockReset();
   readToken.mockReset();
+  storeToken.mockReset();
+  clearToken.mockReset();
+  vi.restoreAllMocks();
+  localStorage.clear();
+  platformKind = 'electron';
 });
 
 async function loadClient() {
@@ -60,5 +71,75 @@ describe('fetchAttachment', () => {
 
     await expect(fetchAttachment('a1')).rejects.toThrow('404');
     expect(onAuthError).not.toHaveBeenCalled();
+  });
+});
+
+describe('session token in the browser', () => {
+  beforeEach(() => {
+    platformKind = 'browser';
+  });
+
+  it('keeps the token in localStorage across page loads', async () => {
+    const first = await loadClient();
+    await first.storeAuthToken('browser-token');
+    expect(localStorage.getItem('orca.authToken')).toBe('browser-token');
+
+    vi.resetModules();
+    const reloaded = await loadClient();
+    expect(await reloaded.getToken()).toBe('browser-token');
+  });
+
+  it('keeps the session in memory when storage refuses the token', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    const { storeAuthToken, getToken } = await loadClient();
+
+    await storeAuthToken('memory-token');
+
+    expect(await getToken()).toBe('memory-token');
+  });
+
+  it('forgets the token on sign-out and when the backend rejects it', async () => {
+    const { storeAuthToken, clearAuthToken, invalidateToken, getToken } = await loadClient();
+
+    await storeAuthToken('t1');
+    await clearAuthToken();
+    expect(localStorage.getItem('orca.authToken')).toBeNull();
+    expect(await getToken()).toBeNull();
+
+    await storeAuthToken('t2');
+    invalidateToken();
+    expect(localStorage.getItem('orca.authToken')).toBeNull();
+    expect(await getToken()).toBeNull();
+  });
+});
+
+describe('session token in the desktop app', () => {
+  it('stores and clears through the main process', async () => {
+    const { storeAuthToken, clearAuthToken, getToken } = await loadClient();
+
+    await storeAuthToken('desktop-token');
+    expect(storeToken).toHaveBeenCalledWith('desktop-token');
+    expect(await getToken()).toBe('desktop-token');
+    expect(readToken).not.toHaveBeenCalled();
+
+    await clearAuthToken();
+    expect(clearToken).toHaveBeenCalled();
+    expect(localStorage.getItem('orca.authToken')).toBeNull();
+  });
+
+  it("keeps the daemon's token when the backend rejects the renderer's", async () => {
+    const { invalidateToken, getToken } = await loadClient();
+    await getToken();
+
+    invalidateToken();
+
+    expect(clearToken).not.toHaveBeenCalled();
+    expect(await getToken()).toBe('session-token');
+    expect(readToken).toHaveBeenCalledTimes(2);
   });
 });

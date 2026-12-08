@@ -22,6 +22,9 @@ on:
 
 concurrency: deploy-web-app
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     # Skipped until the repository variable is set.
@@ -38,6 +41,8 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         with:

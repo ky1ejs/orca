@@ -55,7 +55,7 @@ The renderer also builds as a static site, so you can use Orca from a phone or a
 - `cd web && bun run build:web` builds it into `web/dist/web/`. `VITE_BACKEND_URL` picks the API (default `https://orca-api.fly.dev`).
 - `cd web && bun run dev:web` serves it locally on port 5174, using `web/.env` like the desktop dev build.
 - `.github/workflows/deploy-web-app.yml` deploys it to Cloudflare Workers (static assets, `web/wrangler.json`) on pushes to `main` that touch the renderer. It needs the repository variable `ORCA_WEB_HOSTNAME` (the hostname to serve on, in a zone on the same Cloudflare account) and the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Without `ORCA_WEB_HOSTNAME` the job skips.
-- The browser keeps its sign-in token in `localStorage`. The token is valid for 30 days; signing out removes it.
+- The browser keeps its sign-in token in `localStorage`. Signing out removes it from that browser, but the token itself stays valid until it expires 30 days after sign-in, as in the desktop app: the backend can't revoke one.
 
 ## Development Pre-requisites
 
