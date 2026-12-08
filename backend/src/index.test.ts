@@ -159,6 +159,7 @@ describe('server integration', () => {
     const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`);
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('ok');
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
   });
 
   it('rejects requests without auth token', async () => {
@@ -233,6 +234,26 @@ describe('server integration', () => {
     const errors = res.body.errors as Array<{ message: string }>;
     expect(errors).toBeDefined();
     expect(errors[0].message).toBe('Incorrect email or password.');
+  });
+
+  it('login stops checking passwords after too many failures for one account', async () => {
+    const login = (password: string) =>
+      gql(
+        `mutation Login($email: String!, $password: String!) {
+          login(email: $email, password: $password) { token }
+        }`,
+        undefined,
+        { operationName: 'Login', variables: { email: 'locked-out@orca.local', password } },
+      );
+    for (let i = 0; i < 10; i++) {
+      const res = await login('wrong-password');
+      const errors = res.body.errors as Array<{ extensions: { code: string } }>;
+      expect(errors[0].extensions.code).toBe('UNAUTHENTICATED');
+    }
+    const res = await login('wrong-password');
+    const errors = res.body.errors as Array<{ message: string; extensions: { code: string } }>;
+    expect(errors[0].extensions.code).toBe('RATE_LIMITED');
+    expect(errors[0].message).toMatch(/^Too many failed sign-in attempts/);
   });
 
   it('me query returns current user', async () => {

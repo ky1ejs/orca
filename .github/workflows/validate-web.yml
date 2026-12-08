@@ -74,3 +74,8 @@ jobs:
       - name: Build
         run: bun run build
         working-directory: web
+
+      # Codegen already ran above, so call Vite directly.
+      - name: Build web app
+        run: bunx vite build --config vite.web.config.ts
+        working-directory: web

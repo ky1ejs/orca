@@ -1,7 +1,16 @@
 import { GraphQLError } from 'graphql';
 import type { QueryResolvers, MutationResolvers } from '../__generated__/graphql.js';
-import { hashPassword, verifyPassword } from '../auth/password.js';
+import { hashPassword } from '../auth/password.js';
 import { signJwt } from '../auth/jwt.js';
+import {
+  recordSignInFailure,
+  signInBlockedReason,
+  signInWithPassword,
+} from '../auth/sign-in-limiter.js';
+
+function rateLimited(message: string): GraphQLError {
+  return new GraphQLError(message, { extensions: { code: 'RATE_LIMITED' } });
+}
 
 function generateDefaultSlug(name: string): string {
   let slug = name
@@ -45,20 +54,18 @@ export const authResolvers = {
   } satisfies Pick<QueryResolvers, 'me'>,
   Mutation: {
     login: async (_parent, args, context) => {
-      const user = await context.prisma.user.findUnique({
-        where: { email: args.email },
+      const result = await signInWithPassword(context.prisma, {
+        email: args.email,
+        password: args.password,
+        ip: context.clientIp,
       });
-      if (!user) {
+      if ('blocked' in result) throw rateLimited(result.blocked);
+      if ('invalid' in result) {
         throw new GraphQLError('Incorrect email or password.', {
           extensions: { code: 'UNAUTHENTICATED' },
         });
       }
-      const valid = await verifyPassword(args.password, user.passwordHash);
-      if (!valid) {
-        throw new GraphQLError('Incorrect email or password.', {
-          extensions: { code: 'UNAUTHENTICATED' },
-        });
-      }
+      const { user } = result;
       const token = await signJwt({ sub: user.id, email: user.email });
 
       // Fetch workspaces via membership
@@ -86,7 +93,13 @@ export const authResolvers = {
     register: async (_parent, args, context) => {
       const { email, name, password, inviteCode } = args.input;
 
+      // Wrong invite codes count against the IP, so the code can't be guessed.
+      const attempt = { ip: context.clientIp };
+      const blocked = signInBlockedReason(attempt);
+      if (blocked) throw rateLimited(blocked);
+
       if (!process.env.INVITE_CODE || inviteCode !== process.env.INVITE_CODE) {
+        recordSignInFailure(attempt);
         throw new GraphQLError('Invalid invite code.', {
           extensions: { code: 'FORBIDDEN' },
         });

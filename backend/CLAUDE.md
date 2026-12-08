@@ -72,7 +72,7 @@ src/
 ├── pubsub.ts                  — Pub/Sub for subscriptions
 ├── api/v1/                    — Public API for other services, authenticated with API keys (see docs/api.md)
 ├── attachments/               — Task attachment storage (S3 or a local folder) and GET /attachments/:id
-├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts)
+├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
 ├── db/                        — Prisma client init; task number allocation (task-number.ts)
 ├── mcp/
 │   ├── server.ts              — Remote MCP endpoint (`/mcp`, Streamable HTTP, OAuth or JWT auth)
@@ -103,6 +103,10 @@ src/
 - **Pattern**: `*.test.ts` co-located next to source files
 - **Run**: `bun run test`
 - The OAuth browser test in `src/index.test.ts` drives Chrome through `playwright-core` (`channel: 'chrome'`, or `CHROME_PATH`). It is skipped locally when Chrome can't start, and fails in CI.
+
+## Sign-in attempt limits
+
+`auth/sign-in-limiter.ts` counts failed sign-ins in memory over a 15-minute window: 10 per email and 30 per client IP (per /64 for IPv6). Once either limit is reached, `login`, `register` (wrong invite code, per IP) and the OAuth authorize form refuse further attempts with code `RATE_LIMITED` until the window ends. A successful sign-in clears that email's count. Password sign-ins go through `signInWithPassword`, which checks, counts and clears in one place; a new password sign-in path should call it too. It counts each attempt before the password check and takes the count back on success, so concurrent requests can't all slip past the limit. The client IP comes from Fly's `Fly-Client-IP` header, so the per-IP limit applies only behind Fly. Counts live in process memory: they reset on restart and are kept per machine.
 
 ## Schema Workflow
 

@@ -5,6 +5,7 @@ import { schema } from './schema/index.js';
 import { prisma } from './db/client.js';
 import { pubsub } from './pubsub.js';
 import { verifyJwt } from './auth/jwt.js';
+import { clientIpFromRequest } from './auth/sign-in-limiter.js';
 import { handleGitHubWebhook } from './webhooks/github.js';
 import { handleGitHubCallback } from './webhooks/github-callback.js';
 import { handleGitHubOAuthCallback } from './webhooks/github-oauth.js';
@@ -59,17 +60,21 @@ const yoga = createYoga({
   cors: { origin: '*', credentials: true },
   plugins: [useAuth()],
   context: async ({ request }): Promise<ServerContext> => {
-    const loaders = createLoaders(prisma);
+    const base = {
+      prisma,
+      pubsub,
+      userId: '',
+      loaders: createLoaders(prisma),
+      clientIp: clientIpFromRequest(request),
+    };
     const header = request.headers.get('authorization');
-    if (!header) {
-      return { prisma, pubsub, userId: '', loaders };
-    }
+    if (!header) return base;
     const token = header.replace('Bearer ', '');
     try {
       const payload = await verifyJwt(token);
-      return { prisma, pubsub, userId: payload.sub, loaders };
+      return { ...base, userId: payload.sub };
     } catch {
-      return { prisma, pubsub, userId: '', loaders };
+      return base;
     }
   },
   graphqlEndpoint: '/graphql',
@@ -129,7 +134,11 @@ const server = Bun.serve({
   async fetch(request, server) {
     const url = new URL(request.url);
     if (url.pathname === '/health') {
-      return new Response('ok', { status: 200 });
+      // The browser build of the web app polls this from another origin.
+      return new Response('ok', {
+        status: 200,
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
     }
     if (url.pathname === '/webhooks/github' && request.method === 'POST') {
       return handleGitHubWebhook(request);

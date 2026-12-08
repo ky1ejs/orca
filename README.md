@@ -11,11 +11,12 @@ Orca brings project management and agent orchestration into one tool.
 ## Why is Orca?
 
 ### The problem
-Paralellizing your work across multiple AI agents in multiple terminal tabs, tools and web apps doesn't scale. 
 
-You lose track of what each agent is doing, which ones need input, and how their work maps to you projects and the bigger picture. 
+Paralellizing your work across multiple AI agents in multiple terminal tabs, tools and web apps doesn't scale.
 
-Existing project management tools (e.g. Linear, Jira, Asana) are the natural home of context and metadata for what work is being carried out by whom, but they can't show you a live view of both your local agents and your background agents. 
+You lose track of what each agent is doing, which ones need input, and how their work maps to you projects and the bigger picture.
+
+Existing project management tools (e.g. Linear, Jira, Asana) are the natural home of context and metadata for what work is being carried out by whom, but they can't show you a live view of both your local agents and your background agents.
 
 Orca aims to solve this problem in one common interface so you can see where best to direct your attention while agents do thy bidding.
 
@@ -25,7 +26,8 @@ Orca aims to solve this problem in one common interface so you can see where bes
 Orca treats agent sessions as first-class objects tied to tasks and offer a integrated terminal experience for managing local agents. Every session has a status, a terminal, and a place in your project hierarchy.
 
 **Automate the admin of project management**<br>
-Orca injects context into both local and background agents sessions so that agents can: 
+Orca injects context into both local and background agents sessions so that agents can:
+
 - report progress
 - create relationships and add to context in the wider work
 - break bigger chunks of work into smaller tasks that in turn can be assigned to agents and monitored
@@ -45,6 +47,15 @@ Orca injects context into both local and background agents sessions so that agen
 - Onboarding wizard: Welcome, Create Project, Create Task, Open Terminal
 - Diagnostics export (ZIP with system info, daemon logs, main process logs)
 - Keyboard shortcuts with context-aware disabling (disabled when terminal is focused)
+
+## Web App
+
+The renderer also builds as a static site, so you can use Orca from a phone or any browser: tasks, projects, initiatives and workspace settings, including API keys. Terminals, worktrees and the local daemon stay desktop-only.
+
+- `cd web && bun run build:web` builds it into `web/dist/web/`. `VITE_BACKEND_URL` picks the API (default `https://orca-api.fly.dev`).
+- `cd web && bun run dev:web` serves it locally on port 5174, using `web/.env` like the desktop dev build.
+- `.github/workflows/deploy-web-app.yml` deploys it to Cloudflare Workers (static assets, `web/wrangler.json`) on pushes to `main` that touch the renderer. It needs the repository variable `ORCA_WEB_HOSTNAME` (the hostname to serve on, in a zone on the same Cloudflare account) and the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Without `ORCA_WEB_HOSTNAME` the job skips.
+- The browser keeps its sign-in token in `localStorage`. Signing out removes it from that browser, but the token itself stays valid until it expires 30 days after sign-in, as in the desktop app: the backend can't revoke one.
 
 ## Development Pre-requisites
 
@@ -85,8 +96,8 @@ cd ..
 ### 4. Generate code
 
 ```bash
-cd backend && bun run codegen 
-cd web && bun run codegen 
+cd backend && bun run codegen
+cd web && bun run codegen
 ```
 
 ### 5. Start the app
@@ -97,6 +108,7 @@ cd web && bun bun run dev
 ```
 
 ## Testing
+
 ### For browser testing (without Electron)
 
 If you want to test the UI in a regular browser via the Vite dev server:
@@ -105,7 +117,6 @@ If you want to test the UI in a regular browser via the Vite dev server:
 2. Open `http://localhost:5173` in your browser — you'll be authenticated as the dev user.
 
 ## Architecture
-
 
 ### Overview
 
@@ -199,6 +210,8 @@ Agents reach Orca data through MCP. The desktop app serves a local MCP server to
 | `cd web && bun run dev`       | Start Electron client only           |
 | `cd web && bun run build`     | Build the Electron app               |
 | `cd web && bun run build:mac` | Build macOS distribution (DMG + zip) |
+| `cd web && bun run dev:web`   | Serve the browser build locally      |
+| `cd web && bun run build:web` | Build the browser app (`dist/web/`)  |
 
 ### Running checks
 

@@ -10,6 +10,7 @@ export default [
       '**/dist/**',
       '**/out/**',
       '**/.vite/**',
+      '**/.wrangler/**',
       '**/__generated__/**',
     ],
   },

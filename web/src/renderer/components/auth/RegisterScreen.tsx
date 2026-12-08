@@ -47,7 +47,7 @@ export function RegisterScreen({ onRegister, onBack }: RegisterScreenProps) {
         const code = gqlError?.extensions?.code;
         if (code === 'FORBIDDEN') {
           setError('Invalid invite code.');
-        } else if (code === 'BAD_USER_INPUT') {
+        } else if (code === 'BAD_USER_INPUT' || code === 'RATE_LIMITED') {
           setError(gqlError.message);
         } else {
           setError('Something went wrong. Please try again.');
@@ -71,7 +71,7 @@ export function RegisterScreen({ onRegister, onBack }: RegisterScreenProps) {
   }
 
   return (
-    <div className="flex h-screen items-center justify-center bg-surface text-fg">
+    <div className="flex h-dvh items-center justify-center bg-surface text-fg">
       <div className="w-full max-w-sm px-6">
         <h1 className="text-heading-lg font-bold text-center mb-8">Orca</h1>
         <form onSubmit={handleSubmit} className="space-y-4">

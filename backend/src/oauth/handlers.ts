@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { SignJWT, jwtVerify } from 'jose';
 import { getSecret } from '../auth/jwt.js';
-import { verifyPassword } from '../auth/password.js';
+import { clientIpFromRequest, signInWithPassword } from '../auth/sign-in-limiter.js';
 import { escapeHtml } from '../webhooks/render-page.js';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
@@ -352,11 +352,14 @@ export async function authorizePost(request: Request, prisma: PrismaClient): Pro
 
   const email = form.get('email')?.trim() ?? '';
   const password = form.get('password') ?? '';
-  const user = email ? await prisma.user.findUnique({ where: { email } }) : null;
-  const valid = user ? await verifyPassword(password, user.passwordHash) : false;
-  if (!user || !valid) {
-    return loginForm(req, sealed, 'Incorrect email or password.', email);
-  }
+  const result = await signInWithPassword(prisma, {
+    email,
+    password,
+    ip: clientIpFromRequest(request),
+  });
+  if ('blocked' in result) return loginForm(req, sealed, result.blocked, email);
+  if ('invalid' in result) return loginForm(req, sealed, 'Incorrect email or password.', email);
+  const { user } = result;
 
   const code = randomToken();
   await prisma.oAuthAuthorizationCode.create({

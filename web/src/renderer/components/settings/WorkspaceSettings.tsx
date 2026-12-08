@@ -9,6 +9,7 @@ import { AppearanceSettings } from './AppearanceSettings.js';
 import { IntegrationsSettings } from './IntegrationsSettings.js';
 import { DaemonSettings } from './DaemonSettings.js';
 import { ApiKeysSettings } from './ApiKeysSettings.js';
+import { usePlatform } from '../../platform/usePlatform.js';
 
 type Tab =
   | 'general'
@@ -25,6 +26,7 @@ export function WorkspaceSettings() {
   const { updateWorkspace, fetching: updating } = useUpdateWorkspace();
   const { deleteWorkspace, fetching: deleting } = useDeleteWorkspace();
   const { navigate } = useNavigation();
+  const isDesktop = usePlatform().kind === 'electron';
 
   const [activeTab, setActiveTab] = useState<Tab>('general');
   const [name, setName] = useState(currentWorkspace?.name ?? '');
@@ -90,29 +92,30 @@ export function WorkspaceSettings() {
   // If the user stops being an owner (a role change, or a switch to another
   // workspace) while the tab is open, fall back to General.
   const isOwner = currentWorkspace.role === 'OWNER';
-  const selectedTab: Tab = activeTab === 'apiKeys' && !isOwner ? 'general' : activeTab;
 
+  // Terminal and daemon settings only exist in the desktop app.
   const tabs: { key: Tab; label: string }[] = [
     { key: 'general', label: 'General' },
     { key: 'members', label: 'Members' },
     { key: 'labels', label: 'Labels' },
     { key: 'integrations', label: 'Integrations' },
     ...(isOwner ? [{ key: 'apiKeys' as const, label: 'API Keys' }] : []),
-    { key: 'terminal', label: 'Terminal' },
+    ...(isDesktop ? [{ key: 'terminal' as const, label: 'Terminal' }] : []),
     { key: 'appearance', label: 'Appearance' },
-    { key: 'daemon', label: 'Daemon' },
+    ...(isDesktop ? [{ key: 'daemon' as const, label: 'Daemon' }] : []),
   ];
+  const selectedTab: Tab = tabs.some((t) => t.key === activeTab) ? activeTab : 'general';
 
   return (
-    <div className="max-w-2xl mx-auto p-8">
+    <div className="max-w-2xl mx-auto p-4 md:p-8">
       <h1 className="text-heading-md font-semibold text-fg mb-6">Workspace Settings</h1>
 
-      <div className="flex gap-4 border-b border-edge mb-6">
+      <div className="flex gap-4 border-b border-edge mb-6 overflow-x-auto">
         {tabs.map((item) => (
           <button
             key={item.key}
             onClick={() => setActiveTab(item.key)}
-            className={`pb-2 text-label-md transition-colors ${
+            className={`pb-2 text-label-md transition-colors whitespace-nowrap ${
               selectedTab === item.key
                 ? 'text-fg border-b-2 border-fg'
                 : 'text-fg-muted hover:text-fg-muted'

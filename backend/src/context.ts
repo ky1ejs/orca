@@ -9,4 +9,6 @@ export interface ServerContext {
   pubsub: PubSubLike;
   userId: string;
   loaders: Loaders;
+  /** The client's IP for HTTP requests behind Fly's proxy; used to limit sign-in attempts. */
+  clientIp?: string | null;
 }

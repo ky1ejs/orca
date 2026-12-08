@@ -28,13 +28,38 @@ export function setOnAuthError(cb: () => void) {
   onAuthError = cb;
 }
 
-async function getToken(): Promise<string | null> {
+/**
+ * Where the web app keeps the session token. The desktop app keeps it in the
+ * main process (safeStorage) instead. Storage can throw (Safari private mode,
+ * storage disabled); then only `cachedToken` holds it, until the page closes.
+ */
+const BROWSER_TOKEN_KEY = 'orca.authToken';
+
+function browserStorage(use: (storage: Storage) => void): void {
+  try {
+    use(localStorage);
+  } catch {
+    // Storage unavailable.
+  }
+}
+
+function readBrowserToken(): string | null {
+  let stored: string | null = null;
+  browserStorage((storage) => (stored = storage.getItem(BROWSER_TOKEN_KEY)));
+  if (stored) return stored;
+  // `bun run dev` in a browser signs in as the dev user through web/.env.
+  // Production builds ignore it (and the web build refuses to include one).
+  return import.meta.env.DEV ? (import.meta.env.VITE_AUTH_TOKEN ?? null) : null;
+}
+
+/** The session token, read from wherever this platform keeps it. */
+export async function getToken(): Promise<string | null> {
   if (cachedToken) return cachedToken;
   const platform = getPlatform();
   if (platform.kind === 'electron') {
     cachedToken = await platform.orca.auth.readToken();
   } else {
-    cachedToken = import.meta.env.VITE_AUTH_TOKEN ?? null;
+    cachedToken = readBrowserToken();
   }
   return cachedToken;
 }
@@ -44,10 +69,37 @@ export function clearCachedToken() {
 }
 
 export async function storeAuthToken(token: string) {
-  clearCachedToken();
+  cachedToken = token;
   const platform = getPlatform();
   if (platform.kind === 'electron') {
     await platform.orca.auth.storeToken(token);
+  } else {
+    browserStorage((storage) => storage.setItem(BROWSER_TOKEN_KEY, token));
+  }
+}
+
+/** Forgets the session token: on sign-out, or when the backend rejects it. */
+export async function clearAuthToken() {
+  clearCachedToken();
+  const platform = getPlatform();
+  if (platform.kind === 'electron') {
+    await platform.orca.auth.clearToken();
+  } else {
+    browserStorage((storage) => storage.removeItem(BROWSER_TOKEN_KEY));
+  }
+}
+
+/** Drops a token the backend rejected, so the next sign-in starts fresh. */
+export function invalidateToken() {
+  if (getPlatform().kind === 'electron') {
+    // Do NOT clear the daemon's auth token here — it serves MCP sessions
+    // that run independently of the renderer. The daemon token is only
+    // cleared on explicit logout (clearAuthToken).
+    clearCachedToken();
+  } else {
+    // The browser keeps nothing else that uses the token, so forget it;
+    // otherwise a reload would sign in with the rejected token again.
+    void clearAuthToken();
   }
 }
 
