@@ -160,19 +160,21 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
                   data-testid="onboarding-project-description"
                 />
               </div>
-              <div>
-                <label className="block text-label-md font-medium text-fg-muted mb-1">
-                  Default Directory
-                </label>
-                <input
-                  type="text"
-                  value={defaultDirectory}
-                  onChange={(e) => setDefaultDirectory(e.target.value)}
-                  placeholder="e.g., /Users/you/projects/my-app"
-                  className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-label-md focus:outline-none focus:border-edge-subtle font-mono"
-                  data-testid="onboarding-default-dir"
-                />
-              </div>
+              {platform.kind === 'electron' && (
+                <div>
+                  <label className="block text-label-md font-medium text-fg-muted mb-1">
+                    Default Directory
+                  </label>
+                  <input
+                    type="text"
+                    value={defaultDirectory}
+                    onChange={(e) => setDefaultDirectory(e.target.value)}
+                    placeholder="e.g., /Users/you/projects/my-app"
+                    className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-label-md focus:outline-none focus:border-edge-subtle font-mono"
+                    data-testid="onboarding-default-dir"
+                  />
+                </div>
+              )}
               <div className="flex gap-3">
                 <button
                   onClick={() => setStep('welcome')}

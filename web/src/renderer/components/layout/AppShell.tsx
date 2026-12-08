@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo, lazy, Suspense } from 'react';
 import { Download } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { isActiveSessionStatus, SessionStatus } from '../../../shared/session-status.js';
@@ -16,7 +16,6 @@ import { useWorkspace } from '../../workspace/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { useTerminalSessions, type TerminalSessionInfo } from '../../hooks/useTerminalSessions.js';
 import { useBootstrapStatus } from '../../hooks/useBootstrapStatus.js';
-import { AgentTerminal } from '../terminal/AgentTerminal.js';
 import { TerminalTabs } from '../terminal/TerminalTabs.js';
 import { TerminalPRStatusBar } from '../terminal/TerminalPRStatusBar.js';
 import { TerminalSetupView } from '../terminal/TerminalSetupView.js';
@@ -31,6 +30,13 @@ import { CommandPalette } from '../command-palette/CommandPalette.js';
 import { usePreferences } from '../../preferences/context.js';
 import { useResizablePanel } from '../../hooks/useResizablePanel.js';
 import { usePlatform } from '../../platform/usePlatform.js';
+import { useNarrowScreen } from '../../hooks/useNarrowScreen.js';
+
+// Terminals exist only in the desktop app. Loading xterm.js on demand keeps
+// it out of the web app's bundle.
+const AgentTerminal = lazy(() =>
+  import('../terminal/AgentTerminal.js').then((m) => ({ default: m.AgentTerminal })),
+);
 
 interface AppShellProps {
   onLogout: () => void;
@@ -86,14 +92,16 @@ const TerminalPanel = memo(function TerminalPanel({
 }) {
   return (
     <div className="flex-1 overflow-hidden relative">
-      {sessions.map((session) => (
-        <AgentTerminal
-          key={session.id}
-          sessionId={session.id}
-          visible={session.id === activeSessionId}
-          status={session.status}
-        />
-      ))}
+      <Suspense fallback={null}>
+        {sessions.map((session) => (
+          <AgentTerminal
+            key={session.id}
+            sessionId={session.id}
+            visible={session.id === activeSessionId}
+            status={session.status}
+          />
+        ))}
+      </Suspense>
     </div>
   );
 });
@@ -156,6 +164,9 @@ export function AppShell({ onLogout }: AppShellProps) {
   const { sessions, refresh } = useTerminalSessions(taskId);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // On a narrow screen the sidebar is a drawer, closed until the menu opens it.
+  const narrowScreen = useNarrowScreen();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const { terminalPanelHeight, setTerminalPanelHeight } = usePreferences();
   const { handleProps: resizeHandleProps, isDragging: isResizingTerminal } = useResizablePanel({
     height: terminalPanelHeight,
@@ -188,6 +199,20 @@ export function AppShell({ onLogout }: AppShellProps) {
       setActiveSessionId(null);
     }
   }, [sessions, activeSessionId]);
+
+  // Picking a page in the drawer closes it.
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [current]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen]);
 
   // Listen for auto-update readiness
   useEffect(() => {
@@ -388,7 +413,7 @@ export function AppShell({ onLogout }: AppShellProps) {
 
   if (showOnboarding) {
     return (
-      <div className="flex h-screen bg-surface text-fg">
+      <div className="flex h-dvh bg-surface text-fg">
         <OnboardingFlow onComplete={handleOnboardingComplete} />
         <KeyboardShortcutHelp
           shortcuts={displayShortcuts}
@@ -406,13 +431,34 @@ export function AppShell({ onLogout }: AppShellProps) {
   }
 
   return (
-    <div className="flex h-screen bg-surface text-fg">
-      <Sidebar
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-        onLogout={onLogout}
-      />
-      <div className="flex-1 flex flex-col overflow-hidden">
+    <div className="flex h-dvh bg-surface text-fg">
+      {narrowScreen ? (
+        drawerOpen && (
+          <>
+            <div
+              className="fixed inset-0 bg-surface-overlay z-modal-backdrop animate-fade-in"
+              onClick={() => setDrawerOpen(false)}
+              aria-hidden="true"
+              data-testid="sidebar-drawer-backdrop"
+            />
+            <div className="fixed inset-y-0 left-0 z-modal flex max-w-[85vw]">
+              <Sidebar
+                collapsed={false}
+                onToggleCollapse={() => setDrawerOpen(false)}
+                onLogout={onLogout}
+                inDrawer
+              />
+            </div>
+          </>
+        )
+      ) : (
+        <Sidebar
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          onLogout={onLogout}
+        />
+      )}
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         {updateVersion && platform.kind === 'electron' && (
           <div className="bg-surface-overlay border-b border-edge-subtle text-fg px-4 py-2 text-body-sm flex items-center justify-between shrink-0">
             <span>Orca v{updateVersion} is ready to install.</span>
@@ -426,7 +472,7 @@ export function AppShell({ onLogout }: AppShellProps) {
           </div>
         )}
         <TaskHeaderProvider>
-          <PageHeader />
+          <PageHeader onOpenMenu={narrowScreen ? () => setDrawerOpen(true) : undefined} />
           <main className="flex-1 overflow-y-auto">
             <MainContent sessions={sessions} refreshSessions={refresh} />
           </main>

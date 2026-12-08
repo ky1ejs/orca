@@ -14,6 +14,8 @@
     "dev": "bun run setup && bun run build:daemon && electron-vite dev",
     "build": "bun run setup && electron-vite build && bun run build:daemon",
     "build:daemon": "node scripts/build-daemon.mjs",
+    "dev:web": "bun run codegen && vite --config vite.web.config.ts",
+    "build:web": "bun run codegen && vite build --config vite.web.config.ts",
     "typecheck": "bun run codegen && tsc --noEmit",
     "test": "bun run setup && ELECTRON_RUN_AS_NODE=1 electron ./node_modules/.bin/vitest run",
     "validate": "bun run lint && bun run format:check && bun run knip && bun run typecheck && bun run test && bun run build",
@@ -79,6 +81,7 @@
     "prettier": "^3.5.3",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.8.2",
+    "vite": "^7.3.1",
     "vitest": "^3.0.9",
     "wonka": "^6.3.5"
   },

@@ -10,6 +10,7 @@ import {
   Target,
   User,
   GitFork,
+  X,
 } from 'lucide-react';
 import { useNavigation } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
@@ -167,9 +168,11 @@ interface SidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   onLogout: () => void;
+  /** Shown as a drawer on a narrow screen, where the toggle closes it. */
+  inDrawer?: boolean;
 }
 
-export function Sidebar({ collapsed, onToggleCollapse, onLogout }: SidebarProps) {
+export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: SidebarProps) {
   const { currentWorkspace } = useWorkspace();
   const {
     workspace,
@@ -216,6 +219,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout }: SidebarProps)
   const mcpConnected = daemonConnected && daemonStatus?.mcpServerPort != null;
 
   const platform = usePlatform();
+  const isDesktop = platform.kind === 'electron';
   const handleCloseActiveTerminal = useCallback(
     async (entry: ActiveTerminalEntry) => {
       if (platform.kind !== 'electron') return;
@@ -259,8 +263,8 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout }: SidebarProps)
         )}
         <div className="mt-auto">
           <StatusLightsCollapsed
-            daemon={daemonConnected}
-            mcpServer={mcpConnected}
+            daemon={isDesktop ? daemonConnected : undefined}
+            mcpServer={isDesktop ? mcpConnected : undefined}
             backend={backendConnected}
           />
         </div>
@@ -285,10 +289,10 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout }: SidebarProps)
           <button
             onClick={onToggleCollapse}
             className="text-fg-faint hover:text-fg-muted transition-colors p-1"
-            aria-label="Collapse sidebar"
+            aria-label={inDrawer ? 'Close menu' : 'Collapse sidebar'}
             data-testid="sidebar-collapse-btn"
           >
-            <PanelLeft className={iconSize.sm} />
+            {inDrawer ? <X className={iconSize.sm} /> : <PanelLeft className={iconSize.sm} />}
           </button>
         </div>
       </div>
@@ -319,18 +323,20 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout }: SidebarProps)
               </span>
             )}
           </button>
-          <button
-            onClick={() => navigate({ view: 'worktrees' })}
-            className={`w-full text-left px-3 py-1.5 text-body-sm rounded transition-colors flex items-center gap-1.5 ${
-              current.view === 'worktrees'
-                ? 'bg-surface-inset text-fg'
-                : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
-            }`}
-            data-testid="sidebar-worktrees-btn"
-          >
-            <GitFork className={iconSize.sm} />
-            Worktrees
-          </button>
+          {isDesktop && (
+            <button
+              onClick={() => navigate({ view: 'worktrees' })}
+              className={`w-full text-left px-3 py-1.5 text-body-sm rounded transition-colors flex items-center gap-1.5 ${
+                current.view === 'worktrees'
+                  ? 'bg-surface-inset text-fg'
+                  : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
+              }`}
+              data-testid="sidebar-worktrees-btn"
+            >
+              <GitFork className={iconSize.sm} />
+              Worktrees
+            </button>
+          )}
         </div>
         {inboxTasks.length > 0 && (
           <div className="mb-2">
@@ -511,8 +517,8 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout }: SidebarProps)
         </div>
         <div className="border-t border-edge">
           <StatusLights
-            daemon={daemonConnected}
-            mcpServer={mcpConnected}
+            daemon={isDesktop ? daemonConnected : undefined}
+            mcpServer={isDesktop ? mcpConnected : undefined}
             backend={backendConnected}
           />
           <div className="px-3 pb-2 text-label-xs text-fg-faint">

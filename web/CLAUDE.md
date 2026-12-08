@@ -23,6 +23,8 @@ bun run setup
 | `bun run dev`              | Setup + build daemon + start electron-vite dev server             |
 | `bun run build`            | Setup + electron-vite build + build daemon                        |
 | `bun run build:mac`        | Build + package macOS app (dmg, zip)                              |
+| `bun run dev:web`          | Codegen + serve the browser build on port 5174                    |
+| `bun run build:web`        | Codegen + build the browser app into `dist/web/`                  |
 | `bun run build:daemon`     | Build daemon bundle (`out/daemon/index.js`)                       |
 | `bun run lint`             | ESLint check                                                      |
 | `bun run lint:fix`         | ESLint auto-fix                                                   |
@@ -105,7 +107,11 @@ src/
 
 ### Platform boundary (browser vs. Electron)
 
-`window.orca` is typed as optional (`OrcaAPI | undefined`). The renderer must access it through `usePlatform()` (or `getPlatform()` in non-React modules) from `src/renderer/platform/usePlatform.ts`, which returns a discriminated union `{ kind: 'electron'; orca } | { kind: 'browser' }`. Branch on `kind` and provide a degraded value (empty list, no-op, etc.) for the browser case. For features that genuinely cannot run in a browser (terminal pane, daemon settings, worktrees view), render `<DesktopOnlyPlaceholder feature="…" />`. Adding a new `window.orca.*` call without going through this boundary is a TypeScript error, not a runtime crash.
+`window.orca` is typed as optional (`OrcaAPI | undefined`). The renderer must access it through `usePlatform()` (or `getPlatform()` in non-React modules) from `src/renderer/platform/usePlatform.ts`, which returns a discriminated union `{ kind: 'electron'; orca } | { kind: 'browser' }`. Branch on `kind` and provide a degraded value (empty list, no-op, etc.) for the browser case. For features that genuinely cannot run in a browser (terminal pane, daemon settings, worktrees view), render `<DesktopOnlyPlaceholder feature="…" />`. Adding a new `window.orca.*` call without going through this boundary is a TypeScript error, not a runtime crash. Controls for desktop-only features (the Worktrees button, daemon and MCP status lights, the Terminal and Daemon settings tabs, the onboarding default directory) are hidden in the browser rather than shown as placeholders. `AgentTerminal` is loaded with `React.lazy`, so the browser build keeps xterm in a separate chunk.
+
+### Browser build
+
+`vite.web.config.ts` builds the renderer alone into `dist/web/` for the web app. It shares `build-config.ts` (backend URL, build defines, CSP) with `electron.vite.config.ts`. The build writes a Cloudflare `_headers` file with the CSP and other security headers, and refuses to run when `VITE_AUTH_TOKEN` is set, so a dev token never ships in the bundle; it also ignores `web/.env`. In the browser, `graphql/client.ts` stores the sign-in token in `localStorage` (`orca.authToken`) and falls back to memory when storage is blocked. Below 768px wide, `AppShell` shows the sidebar as a drawer opened from `PageHeader`'s menu button. `wrangler.json` is the Workers static-assets config; `.github/workflows/deploy-web-app.yml` adds the custom domain from the `ORCA_WEB_HOSTNAME` repository variable and deploys.
 
 The daemon survives Electron quit and restarts. On quit, Electron disconnects but does not shut the daemon down — the daemon's 5-minute idle timeout handles cleanup when no clients are connected and no sessions are active. Dev instances (`bun run dev`) use a separate daemon directory (`~/.orca-dev/`) for full isolation from the production app.
 
@@ -130,12 +136,15 @@ The daemon survives Electron quit and restarts. On quit, Electron disconnects bu
 
 ## Key Files
 
-| File                         | Purpose                                |
-| ---------------------------- | -------------------------------------- |
-| `electron.vite.config.ts`    | Build config for main/preload/renderer |
-| `electron-builder.yml`       | App packaging config                   |
-| `drizzle.config.ts`          | Drizzle ORM migration config           |
-| `vitest.config.ts`           | Test runner config                     |
-| `codegen.ts`                 | GraphQL codegen config                 |
-| `scripts/rebuild-native.mjs` | Rebuild native modules for Electron    |
-| `scripts/build-daemon.mjs`   | Build daemon bundle with esbuild       |
+| File                         | Purpose                                 |
+| ---------------------------- | --------------------------------------- |
+| `electron.vite.config.ts`    | Build config for main/preload/renderer  |
+| `vite.web.config.ts`         | Build config for the browser app        |
+| `build-config.ts`            | Shared backend URL, defines and CSP     |
+| `wrangler.json`              | Cloudflare Workers static-assets config |
+| `electron-builder.yml`       | App packaging config                    |
+| `drizzle.config.ts`          | Drizzle ORM migration config            |
+| `vitest.config.ts`           | Test runner config                      |
+| `codegen.ts`                 | GraphQL codegen config                  |
+| `scripts/rebuild-native.mjs` | Rebuild native modules for Electron     |
+| `scripts/build-daemon.mjs`   | Build daemon bundle with esbuild        |
