@@ -31,6 +31,11 @@ import { TerminalTabs } from '../terminal/TerminalTabs.js';
 import { TerminalPRStatusBar } from '../terminal/TerminalPRStatusBar.js';
 import { TerminalSetupView } from '../terminal/TerminalSetupView.js';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow.js';
+import {
+  readOnboardingDone,
+  shouldShowOnboarding,
+  writeOnboardingDone,
+} from '../onboarding/should-show-onboarding.js';
 import { KeyboardShortcutHelp } from './KeyboardShortcutHelp.js';
 import { EmptyTerminalArea } from './EmptyState.js';
 import { PageHeader } from './PageHeader.js';
@@ -191,7 +196,7 @@ function TerminalAreaBody({
 export function AppShell({ onLogout }: AppShellProps) {
   const platform = usePlatform();
   const { current, navigate, goBack, goForward } = useNavigation();
-  const { loading: workspaceLoading } = useWorkspace();
+  const { loading: workspaceLoading, workspaces } = useWorkspace();
   const { projects, fetching: projectsFetching } = useWorkspaceData();
   const taskId = current.view === 'task' ? current.id : undefined;
   const { sessions, refresh } = useTerminalSessions(taskId);
@@ -210,11 +215,10 @@ export function AppShell({ onLogout }: AppShellProps) {
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
-  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  // Persisted, so neither Skip nor a reload brings the first-run flow back, and
+  // cache invalidation that briefly empties the project list can't flash it.
+  const [onboardingDone, setOnboardingDone] = useState(readOnboardingDone);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
-  // Latch: once projects have been observed, never show onboarding again.
-  // Prevents transient flash when cache invalidation temporarily clears workspace data.
-  const hasEverHadProjects = useRef(false);
 
   // Ref for sessions used in shortcut actions — avoids recreating shortcuts on every session change
   const sessionsRef = useRef(sessions);
@@ -273,18 +277,22 @@ export function AppShell({ onLogout }: AppShellProps) {
     [platform, refresh],
   );
 
-  // Determine if we should show the onboarding flow
-  if (projects.length > 0) hasEverHadProjects.current = true;
-  const showOnboarding =
-    !workspaceLoading &&
-    !projectsFetching &&
-    projects.length === 0 &&
-    !onboardingDismissed &&
-    !hasEverHadProjects.current;
-
   const handleOnboardingComplete = useCallback(() => {
-    setOnboardingDismissed(true);
+    setOnboardingDone(true);
+    writeOnboardingDone();
   }, []);
+
+  // Someone with projects has been through first-run, whichever workspace is open.
+  useEffect(() => {
+    if (projects.length > 0 && !onboardingDone) handleOnboardingComplete();
+  }, [projects.length, onboardingDone, handleOnboardingComplete]);
+
+  const showOnboarding = shouldShowOnboarding({
+    loading: workspaceLoading || projectsFetching,
+    workspaceCount: workspaces.length,
+    projectCount: projects.length,
+    done: onboardingDone,
+  });
 
   // Keyboard shortcut definitions — use refs for values that change frequently
   // so the shortcuts array doesn't need to be recreated

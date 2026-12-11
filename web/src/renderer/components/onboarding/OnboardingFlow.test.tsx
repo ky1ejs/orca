@@ -81,6 +81,18 @@ describe('OnboardingFlow', () => {
     expect(screen.getByTestId('onboarding-project-name')).toBeInTheDocument();
   });
 
+  it('calls onComplete without creating anything when Skip is clicked', () => {
+    const executeMutation = vi.fn(() => never);
+    const client = createMockClient({ executeMutation });
+    const onComplete = vi.fn();
+    renderWithProviders(client, onComplete);
+
+    fireEvent.click(screen.getByTestId('onboarding-skip'));
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(executeMutation).not.toHaveBeenCalled();
+  });
+
   it('disables create project button when name is empty', () => {
     const client = createMockClient();
     renderWithProviders(client);
