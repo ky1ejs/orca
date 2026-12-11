@@ -79,7 +79,9 @@ export const labelResolvers = {
       await requireWorkspaceAccess(context.prisma, label.workspaceId, context.userId);
 
       const data: Prisma.LabelUncheckedUpdateInput = {};
-      if (args.input.name != null) {
+      // Re-sending the current name (the label manager does when it recolors)
+      // must not fail for a label named before the length limit existed.
+      if (args.input.name != null && args.input.name.trim() !== label.name) {
         data.name = validateLabelName(args.input.name);
       }
       if (args.input.color != null) {

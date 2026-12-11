@@ -123,7 +123,7 @@ export const membershipResolvers = {
 
       const message = targetUser
         ? `Invitation sent to ${email}. They will be notified in Orca.`
-        : `Invitation saved. ${email} will be added when they create an Orca account. Let them know to sign up.`;
+        : `Invitation saved. ${email} can accept it after they create an Orca account with that email. Let them know to sign up.`;
 
       return {
         __typename: 'InvitationCreated' as const,

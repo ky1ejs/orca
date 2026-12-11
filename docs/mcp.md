@@ -24,6 +24,7 @@ Workspace and label management:
 
 - `create_workspace`, `update_workspace` and `delete_workspace` manage workspaces. `delete_workspace` takes the workspace's current slug as `confirmSlug`, and the `deleteWorkspace` mutation deletes nothing if it does not match. A deleted workspace is soft-deleted: its initiatives, projects, tasks and labels become unreachable, and no tool or API restores it.
 - `invite_workspace_member`, `remove_workspace_member`, `update_workspace_member_role`, `list_workspace_invitations` and `cancel_workspace_invitation` manage members. They need the owner role, except leaving a workspace with `remove_workspace_member` and your own user ID. `list_my_invitations` and `respond_to_invitation` handle invitations sent to you.
+- `delete_task`, `delete_project` and `delete_initiative` archive the item: it drops out of lists and searches, and nothing restores it. Archiving a project keeps its tasks, and archiving an initiative keeps its projects.
 - `create_label`, `update_label` and `delete_label` manage labels. Any member can use them. Deleting a label removes it from its tasks and keeps the tasks.
 - `create_task` and `update_task` set labels with `labelIds`. `list_tasks` and `search_tasks` take `labelIds` and return only tasks that have every one of those labels.
 

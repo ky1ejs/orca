@@ -160,7 +160,7 @@
   },
   {
     "name": "delete_initiative",
-    "description": "Delete an initiative by ID.",
+    "description": "Delete (archive) an initiative by ID. It drops out of initiative lists, and nothing restores it through the API. Its projects are kept.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -190,7 +190,7 @@
   },
   {
     "name": "delete_project",
-    "description": "Delete a project by ID.",
+    "description": "Delete (archive) a project by ID. It drops out of project lists, and nothing restores it through the API. Its tasks are kept and stay in workspace task lists.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -205,7 +205,7 @@
   },
   {
     "name": "delete_task",
-    "description": "Delete a task by ID.",
+    "description": "Delete (archive) a task by ID. It drops out of task lists and searches, and nothing restores it through the API.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -321,7 +321,7 @@
   },
   {
     "name": "invite_workspace_member",
-    "description": "Invite someone to a workspace by email. Owners only. The invitation lasts 7 days: an existing Orca user accepts it in Orca (or with respond_to_invitation), and someone without an account joins when they sign up with that email.",
+    "description": "Invite someone to a workspace by email. Owners only. The invitation lasts 7 days. The invitee accepts it in Orca or with respond_to_invitation; someone without an account must first sign up with that email.",
     "inputSchema": {
       "type": "object",
       "properties": {

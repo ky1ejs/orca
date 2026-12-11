@@ -94,7 +94,8 @@ export function registerInitiativeTools(server: McpServer, deps: McpToolsDeps): 
   server.registerTool(
     'delete_initiative',
     {
-      description: 'Delete an initiative by ID.',
+      description:
+        'Delete (archive) an initiative by ID. It drops out of initiative lists, and nothing restores it through the API. Its projects are kept.',
       inputSchema: {
         id: z.string().describe('The initiative ID to delete'),
       },

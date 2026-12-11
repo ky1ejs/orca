@@ -215,6 +215,23 @@ describe('label resolvers', () => {
       ).rejects.toThrow('at most 50 characters');
     });
 
+    it('updateLabel recolors a label whose existing name is over the limit', async () => {
+      const ctx = createMockContext();
+      const label = { id: 'l1', name: 'x'.repeat(60), color: '#FF0000', workspaceId: 'ws1' };
+      ctx.prisma.label.findUnique.mockResolvedValue(label);
+      ctx.prisma.label.update.mockResolvedValue({ ...label, color: '#00FF00' });
+
+      await labelResolvers.Mutation.updateLabel(
+        {} as never,
+        { id: 'l1', input: { name: label.name, color: '#00FF00' } },
+        ctx as never,
+      );
+      expect(ctx.prisma.label.update).toHaveBeenCalledWith({
+        where: { id: 'l1' },
+        data: { color: '#00FF00' },
+      });
+    });
+
     it('updateLabel throws for not found', async () => {
       const ctx = createMockContext();
       ctx.prisma.label.findUnique.mockResolvedValue(null);

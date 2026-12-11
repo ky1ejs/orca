@@ -88,7 +88,7 @@ export function registerWorkspaceTools(server: McpServer, deps: McpToolsDeps): v
     'invite_workspace_member',
     {
       description:
-        'Invite someone to a workspace by email. Owners only. The invitation lasts 7 days: an existing Orca user accepts it in Orca (or with respond_to_invitation), and someone without an account joins when they sign up with that email.',
+        'Invite someone to a workspace by email. Owners only. The invitation lasts 7 days. The invitee accepts it in Orca or with respond_to_invitation; someone without an account must first sign up with that email.',
       inputSchema: {
         workspaceId: z.string().describe('The workspace ID'),
         email: z.string().describe('Email address to invite'),

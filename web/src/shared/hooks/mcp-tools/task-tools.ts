@@ -191,7 +191,8 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
   server.registerTool(
     'delete_task',
     {
-      description: 'Delete a task by ID.',
+      description:
+        'Delete (archive) a task by ID. It drops out of task lists and searches, and nothing restores it through the API.',
       inputSchema: {
         id: z.string().describe('The task ID to delete'),
       },
