@@ -27,10 +27,12 @@ import { useWorkspace } from '../../workspace/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { useTerminalSessions, type TerminalSessionInfo } from '../../hooks/useTerminalSessions.js';
 import { useBootstrapStatus } from '../../hooks/useBootstrapStatus.js';
+import { useMe } from '../../hooks/useGraphQL.js';
 import { TerminalTabs } from '../terminal/TerminalTabs.js';
 import { TerminalPRStatusBar } from '../terminal/TerminalPRStatusBar.js';
 import { TerminalSetupView } from '../terminal/TerminalSetupView.js';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow.js';
+import { useOnboarding } from '../onboarding/use-onboarding.js';
 import { KeyboardShortcutHelp } from './KeyboardShortcutHelp.js';
 import { EmptyTerminalArea } from './EmptyState.js';
 import { PageHeader } from './PageHeader.js';
@@ -191,8 +193,9 @@ function TerminalAreaBody({
 export function AppShell({ onLogout }: AppShellProps) {
   const platform = usePlatform();
   const { current, navigate, goBack, goForward } = useNavigation();
-  const { loading: workspaceLoading } = useWorkspace();
+  const { loading: workspaceLoading, workspaces } = useWorkspace();
   const { projects, fetching: projectsFetching } = useWorkspaceData();
+  const { data: meData } = useMe();
   const taskId = current.view === 'task' ? current.id : undefined;
   const { sessions, refresh } = useTerminalSessions(taskId);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -210,11 +213,7 @@ export function AppShell({ onLogout }: AppShellProps) {
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
-  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
-  // Latch: once projects have been observed, never show onboarding again.
-  // Prevents transient flash when cache invalidation temporarily clears workspace data.
-  const hasEverHadProjects = useRef(false);
 
   // Ref for sessions used in shortcut actions — avoids recreating shortcuts on every session change
   const sessionsRef = useRef(sessions);
@@ -273,18 +272,12 @@ export function AppShell({ onLogout }: AppShellProps) {
     [platform, refresh],
   );
 
-  // Determine if we should show the onboarding flow
-  if (projects.length > 0) hasEverHadProjects.current = true;
-  const showOnboarding =
-    !workspaceLoading &&
-    !projectsFetching &&
-    projects.length === 0 &&
-    !onboardingDismissed &&
-    !hasEverHadProjects.current;
-
-  const handleOnboardingComplete = useCallback(() => {
-    setOnboardingDismissed(true);
-  }, []);
+  const { showOnboarding, completeOnboarding } = useOnboarding({
+    userId: meData?.me?.id,
+    loading: workspaceLoading || projectsFetching,
+    workspaceCount: workspaces.length,
+    projectCount: projects.length,
+  });
 
   // Keyboard shortcut definitions — use refs for values that change frequently
   // so the shortcuts array doesn't need to be recreated
@@ -447,7 +440,7 @@ export function AppShell({ onLogout }: AppShellProps) {
   if (showOnboarding) {
     return (
       <div className="flex h-dvh bg-surface text-fg">
-        <OnboardingFlow onComplete={handleOnboardingComplete} />
+        <OnboardingFlow onComplete={completeOnboarding} />
         <KeyboardShortcutHelp
           shortcuts={displayShortcuts}
           isOpen={showShortcutHelp}

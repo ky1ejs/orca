@@ -44,7 +44,7 @@ Orca injects context into both local and background agents sessions so that agen
 ## Desktop App
 
 - macOS Electron app with auto-updates (checks on launch, then every 4 hours)
-- Onboarding wizard: Welcome, Create Project, Create Task, Open Terminal
+- Onboarding wizard for new users (one workspace, no projects; skippable): Welcome, Create Project, Create Task, Open Terminal
 - Diagnostics export (ZIP with system info, daemon logs, main process logs)
 - Keyboard shortcuts with context-aware disabling (disabled when terminal is focused)
 

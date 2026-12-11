@@ -122,6 +122,13 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
             >
               Get Started
             </button>
+            <button
+              onClick={onComplete}
+              className="ml-3 px-5 py-2.5 text-fg-muted hover:text-fg transition-colors"
+              data-testid="onboarding-skip"
+            >
+              Skip for now
+            </button>
           </div>
         )}
 
