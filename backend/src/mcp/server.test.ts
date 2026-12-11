@@ -20,6 +20,7 @@ const schema = createSchema<ServerContext>({
       id: ID!
       name: String!
       slug: String!
+      role: String!
     }
     type Task {
       id: ID!
@@ -34,7 +35,7 @@ const schema = createSchema<ServerContext>({
     Query: {
       workspaces: (_parent, _args, ctx) => {
         if (ctx.userId === 'explodes') throw new Error('db exploded');
-        return [{ id: 'ws1', name: `Workspace of ${ctx.userId}`, slug: 'personal' }];
+        return [{ id: 'ws1', name: `Workspace of ${ctx.userId}`, slug: 'personal', role: 'OWNER' }];
       },
       task: (_parent, args: { id: string }) =>
         args.id === 'task-in-ws1' ? { id: args.id, workspace: { id: 'ws1' } } : null,
@@ -169,7 +170,7 @@ describe('createMcpHandler', () => {
       arguments: {},
     })) as ToolResult;
     expect(JSON.parse(result.content[0].text)).toEqual([
-      { id: 'ws1', name: 'Workspace of user1', slug: 'personal' },
+      { id: 'ws1', name: 'Workspace of user1', slug: 'personal', role: 'OWNER' },
     ]);
     await client.close();
   });

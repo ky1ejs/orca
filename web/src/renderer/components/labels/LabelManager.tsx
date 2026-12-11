@@ -6,6 +6,7 @@ import {
   useDeleteLabel,
 } from '../../hooks/useGraphQL.js';
 import { useWorkspace } from '../../workspace/context.js';
+import { DEFAULT_LABEL_COLOR, MAX_LABEL_NAME_LENGTH } from '../../../shared/labels.js';
 
 export function LabelManager() {
   const { currentWorkspace } = useWorkspace();
@@ -18,7 +19,7 @@ export function LabelManager() {
   const labels = data?.labels ?? [];
 
   const [name, setName] = useState('');
-  const [color, setColor] = useState('#6366F1');
+  const [color, setColor] = useState(DEFAULT_LABEL_COLOR);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -37,7 +38,7 @@ export function LabelManager() {
         return;
       }
       setName('');
-      setColor('#6366F1');
+      setColor(DEFAULT_LABEL_COLOR);
     },
     [workspaceId, name, color, createLabel],
   );
@@ -97,6 +98,7 @@ export function LabelManager() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Label name"
+          maxLength={MAX_LABEL_NAME_LENGTH}
           className="flex-1 bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
           data-testid="label-name-input"
           required
@@ -130,6 +132,7 @@ export function LabelManager() {
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
+                  maxLength={MAX_LABEL_NAME_LENGTH}
                   className="flex-1 bg-surface-inset border border-edge-subtle rounded px-2 py-1 text-sm text-fg focus:outline-none focus:border-edge-subtle"
                   autoFocus
                   onKeyDown={(e) => {

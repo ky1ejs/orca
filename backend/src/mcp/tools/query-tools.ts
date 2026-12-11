@@ -33,7 +33,21 @@ const TASK_STATUS_ENUM = z
   .optional()
   .describe('Filter tasks by status');
 
-type TaskListItem = { title: string; projectId: string | null; status: string };
+const LABEL_FILTER = z
+  .array(z.string())
+  .optional()
+  .describe('Only return tasks that have every one of these label IDs');
+
+type TaskListItem = {
+  title: string;
+  projectId: string | null;
+  status: string;
+  labels: Array<{ id: string }>;
+};
+
+function hasLabels(task: TaskListItem, labelIds: string[] | undefined): boolean {
+  return labelIds?.every((id) => task.labels.some((l) => l.id === id)) ?? true;
+}
 
 async function fetchWorkspaceTasks(
   graphql: GraphqlExecutor,
@@ -247,15 +261,16 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'list_tasks',
     {
       description:
-        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored.',
+        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status and labels. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored.',
       inputSchema: {
         projectId: z.string().optional().describe('Project ID to list tasks from'),
         workspaceSlug: z.string().optional().describe('Workspace slug to list all tasks from'),
         status: TASK_STATUS_ENUM,
+        labelIds: LABEL_FILTER,
         limit: z.number().optional().describe('Maximum number of tasks to return (default 100)'),
       },
     },
-    async ({ projectId, workspaceSlug, status, limit }) => {
+    async ({ projectId, workspaceSlug, status, labelIds, limit }) => {
       if (!projectId && !workspaceSlug) {
         return toolError('Provide either projectId or workspaceSlug.');
       }
@@ -284,9 +299,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           tasks = result;
         }
 
-        if (status) {
-          tasks = tasks.filter((t) => t.status === status);
-        }
+        tasks = tasks.filter((t) => (!status || t.status === status) && hasLabels(t, labelIds));
 
         return toolSuccess(
           JSON.stringify(flagExternalTasks(tasks.slice(0, limit ?? 100)), null, 2),
@@ -344,16 +357,17 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'search_tasks',
     {
       description:
-        'Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId and status. Returns up to `limit` results (default 100).',
+        'Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId, status and labels. Returns up to `limit` results (default 100).',
       inputSchema: {
         workspaceSlug: z.string().describe('The workspace slug'),
         query: z.string().describe('Search term to match against task titles'),
         projectId: z.string().optional().describe('Filter to tasks in this project'),
         status: TASK_STATUS_ENUM,
+        labelIds: LABEL_FILTER,
         limit: z.number().optional().describe('Maximum number of results to return (default 100)'),
       },
     },
-    async ({ workspaceSlug, query: searchQuery, projectId, status, limit }) => {
+    async ({ workspaceSlug, query: searchQuery, projectId, status, labelIds, limit }) => {
       try {
         const result = await fetchWorkspaceTasks(deps.graphql, workspaceSlug, 'search tasks');
         if (!Array.isArray(result)) return result;
@@ -363,7 +377,8 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           (t) =>
             t.title.toLowerCase().includes(lowerQuery) &&
             (!projectId || t.projectId === projectId) &&
-            (!status || t.status === status),
+            (!status || t.status === status) &&
+            hasLabels(t, labelIds),
         );
 
         return toolSuccess(
@@ -413,36 +428,6 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
         );
 
         return toolSuccess(JSON.stringify(matches, null, 2));
-      } catch (err) {
-        return toolError(`Failed to execute GraphQL operation: ${err}`);
-      }
-    },
-  );
-
-  // ── list_labels ───────────────────────────────────────────────────────
-  server.registerTool(
-    'list_labels',
-    {
-      description: 'List all labels in a workspace.',
-      inputSchema: {
-        workspaceId: z.string().describe('The workspace ID'),
-      },
-    },
-    async ({ workspaceId }) => {
-      const query = `
-        query Labels($workspaceId: ID!) {
-          labels(workspaceId: $workspaceId) { id name color workspaceId createdAt }
-        }
-      `;
-
-      try {
-        const json = await deps.graphql(query, { workspaceId });
-
-        if (json.errors || !json.data?.labels) {
-          return toolError(`Failed to list labels: ${JSON.stringify(json.errors ?? 'no data')}`);
-        }
-
-        return toolSuccess(JSON.stringify(json.data.labels, null, 2));
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }

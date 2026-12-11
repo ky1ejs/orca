@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, Workspace, WorkspaceRole } from '@prisma/client';
 import type {
   WorkspaceResolvers,
   QueryResolvers,
@@ -60,6 +60,13 @@ function validateSlug(slug: string): void {
   }
 }
 
+/**
+ * @public Referenced by codegen mapper in codegen.ts. `viewerRole` is set when
+ * the resolver already loaded the caller's membership, so `Workspace.role`
+ * needs no second lookup.
+ */
+export type WorkspaceParent = Workspace & { viewerRole?: WorkspaceRole };
+
 export const workspaceResolvers = {
   Query: {
     workspaces: async (_parent, _args, context) => {
@@ -69,7 +76,9 @@ export const workspaceResolvers = {
         orderBy: { createdAt: 'asc' },
       });
 
-      return memberships.filter((m) => !m.workspace.deletedAt).map((m) => m.workspace);
+      return memberships
+        .filter((m) => !m.workspace.deletedAt)
+        .map((m) => ({ ...m.workspace, viewerRole: m.role }));
     },
     workspace: async (_parent, args, context) => {
       const { workspace } = await requireWorkspaceAccessBySlug(
@@ -185,6 +194,12 @@ export const workspaceResolvers = {
     },
     deleteWorkspace: async (_parent, args, context) => {
       const { workspace } = await requireWorkspaceOwner(context.prisma, args.id, context.userId);
+      if (args.confirmSlug != null && args.confirmSlug !== workspace.slug) {
+        throw new GraphQLError(
+          `confirmSlug does not match: this workspace's slug is "${workspace.slug}". Nothing was deleted.`,
+          { extensions: { code: 'BAD_USER_INPUT' } },
+        );
+      }
 
       const activeMembershipCount = await context.prisma.workspaceMembership.count({
         where: {
@@ -233,6 +248,7 @@ export const workspaceResolvers = {
       });
     },
     role: async (parent, _args, context) => {
+      if (parent.viewerRole) return parent.viewerRole;
       const membership = await context.prisma.workspaceMembership.findUnique({
         where: { workspaceId_userId: { workspaceId: parent.id, userId: context.userId } },
       });

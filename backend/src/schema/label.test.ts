@@ -29,6 +29,7 @@ function createMockContext() {
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
+      count: vi.fn().mockResolvedValue(0),
     },
     workspace: {
       findUnique: vi.fn().mockResolvedValue(WORKSPACE),
@@ -102,6 +103,34 @@ describe('label resolvers', () => {
       ).rejects.toThrow('Label name cannot be empty');
     });
 
+    it('createLabel rejects a name over 50 characters', async () => {
+      const ctx = createMockContext();
+
+      await expect(
+        labelResolvers.Mutation.createLabel(
+          {} as never,
+          { input: { name: 'x'.repeat(51), color: '#FF0000', workspaceId: 'ws1' } },
+          ctx as never,
+        ),
+      ).rejects.toThrow('at most 50 characters');
+      expect(ctx.prisma.label.create).not.toHaveBeenCalled();
+    });
+
+    it('createLabel refuses a workspace that already has 100 labels', async () => {
+      const ctx = createMockContext();
+      ctx.prisma.label.count.mockResolvedValue(100);
+
+      await expect(
+        labelResolvers.Mutation.createLabel(
+          {} as never,
+          { input: { name: 'Bug', color: '#FF0000', workspaceId: 'ws1' } },
+          ctx as never,
+        ),
+      ).rejects.toThrow('at most 100 labels');
+      expect(ctx.prisma.label.count).toHaveBeenCalledWith({ where: { workspaceId: 'ws1' } });
+      expect(ctx.prisma.label.create).not.toHaveBeenCalled();
+    });
+
     it('createLabel rejects invalid color', async () => {
       const ctx = createMockContext();
 
@@ -159,6 +188,31 @@ describe('label resolvers', () => {
           ctx as never,
         ),
       ).rejects.toThrow('A label with this name already exists');
+    });
+
+    it('updateLabel trims the name and rejects one over 50 characters', async () => {
+      const ctx = createMockContext();
+      const label = { id: 'l1', name: 'Bug', color: '#FF0000', workspaceId: 'ws1' };
+      ctx.prisma.label.findUnique.mockResolvedValue(label);
+      ctx.prisma.label.update.mockResolvedValue({ ...label, name: 'Defect' });
+
+      await labelResolvers.Mutation.updateLabel(
+        {} as never,
+        { id: 'l1', input: { name: '  Defect ' } },
+        ctx as never,
+      );
+      expect(ctx.prisma.label.update).toHaveBeenCalledWith({
+        where: { id: 'l1' },
+        data: { name: 'Defect' },
+      });
+
+      await expect(
+        labelResolvers.Mutation.updateLabel(
+          {} as never,
+          { id: 'l1', input: { name: 'x'.repeat(51) } },
+          ctx as never,
+        ),
+      ).rejects.toThrow('at most 50 characters');
     });
 
     it('updateLabel throws for not found', async () => {

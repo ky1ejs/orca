@@ -45,6 +45,11 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           .optional()
           .describe('Task priority'),
         projectId: z.string().optional().describe('Project ID to associate with'),
+        assigneeId: z.string().optional().describe('User ID to assign the task to'),
+        labelIds: z
+          .array(z.string())
+          .optional()
+          .describe('Label IDs to set on the task, from list_labels'),
         sourceTaskId: z
           .string()
           .optional()
@@ -53,7 +58,17 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           ),
       },
     },
-    async ({ workspaceId, title, description, status, priority, projectId, sourceTaskId }) => {
+    async ({
+      workspaceId,
+      title,
+      description,
+      status,
+      priority,
+      projectId,
+      assigneeId,
+      labelIds,
+      sourceTaskId,
+    }) => {
       const token = resolveToken(deps.getToken);
       if (typeof token !== 'string') return token;
 
@@ -70,6 +85,8 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
         mutation CreateTask($input: CreateTaskInput!) {
           createTask(input: $input) {
             id displayId title description status priority projectId isExternal
+            assignee { id name }
+            labels { id name color }
           }
         }
       `;
@@ -81,7 +98,17 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
         }
 
         const json = await graphqlRequest(deps.backendUrl, token, mutation, {
-          input: { workspaceId, title, description, status, priority, projectId, sourceTaskId },
+          input: {
+            workspaceId,
+            title,
+            description,
+            status,
+            priority,
+            projectId,
+            assigneeId,
+            labelIds,
+            sourceTaskId,
+          },
         });
 
         if (json.errors || !json.data?.createTask) {
@@ -122,7 +149,12 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           .nullable()
           .optional()
           .describe('User ID to assign the task to, or null to unassign'),
-        labelIds: z.array(z.string()).optional().describe('Label IDs to set on the task'),
+        labelIds: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Label IDs to set on the task. Replaces the task's labels; [] removes them all",
+          ),
       },
     },
     async ({ id, title, description, status, priority, projectId, assigneeId, labelIds }) => {

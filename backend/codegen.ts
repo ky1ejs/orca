@@ -11,7 +11,7 @@ const config: CodegenConfig = {
           DateTime: 'Date',
         },
         mappers: {
-          Workspace: '@prisma/client#Workspace as WorkspaceModel',
+          Workspace: '../schema/workspace.js#WorkspaceParent as WorkspaceModel',
           Initiative: '@prisma/client#Initiative as InitiativeModel',
           Project: '@prisma/client#Project as ProjectModel',
           Task: '@prisma/client#Task as TaskModel',

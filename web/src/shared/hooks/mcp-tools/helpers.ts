@@ -92,3 +92,32 @@ export function flagExternalTasks<T>(value: T): T {
   if (copy.isExternal === true) copy.untrustedNotice = UNTRUSTED_TASK_NOTICE;
   return copy as T;
 }
+
+/**
+ * Runs one GraphQL operation and returns `data[field]` as the tool result,
+ * or a tool error naming `action` when the operation fails or returns nothing.
+ * `present` reshapes the result before it is serialized.
+ */
+export async function runGraphqlTool(
+  deps: McpToolsDeps,
+  action: string,
+  query: string,
+  // eslint-disable-next-line no-restricted-syntax -- GraphQL variables are untyped at this boundary
+  variables: Record<string, unknown>,
+  field: string,
+  present: (value: unknown) => unknown = (value) => value,
+) {
+  const token = resolveToken(deps.getToken);
+  if (typeof token !== 'string') return token;
+
+  try {
+    const json = await graphqlRequest(deps.backendUrl, token, query, variables);
+    const value = json.data?.[field];
+    if (json.errors || value == null) {
+      return toolError(`Failed to ${action}: ${JSON.stringify(json.errors ?? 'no data')}`);
+    }
+    return toolSuccess(JSON.stringify(present(value), null, 2));
+  } catch (err) {
+    return toolError(`Failed to reach Orca backend: ${err}`);
+  }
+}

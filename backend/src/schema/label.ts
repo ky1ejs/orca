@@ -2,8 +2,35 @@ import { GraphQLError } from 'graphql';
 import type { Prisma } from '@prisma/client';
 import type { QueryResolvers, MutationResolvers } from '../__generated__/graphql.js';
 import { requireWorkspaceAccess } from '../auth/workspace.js';
+import { invalidInput } from './errors.js';
 
 const COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+const MAX_LABEL_NAME_LENGTH = 50;
+const MAX_LABELS_PER_WORKSPACE = 100;
+
+function validateLabelName(raw: string): string {
+  const name = raw.trim();
+  if (!name) throw invalidInput('Label name cannot be empty');
+  if (name.length > MAX_LABEL_NAME_LENGTH) {
+    throw invalidInput(`Label name must be at most ${MAX_LABEL_NAME_LENGTH} characters`);
+  }
+  return name;
+}
+
+function validateLabelColor(color: string): string {
+  if (!COLOR_PATTERN.test(color)) {
+    throw invalidInput('Color must be a valid hex color (e.g. #FF5733)');
+  }
+  return color;
+}
+
+/** Turns Prisma's unique-name violation into a message the caller can act on. */
+function rethrowDuplicateName(e: unknown): never {
+  if (e instanceof Error && e.message.includes('Unique constraint failed')) {
+    throw invalidInput('A label with this name already exists in this workspace');
+  }
+  throw e;
+}
 
 export const labelResolvers = {
   Query: {
@@ -19,34 +46,28 @@ export const labelResolvers = {
     createLabel: async (_parent, args, context) => {
       await requireWorkspaceAccess(context.prisma, args.input.workspaceId, context.userId);
 
-      const name = args.input.name.trim();
-      if (!name) {
-        throw new GraphQLError('Label name cannot be empty', {
-          extensions: { code: 'BAD_USER_INPUT' },
-        });
-      }
+      const name = validateLabelName(args.input.name);
+      const color = validateLabelColor(args.input.color);
 
-      if (!COLOR_PATTERN.test(args.input.color)) {
-        throw new GraphQLError('Color must be a valid hex color (e.g. #FF5733)', {
-          extensions: { code: 'BAD_USER_INPUT' },
-        });
+      const labelCount = await context.prisma.label.count({
+        where: { workspaceId: args.input.workspaceId },
+      });
+      if (labelCount >= MAX_LABELS_PER_WORKSPACE) {
+        throw invalidInput(
+          `A workspace can have at most ${MAX_LABELS_PER_WORKSPACE} labels. Delete one first.`,
+        );
       }
 
       try {
         return await context.prisma.label.create({
           data: {
             name,
-            color: args.input.color,
+            color,
             workspaceId: args.input.workspaceId,
           },
         });
       } catch (e: unknown) {
-        if (e instanceof Error && e.message.includes('Unique constraint failed')) {
-          throw new GraphQLError('A label with this name already exists in this workspace', {
-            extensions: { code: 'BAD_USER_INPUT' },
-          });
-        }
-        throw e;
+        rethrowDuplicateName(e);
       }
     },
     updateLabel: async (_parent, args, context) => {
@@ -59,32 +80,16 @@ export const labelResolvers = {
 
       const data: Prisma.LabelUncheckedUpdateInput = {};
       if (args.input.name != null) {
-        const name = args.input.name.trim();
-        if (!name) {
-          throw new GraphQLError('Label name cannot be empty', {
-            extensions: { code: 'BAD_USER_INPUT' },
-          });
-        }
-        data.name = name;
+        data.name = validateLabelName(args.input.name);
       }
       if (args.input.color != null) {
-        if (!COLOR_PATTERN.test(args.input.color)) {
-          throw new GraphQLError('Color must be a valid hex color (e.g. #FF5733)', {
-            extensions: { code: 'BAD_USER_INPUT' },
-          });
-        }
-        data.color = args.input.color;
+        data.color = validateLabelColor(args.input.color);
       }
 
       try {
         return await context.prisma.label.update({ where: { id: args.id }, data });
       } catch (e: unknown) {
-        if (e instanceof Error && e.message.includes('Unique constraint failed')) {
-          throw new GraphQLError('A label with this name already exists in this workspace', {
-            extensions: { code: 'BAD_USER_INPUT' },
-          });
-        }
-        throw e;
+        rethrowDuplicateName(e);
       }
     },
     deleteLabel: async (_parent, args, context) => {
