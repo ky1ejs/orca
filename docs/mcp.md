@@ -20,6 +20,14 @@ The local server also has tools that need the desktop app:
 - `get_current_task` and `update_task_status` resolve the task from the agent's terminal session (`X-Orca-Session-Id`).
 - `get_logs` and `get_perf_logs` read the daemon and main-process log files.
 
+Workspace and label management:
+
+- `create_workspace`, `update_workspace` and `delete_workspace` manage workspaces. `delete_workspace` takes the workspace's current slug as `confirmSlug`, and the `deleteWorkspace` mutation deletes nothing if it does not match. A deleted workspace is soft-deleted: its initiatives, projects, tasks and labels become unreachable, and no tool or API restores it.
+- `invite_workspace_member`, `remove_workspace_member`, `update_workspace_member_role`, `list_workspace_invitations` and `cancel_workspace_invitation` manage members. They need the owner role, except leaving a workspace with `remove_workspace_member` and your own user ID. `list_my_invitations` and `respond_to_invitation` handle invitations sent to you.
+- `delete_task`, `delete_project` and `delete_initiative` archive the item: it drops out of lists and searches, and nothing restores it. Archiving a project keeps its tasks, and archiving an initiative keeps its projects.
+- `create_label`, `update_label` and `delete_label` manage labels. Any member can use them. Deleting a label removes it from its tasks and keeps the tasks.
+- `create_task` and `update_task` set labels with `labelIds`. `list_tasks` and `search_tasks` take `labelIds` and return only tasks that have every one of those labels.
+
 The remote server has no session, so pass task IDs explicitly. On both servers, `create_task` takes an optional `sourceTaskId` (a task UUID in the same workspace) and adds a `CREATED_FROM` link to it. The tool returns an error if that task is missing or in another workspace. When `sourceTaskId` is omitted, the local server links to the session's task instead.
 
 ## Connecting to the remote server
@@ -102,4 +110,4 @@ After changing a tool in both places, regenerate the manifest:
 cd backend && UPDATE_MCP_MANIFEST=1 bunx vitest run src/mcp && bunx prettier --write src/mcp/tools.manifest.json
 ```
 
-The manifest covers definitions, not behavior. Tool handler bodies can still drift.
+The manifest covers definitions, not behavior. Tool handler bodies can still drift. `backend/src/mcp/tools/queries.test.ts` and the `GraphQL documents` test in `web/src/shared/hooks/mcp-tools.test.ts` run every remote tool on each server and fail if a GraphQL document it sends does not validate against `schema.graphql`.

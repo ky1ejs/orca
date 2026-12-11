@@ -1,4 +1,3 @@
-import { GraphQLError } from 'graphql';
 import type {
   ApiKeyResolvers,
   MutationResolvers,
@@ -6,12 +5,9 @@ import type {
 } from '../__generated__/graphql.js';
 import { generateApiKey } from '../auth/api-key.js';
 import { requireApiKeyOwner, requireWorkspaceOwner } from '../auth/workspace.js';
+import { invalidInput } from './errors.js';
 
 const MAX_API_KEY_NAME_LENGTH = 64;
-
-function invalidInput(message: string): GraphQLError {
-  return new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } });
-}
 
 /**
  * API keys are managed by workspace owners only. A member who is not an

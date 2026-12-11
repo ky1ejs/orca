@@ -6,12 +6,13 @@ export function registerDiscoveryTools(server: McpServer, deps: McpToolsDeps): v
   server.registerTool(
     'list_workspaces',
     {
-      description: 'List all workspaces the current user belongs to.',
+      description:
+        'List all workspaces the current user belongs to, with your role (OWNER or MEMBER) in each.',
       inputSchema: {},
     },
     async () => {
       const query = `
-        query { workspaces { id name slug } }
+        query { workspaces { id name slug role } }
       `;
 
       try {

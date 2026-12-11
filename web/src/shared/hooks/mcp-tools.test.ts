@@ -6,6 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildSchema, parse, validate } from 'graphql';
 import { createMcpServer, type McpToolsDeps } from './mcp-tools.js';
 
 vi.mock('../../daemon/sessions.js', () => ({
@@ -1450,6 +1451,272 @@ describe('MCP tools', () => {
       expect(text).toContain('ORCA_WORKTREE_PATH');
       expect(text).toContain('ORCA_REPO_ROOT');
       expect(text).toContain('ORCA_SERVER_URL');
+    });
+  });
+
+  describe('label filters', () => {
+    const labelled = [
+      { id: 't-1', title: 'Fix login', status: 'TODO', projectId: null, labels: [{ id: 'bug' }] },
+      {
+        id: 't-2',
+        title: 'Fix signup',
+        status: 'TODO',
+        projectId: null,
+        labels: [{ id: 'bug' }, { id: 'p1' }],
+      },
+      { id: 't-3', title: 'Fix docs', status: 'TODO', projectId: null, labels: [] },
+    ];
+
+    it('list_tasks returns only tasks with every label', async () => {
+      await withMockBackend({ workspace: { tasks: labelled } }, async () => {
+        const result = await callTool('list_tasks', {
+          workspaceSlug: 'my-ws',
+          labelIds: ['bug', 'p1'],
+        });
+        expect(JSON.parse(result.content[0].text).map((t: { id: string }) => t.id)).toEqual([
+          't-2',
+        ]);
+      });
+    });
+
+    it('search_tasks filters by label', async () => {
+      await withMockBackend({ workspace: { tasks: labelled } }, async () => {
+        const result = await callTool('search_tasks', {
+          workspaceSlug: 'my-ws',
+          query: 'fix',
+          labelIds: ['bug'],
+        });
+        expect(JSON.parse(result.content[0].text).map((t: { id: string }) => t.id)).toEqual([
+          't-1',
+          't-2',
+        ]);
+      });
+    });
+
+    it('an empty label list does not filter', async () => {
+      await withMockBackend({ workspace: { tasks: labelled } }, async () => {
+        const result = await callTool('list_tasks', { workspaceSlug: 'my-ws', labelIds: [] });
+        expect(JSON.parse(result.content[0].text)).toHaveLength(3);
+      });
+    });
+  });
+
+  describe('create_task labels and assignee', () => {
+    it('sends labelIds and assigneeId', async () => {
+      await withMockBackend(
+        { createTask: { id: 't', displayId: 'ORCA-1', labels: [{ id: 'bug' }] } },
+        async (received) => {
+          const result = await callTool('create_task', {
+            workspaceId: 'ws-1',
+            title: 'T',
+            labelIds: ['bug'],
+            assigneeId: 'user-1',
+          });
+          expect(result.isError).toBeUndefined();
+          const { input } = JSON.parse(received.body()).variables;
+          expect(input.labelIds).toEqual(['bug']);
+          expect(input.assigneeId).toBe('user-1');
+        },
+      );
+    });
+  });
+
+  describe('workspace tools', () => {
+    it('create_workspace sends name and slug', async () => {
+      await withMockBackend(
+        { createWorkspace: { id: 'ws-2', name: 'Mail', slug: 'mail', role: 'OWNER' } },
+        async (received) => {
+          const result = await callTool('create_workspace', { name: 'Mail', slug: 'mail' });
+          expect(JSON.parse(result.content[0].text).slug).toBe('mail');
+          expect(JSON.parse(received.body()).variables.input).toEqual({
+            name: 'Mail',
+            slug: 'mail',
+          });
+        },
+      );
+    });
+
+    it('update_workspace needs a name or slug', async () => {
+      const result = await callTool('update_workspace', { id: 'ws-1' });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('Provide name or slug');
+    });
+
+    it('delete_workspace sends confirmSlug with the delete', async () => {
+      await withMockBackend({ deleteWorkspace: true }, async (received) => {
+        const result = await callTool('delete_workspace', { id: 'ws-1', confirmSlug: 'mail' });
+        expect(JSON.parse(result.content[0].text)).toEqual({
+          deleted: true,
+          id: 'ws-1',
+          slug: 'mail',
+        });
+        expect(JSON.parse(received.body()).variables).toEqual({ id: 'ws-1', confirmSlug: 'mail' });
+      });
+    });
+
+    it('delete_workspace reports a slug mismatch from the backend', async () => {
+      await withMockBackend(
+        { raw: { errors: [{ message: 'confirmSlug does not match. Nothing was deleted.' }] } },
+        async () => {
+          const result = await callTool('delete_workspace', { id: 'ws-1', confirmSlug: 'other' });
+          expect(result.isError).toBe(true);
+          expect(result.content[0].text).toContain('Nothing was deleted');
+        },
+      );
+    });
+
+    it('invite_workspace_member returns the result union', async () => {
+      await withMockBackend(
+        {
+          addMember: {
+            __typename: 'InvitationCreated',
+            invitation: { id: 'inv-1', email: 'a@example.com', role: 'MEMBER' },
+          },
+        },
+        async (received) => {
+          const result = await callTool('invite_workspace_member', {
+            workspaceId: 'ws-1',
+            email: 'a@example.com',
+          });
+          expect(result.isError).toBeUndefined();
+          expect(JSON.parse(result.content[0].text).__typename).toBe('InvitationCreated');
+          expect(JSON.parse(received.body()).variables.input.email).toBe('a@example.com');
+        },
+      );
+    });
+
+    it('respond_to_invitation declines when accept is false', async () => {
+      await withMockBackend({ declineInvitation: true }, async (received) => {
+        const result = await callTool('respond_to_invitation', { id: 'inv-1', accept: false });
+        expect(result.isError).toBeUndefined();
+        expect(received.body()).toContain('declineInvitation');
+      });
+    });
+
+    it('reports GraphQL errors', async () => {
+      await withMockBackend(
+        { raw: { errors: [{ message: 'Only owners can do that' }] } },
+        async () => {
+          const result = await callTool('remove_workspace_member', {
+            workspaceId: 'ws-1',
+            userId: 'u-2',
+          });
+          expect(result.isError).toBe(true);
+          expect(result.content[0].text).toContain('Only owners can do that');
+        },
+      );
+    });
+  });
+
+  describe('label tools', () => {
+    it('create_label defaults the colour', async () => {
+      await withMockBackend(
+        { createLabel: { id: 'l-1', name: 'bug', color: '#6366F1' } },
+        async (received) => {
+          const result = await callTool('create_label', { workspaceId: 'ws-1', name: 'bug' });
+          expect(result.isError).toBeUndefined();
+          expect(JSON.parse(received.body()).variables.input.color).toBe('#6366F1');
+        },
+      );
+    });
+
+    it('update_label needs a name or colour', async () => {
+      const result = await callTool('update_label', { id: 'l-1' });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('Provide name or color');
+    });
+
+    it('delete_label returns the deleted id', async () => {
+      await withMockBackend({ deleteLabel: true }, async () => {
+        const result = await callTool('delete_label', { id: 'l-1' });
+        expect(JSON.parse(result.content[0].text)).toEqual({ deleted: true, id: 'l-1' });
+      });
+    });
+  });
+
+  // Mirrors backend/src/mcp/tools/queries.test.ts for the local copies of the
+  // tools: every GraphQL document they send must validate against the schema.
+  describe('GraphQL documents', () => {
+    type JsonSchema = {
+      type?: string;
+      enum?: unknown[];
+      required?: string[];
+      properties?: Record<string, JsonSchema>;
+    };
+
+    function sampleValue(prop: JsonSchema): unknown {
+      if (prop.enum) return prop.enum[0];
+      if (prop.type === 'boolean') return true;
+      if (prop.type === 'number') return 1;
+      if (prop.type === 'array') return ['x'];
+      return 'x';
+    }
+
+    function argumentSets(inputSchema: JsonSchema): Array<Record<string, unknown>> {
+      const props = Object.entries(inputSchema.properties ?? {});
+      const all = Object.fromEntries(props.map(([name, prop]) => [name, sampleValue(prop)]));
+      const required = Object.fromEntries(
+        Object.entries(all).filter(([name]) => inputSchema.required?.includes(name)),
+      );
+      const sets = [all, required];
+      for (const [name, value] of Object.entries(all)) {
+        if (!(name in required)) sets.push({ ...required, [name]: value });
+      }
+      if (Object.values(all).includes(true)) {
+        sets.push(
+          Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v === true ? false : v])),
+        );
+      }
+      return sets;
+    }
+
+    it('validate against the schema', async () => {
+      const backendDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../backend');
+      const schema = buildSchema(readFileSync(`${backendDir}/src/schema/schema.graphql`, 'utf-8'));
+      const remoteTools = (
+        JSON.parse(readFileSync(`${backendDir}/src/mcp/tools.manifest.json`, 'utf-8')) as Array<{
+          name: string;
+        }>
+      ).map((t) => t.name);
+
+      const documents: Array<{ tool: string; query: string }> = [];
+      let currentTool = '';
+      const backend = createServer((req, res) => {
+        let body = '';
+        req.on('data', (chunk) => (body += chunk));
+        req.on('end', () => {
+          documents.push({ tool: currentTool, query: JSON.parse(body).query });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ data: {} }));
+        });
+      });
+      await new Promise<void>((done) => backend.listen(0, '127.0.0.1', () => done()));
+      const addr = backend.address();
+      deps.backendUrl = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+
+      try {
+        const client = new Client({ name: 'test', version: '1.0.0' });
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${serverPort}/`)),
+        );
+        const { tools } = await client.listTools();
+        for (const tool of tools.filter((t) => remoteTools.includes(t.name))) {
+          currentTool = tool.name;
+          for (const args of argumentSets(tool.inputSchema as JsonSchema)) {
+            await client.callTool({ name: tool.name, arguments: args });
+          }
+        }
+        await client.close();
+      } finally {
+        await new Promise<void>((done) => backend.close(() => done()));
+      }
+
+      // Every remote tool except get_docs reaches the backend.
+      expect(new Set(documents.map((d) => d.tool)).size).toBe(remoteTools.length - 1);
+      for (const { tool, query } of documents) {
+        const errors = validate(schema, parse(query)).map((e) => e.message);
+        expect(errors, `${tool}: ${query}`).toEqual([]);
+      }
     });
   });
 

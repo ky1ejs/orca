@@ -1,5 +1,20 @@
 [
   {
+    "name": "cancel_workspace_invitation",
+    "description": "Cancel a pending invitation. Owners only.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The invitation ID, from list_workspace_invitations",
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "create_initiative",
     "description": "Create a new initiative in a workspace.",
     "inputSchema": {
@@ -15,6 +30,29 @@
         },
         "description": {
           "description": "Initiative description",
+          "type": "string"
+        }
+      },
+      "required": ["workspaceId", "name"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "create_label",
+    "description": "Create a label in a workspace. Names are unique within a workspace. Any member can manage labels.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "description": "The workspace ID",
+          "type": "string"
+        },
+        "name": {
+          "description": "Label name, up to 50 characters",
+          "type": "string"
+        },
+        "color": {
+          "description": "Hex color, e.g. #FF5733 (default #6366F1)",
           "type": "string"
         }
       },
@@ -81,6 +119,17 @@
           "description": "Project ID to associate with",
           "type": "string"
         },
+        "assigneeId": {
+          "description": "User ID to assign the task to",
+          "type": "string"
+        },
+        "labelIds": {
+          "description": "Label IDs to set on the task, from list_labels",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "sourceTaskId": {
           "description": "UUID (not display ID) of a task in the same workspace that this task was created from. Adds a CREATED_FROM link.",
           "type": "string"
@@ -91,8 +140,27 @@
     }
   },
   {
+    "name": "create_workspace",
+    "description": "Create a workspace. You become its owner. A user can belong to at most 10 workspaces.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Workspace name",
+          "type": "string"
+        },
+        "slug": {
+          "description": "Workspace URL slug, also the prefix of task display IDs. 3-64 characters: lowercase letters, numbers and single hyphens, starting and ending with a letter or number.",
+          "type": "string"
+        }
+      },
+      "required": ["name", "slug"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "delete_initiative",
-    "description": "Delete an initiative by ID.",
+    "description": "Delete (archive) an initiative by ID. It drops out of initiative lists, and nothing restores it through the API. Its projects are kept.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -106,8 +174,23 @@
     }
   },
   {
+    "name": "delete_label",
+    "description": "Delete a label. It is removed from every task that has it; the tasks themselves are kept. This cannot be undone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The label ID",
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "delete_project",
-    "description": "Delete a project by ID.",
+    "description": "Delete (archive) a project by ID. It drops out of project lists, and nothing restores it through the API. Its tasks are kept and stay in workspace task lists.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -122,7 +205,7 @@
   },
   {
     "name": "delete_task",
-    "description": "Delete a task by ID.",
+    "description": "Delete (archive) a task by ID. It drops out of task lists and searches, and nothing restores it through the API.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -132,6 +215,25 @@
         }
       },
       "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "delete_workspace",
+    "description": "Delete a workspace for every member. Owners only, and not your only workspace. Its initiatives, projects, tasks and labels become unreachable and cannot be restored through the API. Pass the current slug as confirmSlug to prove you mean this workspace.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The workspace ID",
+          "type": "string"
+        },
+        "confirmSlug": {
+          "description": "The workspace's current slug, as a safety check",
+          "type": "string"
+        }
+      },
+      "required": ["id", "confirmSlug"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -218,6 +320,30 @@
     }
   },
   {
+    "name": "invite_workspace_member",
+    "description": "Invite someone to a workspace by email. Owners only. The invitation lasts 7 days. The invitee accepts it in Orca or with respond_to_invitation; someone without an account must first sign up with that email.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "description": "The workspace ID",
+          "type": "string"
+        },
+        "email": {
+          "description": "Email address to invite",
+          "type": "string"
+        },
+        "role": {
+          "description": "Role to give them (default MEMBER)",
+          "type": "string",
+          "enum": ["OWNER", "MEMBER"]
+        }
+      },
+      "required": ["workspaceId", "email"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "link_tasks",
     "description": "Create a relationship (link) between two tasks.",
     "inputSchema": {
@@ -272,6 +398,15 @@
     }
   },
   {
+    "name": "list_my_invitations",
+    "description": "List pending invitations to workspaces addressed to your email.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "list_projects",
     "description": "List projects in a workspace.",
     "inputSchema": {
@@ -303,7 +438,7 @@
   },
   {
     "name": "list_tasks",
-    "description": "List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored.",
+    "description": "List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status and labels. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -320,11 +455,33 @@
           "type": "string",
           "enum": ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE", "CANCELLED"]
         },
+        "labelIds": {
+          "description": "Only return tasks that have every one of these label IDs",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "limit": {
           "description": "Maximum number of tasks to return (default 100)",
           "type": "number"
         }
       },
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "list_workspace_invitations",
+    "description": "List a workspace's pending invitations. Owners only: other members get an empty list.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceSlug": {
+          "description": "The workspace slug",
+          "type": "string"
+        }
+      },
+      "required": ["workspaceSlug"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -349,10 +506,48 @@
   },
   {
     "name": "list_workspaces",
-    "description": "List all workspaces the current user belongs to.",
+    "description": "List all workspaces the current user belongs to, with your role (OWNER or MEMBER) in each.",
     "inputSchema": {
       "type": "object",
       "properties": {},
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "remove_workspace_member",
+    "description": "Remove a member from a workspace, or leave it by passing your own user ID. Removing someone else needs owner role. The last owner can't be removed. Tasks assigned to them keep their assignee.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "description": "The workspace ID",
+          "type": "string"
+        },
+        "userId": {
+          "description": "The user ID, from list_workspace_members",
+          "type": "string"
+        }
+      },
+      "required": ["workspaceId", "userId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "respond_to_invitation",
+    "description": "Accept or decline an invitation addressed to you. Accepting adds you to the workspace with the invited role.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The invitation ID, from list_my_invitations",
+          "type": "string"
+        },
+        "accept": {
+          "description": "true to join the workspace, false to decline",
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "accept"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -396,7 +591,7 @@
   },
   {
     "name": "search_tasks",
-    "description": "Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId and status. Returns up to `limit` results (default 100).",
+    "description": "Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId, status and labels. Returns up to `limit` results (default 100).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -416,6 +611,13 @@
           "description": "Filter tasks by status",
           "type": "string",
           "enum": ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE", "CANCELLED"]
+        },
+        "labelIds": {
+          "description": "Only return tasks that have every one of these label IDs",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "limit": {
           "description": "Maximum number of results to return (default 100)",
@@ -457,6 +659,29 @@
         },
         "description": {
           "description": "New initiative description",
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "update_label",
+    "description": "Rename or recolor a label. Tasks keep the label.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The label ID",
+          "type": "string"
+        },
+        "name": {
+          "description": "New label name, up to 50 characters",
+          "type": "string"
+        },
+        "color": {
+          "description": "New color. Hex color, e.g. #FF5733",
           "type": "string"
         }
       },
@@ -560,7 +785,7 @@
           ]
         },
         "labelIds": {
-          "description": "Label IDs to set on the task",
+          "description": "Label IDs to set on the task. Replaces the task's labels; [] removes them all",
           "type": "array",
           "items": {
             "type": "string"
@@ -568,6 +793,53 @@
         }
       },
       "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "update_workspace",
+    "description": "Rename a workspace or change its slug. Owners only. Changing the slug changes every task's display ID prefix (e.g. OLD-12 becomes NEW-12).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The workspace ID",
+          "type": "string"
+        },
+        "name": {
+          "description": "New workspace name",
+          "type": "string"
+        },
+        "slug": {
+          "description": "New workspace slug. 3-64 characters: lowercase letters, numbers and single hyphens, starting and ending with a letter or number.",
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "update_workspace_member_role",
+    "description": "Change a member's role. Owners only. The last owner can't be demoted.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "description": "The workspace ID",
+          "type": "string"
+        },
+        "userId": {
+          "description": "The user ID, from list_workspace_members",
+          "type": "string"
+        },
+        "role": {
+          "description": "The new role",
+          "type": "string",
+          "enum": ["OWNER", "MEMBER"]
+        }
+      },
+      "required": ["workspaceId", "userId", "role"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   }

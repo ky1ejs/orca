@@ -13,12 +13,14 @@ import type { GraphqlExecutor, GraphqlResult, McpToolsDeps } from './tools/helpe
 import { registerDiscoveryTools } from './tools/discovery-tools.js';
 import { registerDocTools } from './tools/doc-tools.js';
 import { registerInitiativeTools } from './tools/initiative-tools.js';
+import { registerLabelTools } from './tools/label-tools.js';
 import { registerProjectTools } from './tools/project-tools.js';
 import { registerQueryTools } from './tools/query-tools.js';
 import { registerRelationshipTools } from './tools/relationship-tools.js';
 import { registerTaskTools } from './tools/task-tools.js';
+import { registerWorkspaceTools } from './tools/workspace-tools.js';
 
-function createMcpServer(deps: McpToolsDeps): McpServer {
+export function createMcpServer(deps: McpToolsDeps): McpServer {
   const server = new McpServer({ name: 'orca', version: '1.0.0' });
 
   registerDiscoveryTools(server, deps);
@@ -28,6 +30,8 @@ function createMcpServer(deps: McpToolsDeps): McpServer {
   registerInitiativeTools(server, deps);
   registerQueryTools(server, deps);
   registerRelationshipTools(server, deps);
+  registerWorkspaceTools(server, deps);
+  registerLabelTools(server, deps);
 
   return server;
 }

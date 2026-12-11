@@ -478,7 +478,11 @@ type Mutation {
   register(input: RegisterInput!): AuthPayload!
   createWorkspace(input: CreateWorkspaceInput!): Workspace!
   updateWorkspace(id: ID!, input: UpdateWorkspaceInput!): Workspace!
-  deleteWorkspace(id: ID!): Boolean!
+  """
+  Soft-deletes a workspace. Owners only. When confirmSlug is given, nothing is
+  deleted unless it matches the workspace's current slug.
+  """
+  deleteWorkspace(id: ID!, confirmSlug: String): Boolean!
   createInitiative(input: CreateInitiativeInput!): Initiative!
   updateInitiative(id: ID!, input: UpdateInitiativeInput!): Initiative!
   archiveInitiative(id: ID!): Initiative!
