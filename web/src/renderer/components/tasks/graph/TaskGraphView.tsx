@@ -20,20 +20,23 @@ function Legend() {
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm text-fg-muted">
       {Object.entries(EDGE_KIND_STYLES).map(([kind, style]) => (
-        <li key={kind} className="flex items-center gap-1.5">
-          <svg width="22" height="8" aria-hidden="true" className="text-fg-muted">
+        <li
+          key={kind}
+          className="flex items-center gap-1.5"
+          data-testid={`task-graph-legend-${kind}`}
+        >
+          <svg width="30" height="8" aria-hidden="true" className="text-fg-muted">
             <line
-              x1="1"
+              x1="2"
               y1="4"
-              x2={style.directed ? 16 : 21}
+              x2={style.directed ? 23 : 28}
               y2="4"
               stroke="currentColor"
               strokeWidth={style.width}
-              strokeDasharray={
-                style.line === 'dashed' ? '4 2' : style.line === 'dotted' ? '1.5 2' : undefined
-              }
+              strokeLinecap="round"
+              strokeDasharray={style.dash.length ? style.dash.join(' ') : undefined}
             />
-            {style.directed && <path d="M16 1 L21 4 L16 7 Z" fill="currentColor" />}
+            {style.directed && <path d="M23 1 L29 4 L23 7 Z" fill="currentColor" />}
           </svg>
           {style.label}
         </li>

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import cytoscape, { type Core } from 'cytoscape';
 import { onColorSchemeChange } from '../../../utils/color-scheme.js';
 import {
+  bandPositions,
   depthsFrom,
   frameGraph,
   graphStylesheet,
@@ -70,6 +71,10 @@ export function TaskGraphCanvas({ graph, onOpenTask }: TaskGraphCanvasProps) {
       event.target.connectedEdges().removeClass('hover');
       container.style.cursor = '';
     });
+    // A hovered link comes to the front, so a label partly hidden by another
+    // link's shows whole.
+    cy.on('mouseover', 'edge', (event) => event.target.addClass('hover'));
+    cy.on('mouseout', 'edge', (event) => event.target.removeClass('hover'));
 
     // Follow light and dark mode. Other class changes on <html> also land
     // here, so the stylesheet is only replaced when a colour changed.
@@ -105,7 +110,8 @@ export function TaskGraphCanvas({ graph, onOpenTask }: TaskGraphCanvasProps) {
     const cy = cyRef.current;
     if (!cy) return;
     const depths = depthsFrom(graph);
-    const elements = toElements(graph, depths);
+    const positions = bandPositions(graph, depths);
+    const elements = toElements(graph, depths, positions);
     const structure = structureKey(graph);
 
     if (structure === structureRef.current) {
@@ -129,7 +135,7 @@ export function TaskGraphCanvas({ graph, onOpenTask }: TaskGraphCanvasProps) {
       cy.elements().remove();
       cy.add(elements);
     });
-    cy.layout(layoutFor(graph, depths)).run();
+    cy.layout(layoutFor(positions)).run();
     frameGraph(cy, cy.getElementById(graph.rootTaskId));
   }, [graph, large]);
 
