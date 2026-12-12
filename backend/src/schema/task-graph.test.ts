@@ -94,11 +94,21 @@ function createContext(tasks: FakeTask[], links: [string, RelType, string][]) {
     parentId?: InFilter;
   };
   const subTaskRows = vi.fn(
-    async ({ where, take }: { where: { AND: [SubTaskScope, unknown] }; take: number }) => {
-      const [scope] = where.AND;
+    async ({
+      where,
+      take,
+    }: {
+      where: { AND: [SubTaskScope, { parentId?: { not: null }; archivedAt?: null }] };
+      take: number;
+    }) => {
+      const [scope, kept] = where.AND;
       return tasks
         .filter((t) => {
-          if (!t.parentId || t.archivedAt || t.workspaceId !== scope.workspaceId) return false;
+          if (t.workspaceId !== scope.workspaceId) return false;
+          // Applies only the filters the builder asks for, so a dropped one shows up.
+          if (kept.parentId && !t.parentId) return false;
+          if (kept.archivedAt === null && t.archivedAt) return false;
+          if (!t.parentId) return false;
           if (scope.OR) {
             const ids = scope.OR[0].id.in;
             return ids.includes(t.id) || ids.includes(t.parentId);
@@ -319,6 +329,11 @@ describe('Query.taskGraph', () => {
       ]),
     );
     expect(result.edges).toHaveLength(2);
+
+    // From the parent, the archived sub-task t4 is one hop away but left out.
+    const fromParent = await graph(ctx, { taskId: 't1', depth: 1 });
+    expect(nodeIds(fromParent)).toEqual(['t1', 't2']);
+    expect(edgeIds(fromParent)).toEqual(['SUB_TASK:t2']);
   });
 
   it('includes a sub-task link between two tasks of the last hop', async () => {
