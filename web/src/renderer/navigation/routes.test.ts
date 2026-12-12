@@ -11,6 +11,9 @@ describe('toPath and fromPath', () => {
     [{ view: 'task', displayId: 'ORCA-42', tab: 'graph' }, '/orca/tasks/ORCA-42/graph'],
     [{ view: 'task', id: 'cmabc123' }, '/orca/tasks/cmabc123'],
     [{ view: 'my-tasks' }, '/orca/my-tasks'],
+    [{ view: 'decisions' }, '/orca/decisions'],
+    [{ view: 'decision', displayId: 'ORCA-D3' }, '/orca/decisions/ORCA-D3'],
+    [{ view: 'decision', id: 'cmdec1' }, '/orca/decisions/cmdec1'],
     [{ view: 'worktrees' }, '/orca/worktrees'],
     [{ view: 'settings' }, '/orca/settings'],
     [{ view: 'settings', tab: 'apiKeys' }, '/orca/settings/apiKeys'],
@@ -40,6 +43,17 @@ describe('toPath and fromPath', () => {
 
   it('upper-cases a display ID typed in lower case', () => {
     expect(fromPath('/orca/tasks/orca-7').entry).toEqual({ view: 'task', displayId: 'ORCA-7' });
+    expect(fromPath('/orca/decisions/orca-d3').entry).toEqual({
+      view: 'decision',
+      displayId: 'ORCA-D3',
+    });
+  });
+
+  it("opens another workspace's decision by its display ID", () => {
+    expect(fromPath('/orca/decisions/PILLAR-D1')).toEqual({
+      workspaceSlug: 'orca',
+      entry: { view: 'decision', displayId: 'PILLAR-D1' },
+    });
   });
 
   it('reads a trailing slash as the same page', () => {
@@ -53,6 +67,10 @@ describe('toPath and fromPath', () => {
     expect(fromPath('/orca/nowhere')).toEqual({ workspaceSlug: 'orca', entry: HOME });
     expect(fromPath('/orca/tasks/ORCA-7/history')).toEqual({ workspaceSlug: 'orca', entry: HOME });
     expect(fromPath('/orca/projects/p1/extra')).toEqual({ workspaceSlug: 'orca', entry: HOME });
+    expect(fromPath('/orca/decisions/ORCA-D3/graph')).toEqual({
+      workspaceSlug: 'orca',
+      entry: HOME,
+    });
     expect(fromPath('/orca/%E0%A4%A')).toEqual({ workspaceSlug: null, entry: HOME });
   });
 
@@ -80,6 +98,22 @@ describe('isSamePage', () => {
       isSamePage({ view: 'task', displayId: 'ORCA-1' }, { view: 'task', displayId: 'ORCA-1' }),
     ).toBe(true);
     expect(isSamePage({ view: 'task', id: 't1' }, { view: 'task', id: 't2' })).toBe(false);
+  });
+
+  it('matches a decision by ID or display ID', () => {
+    expect(isSamePage({ view: 'decision', id: 'd1' }, { view: 'decision', id: 'd1' })).toBe(true);
+    expect(
+      isSamePage(
+        { view: 'decision', displayId: 'ORCA-D1' },
+        { view: 'decision', displayId: 'ORCA-D1' },
+      ),
+    ).toBe(true);
+    expect(
+      isSamePage(
+        { view: 'decision', displayId: 'ORCA-D1' },
+        { view: 'decision', displayId: 'ORCA-D2' },
+      ),
+    ).toBe(false);
   });
 
   it('treats another tab as another page', () => {

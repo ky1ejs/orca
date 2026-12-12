@@ -50,6 +50,9 @@ function TestNavigationConsumer() {
       >
         Go to Task from My Tasks
       </button>
+      <button onClick={() => navigate({ view: 'decision', id: 'd1', displayId: 'ORCA-D1' })}>
+        Go to Decision
+      </button>
       <button onClick={() => navigate({ view: 'settings' })}>Go to Settings</button>
       <button onClick={() => navigate({ view: 'settings', tab: 'members' })}>Go to Members</button>
       <button onClick={() => navigate({ view: 'task', id: 't1', tab: 'graph' })}>
@@ -203,6 +206,25 @@ describe('NavigationProvider', () => {
       screen.getByText('Go to Parent').click();
     });
     expect(screen.getByTestId('view')).toHaveTextContent('my-tasks');
+    expect(screen.getByTestId('can-go-to-parent')).toHaveTextContent('no');
+  });
+
+  it('goes from a decision up to the decisions page', () => {
+    render(
+      <NavigationProvider>
+        <TestNavigationConsumer />
+      </NavigationProvider>,
+    );
+
+    act(() => {
+      screen.getByText('Go to Decision').click();
+    });
+    expect(screen.getByTestId('view')).toHaveTextContent('decision');
+
+    act(() => {
+      screen.getByText('Go to Parent').click();
+    });
+    expect(screen.getByTestId('view')).toHaveTextContent('decisions');
     expect(screen.getByTestId('can-go-to-parent')).toHaveTextContent('no');
   });
 });

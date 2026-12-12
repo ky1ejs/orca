@@ -24,6 +24,7 @@ const config: CodegenConfig = {
           AuditEvent: '@prisma/client#AuditEvent as AuditEventModel',
           ApiKey: '@prisma/client#ApiKey as ApiKeyModel',
           TaskAttachment: '@prisma/client#TaskAttachment as TaskAttachmentModel',
+          Decision: '@prisma/client#Decision as DecisionModel',
           TaskRelationship:
             '../schema/task-relationship.js#TaskRelationshipParent as TaskRelationshipParent',
         },
@@ -38,6 +39,8 @@ const config: CodegenConfig = {
           AuditActorType: '@prisma/client#AuditActorType',
           TaskRelationshipType: '@prisma/client#TaskRelationshipType',
           ApiKeyScope: '@prisma/client#ApiKeyScope',
+          DecisionStatus: '@prisma/client#DecisionStatus',
+          DecisionAskerType: '@prisma/client#DecisionAskerType',
         },
         useIndexSignature: true,
       },

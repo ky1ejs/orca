@@ -31,7 +31,7 @@ function decodeCursor(cursor: string): { createdAt: Date; id: string } {
   return { createdAt, id };
 }
 
-async function queryAuditEvents(
+export async function queryAuditEvents(
   prisma: ServerContext['prisma'],
   where: Prisma.AuditEventWhereInput,
   first: number,

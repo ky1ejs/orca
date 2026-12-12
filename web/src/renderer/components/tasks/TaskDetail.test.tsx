@@ -3,7 +3,7 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { TaskStatus, TaskPriority } from '../../graphql/__generated__/generated.js';
+import { DecisionStatus, TaskStatus, TaskPriority } from '../../graphql/__generated__/generated.js';
 import { SessionStatus } from '../../../shared/session-status.js';
 
 const mockUpdateTask = vi.fn().mockResolvedValue({});
@@ -30,6 +30,14 @@ let mockTask: {
   attachments: { id: string; filename: string; mimeType: string; byteSize: number }[];
   parent?: { id: string; displayId: string; title: string; status: TaskStatus } | null;
   subTasks?: { id: string; displayId: string; title: string; status: TaskStatus }[];
+  blockingDecisions?: {
+    id: string;
+    displayId: string;
+    question: string;
+    status: DecisionStatus;
+    decider: { id: string; name: string };
+    blockedTasks: { id: string }[];
+  }[];
 } | null = null;
 let mockFetching = false;
 let mockError: { message: string } | null = null;
@@ -254,6 +262,7 @@ beforeEach(() => {
     attachments: [],
     parent: null,
     subTasks: [],
+    blockingDecisions: [],
   };
   mockSessions = [];
   mockFetching = false;
@@ -538,6 +547,45 @@ describe('TaskDetail', () => {
       await vi.waitFor(() => {
         expect(mockRemoveWorktree).toHaveBeenCalledWith(false);
       });
+    });
+  });
+
+  describe('decisions', () => {
+    const decision = (id: string, status: DecisionStatus, blockedTaskIds: string[]) => ({
+      id,
+      displayId: `TST-D${id}`,
+      question: `Question ${id}`,
+      status,
+      decider: { id: 'user-2', name: 'Kai' },
+      blockedTasks: blockedTaskIds.map((taskId) => ({ id: taskId })),
+    });
+
+    it('lists the decisions the task waits on and opens one on click', async () => {
+      mockTask.blockingDecisions = [
+        decision('1', DecisionStatus.Open, ['task-1']),
+        decision('2', DecisionStatus.Answered, ['task-1']),
+      ];
+      await importAndRender();
+
+      const section = screen.getByTestId('task-decisions');
+      expect(section).toHaveTextContent('Question 1');
+      expect(section).toHaveTextContent('Kai decides');
+      expect(section).toHaveTextContent('Question 2');
+      expect(section).toHaveTextContent('Answered');
+
+      await userEvent.click(screen.getByText('Question 1'));
+      expect(mockNavigate).toHaveBeenCalledWith({
+        view: 'decision',
+        id: '1',
+        displayId: 'TST-D1',
+      });
+    });
+
+    it('hides a decision that no longer blocks the task, and the section when none is left', async () => {
+      mockTask.blockingDecisions = [decision('1', DecisionStatus.Open, ['task-9'])];
+      await importAndRender();
+
+      expect(screen.queryByTestId('task-decisions')).not.toBeInTheDocument();
     });
   });
 

@@ -52,6 +52,14 @@ import {
   TaskActivityDocument,
   ProjectActivityDocument,
   InitiativeActivityDocument,
+  MyDecisionsDocument,
+  WorkspaceDecisionsDocument,
+  DecisionDocument,
+  AnswerDecisionDocument,
+  CancelDecisionDocument,
+  ReopenDecisionDocument,
+  DecisionChangedDocument,
+  DecisionStatus,
 } from '../graphql/__generated__/generated.js';
 import type {
   CreateTaskRelationshipInput,
@@ -70,6 +78,7 @@ import type {
   AddMemberInput,
   UpdateMemberRoleInput,
   CreateApiKeyInput,
+  AnswerDecisionInput,
 } from '../graphql/__generated__/generated.js';
 
 // Query hooks
@@ -176,6 +185,39 @@ export function useLabels(workspaceId: string) {
     query: LabelsDocument,
     variables: { workspaceId },
     pause: !workspaceId,
+  });
+  return { ...result, refetch: reexecute };
+}
+
+/**
+ * Open decisions the signed-in user is the decider for, in every workspace.
+ * Each call checks the server, since a decision in another workspace sends
+ * this app no event.
+ */
+export function useMyOpenDecisions() {
+  const [result, reexecute] = useQuery({
+    query: MyDecisionsDocument,
+    variables: { status: DecisionStatus.Open },
+    requestPolicy: 'cache-and-network',
+  });
+  return { ...result, refetch: reexecute };
+}
+
+export function useWorkspaceDecisions(workspaceId: string, status?: DecisionStatus) {
+  const [result, reexecute] = useQuery({
+    query: WorkspaceDecisionsDocument,
+    variables: { workspaceId, status },
+    pause: !workspaceId,
+  });
+  return { ...result, refetch: reexecute };
+}
+
+/** A decision by its ID or display ID (such as ORCA-D3). */
+export function useDecision(id: string) {
+  const [result, reexecute] = useQuery({
+    query: DecisionDocument,
+    variables: { id },
+    pause: !id,
   });
   return { ...result, refetch: reexecute };
 }
@@ -487,6 +529,27 @@ export function useRemoveTaskRelationship() {
   return { ...result, removeTaskRelationship };
 }
 
+export function useAnswerDecision() {
+  const [result, executeMutation] = useMutation(AnswerDecisionDocument);
+  const answerDecision = useCallback(
+    (id: string, input: AnswerDecisionInput) => executeMutation({ id, input }),
+    [executeMutation],
+  );
+  return { ...result, answerDecision };
+}
+
+export function useCancelDecision() {
+  const [result, executeMutation] = useMutation(CancelDecisionDocument);
+  const cancelDecision = useCallback((id: string) => executeMutation({ id }), [executeMutation]);
+  return { ...result, cancelDecision };
+}
+
+export function useReopenDecision() {
+  const [result, executeMutation] = useMutation(ReopenDecisionDocument);
+  const reopenDecision = useCallback((id: string) => executeMutation({ id }), [executeMutation]);
+  return { ...result, reopenDecision };
+}
+
 // Subscription hooks — Graphcache handles cache updates automatically
 
 export function useInitiativeSubscription(workspaceId: string) {
@@ -517,6 +580,14 @@ export function useTaskDeletedSubscription(workspaceId: string) {
 export function useTaskSubscription(workspaceId: string) {
   return useSubscription({
     query: TaskChangedDocument,
+    variables: { workspaceId },
+    pause: !workspaceId,
+  });
+}
+
+export function useDecisionSubscription(workspaceId: string) {
+  useSubscription({
+    query: DecisionChangedDocument,
     variables: { workspaceId },
     pause: !workspaceId,
   });
