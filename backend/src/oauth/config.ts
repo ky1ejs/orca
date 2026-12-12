@@ -6,13 +6,19 @@
  * for local development and tests.
  */
 export function getPublicOrigin(request: Request): string {
-  const configured = process.env.PUBLIC_URL;
-  if (configured) return configured.replace(/\/+$/, '');
+  const configured = configuredPublicOrigin();
+  if (configured) return configured;
 
   const url = new URL(request.url);
   const proto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
   if (proto === 'https' || proto === 'http') url.protocol = `${proto}:`;
   return url.origin;
+}
+
+/** `PUBLIC_URL` without a trailing slash, or null where it is not set. */
+export function configuredPublicOrigin(): string | null {
+  const configured = process.env.PUBLIC_URL;
+  return configured ? configured.replace(/\/+$/, '') : null;
 }
 
 /** The OAuth resource identifier (RFC 8707) for the MCP endpoint. */

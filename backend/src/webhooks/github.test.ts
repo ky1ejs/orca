@@ -18,15 +18,21 @@ vi.mock('../pubsub.js', () => ({
 vi.mock('./github-events.js', () => ({
   handlePullRequestOpenedOrEdited: vi.fn().mockResolvedValue(undefined),
   handlePullRequestClosed: vi.fn().mockResolvedValue(undefined),
+  handlePullRequestSynchronize: vi.fn().mockResolvedValue(undefined),
   handlePullRequestReopened: vi.fn().mockResolvedValue(undefined),
   handleReviewSubmitted: vi.fn().mockResolvedValue(undefined),
   handleInstallationCreated: vi.fn().mockResolvedValue(undefined),
   handleInstallationDeleted: vi.fn().mockResolvedValue(undefined),
+  syncTaskLinkForPullRequestEvent: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { handleGitHubWebhook } from './github.js';
 import { prisma } from '../db/client.js';
-import { handlePullRequestOpenedOrEdited } from './github-events.js';
+import {
+  handlePullRequestClosed,
+  handlePullRequestOpenedOrEdited,
+  syncTaskLinkForPullRequestEvent,
+} from './github-events.js';
 
 const SECRET = 'test-webhook-secret';
 
@@ -91,6 +97,42 @@ describe('handleGitHubWebhook', () => {
     const res = await handleGitHubWebhook(req);
     expect(res.status).toBe(200);
     expect(handlePullRequestOpenedOrEdited).toHaveBeenCalled();
+  });
+
+  it.each(['opened', 'edited', 'reopened', 'synchronize'])(
+    'checks the task link in the PR body after pull_request.%s',
+    async (action) => {
+      vi.stubEnv('PUBLIC_URL', 'https://orca.test');
+      const payload = { action, pull_request: {} };
+      const res = await handleGitHubWebhook(createRequest(JSON.stringify(payload)));
+      expect(res.status).toBe(200);
+      expect(syncTaskLinkForPullRequestEvent).toHaveBeenCalledWith(
+        payload,
+        prisma,
+        'https://orca.test',
+      );
+    },
+  );
+
+  it('still answers 200 when the task link sync fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(syncTaskLinkForPullRequestEvent).mockRejectedValueOnce(new Error('db down'));
+    const body = JSON.stringify({ action: 'edited', pull_request: {} });
+    const res = await handleGitHubWebhook(createRequest(body));
+    expect(res.status).toBe(200);
+    await vi.waitFor(() =>
+      expect(console.warn).toHaveBeenCalledWith(
+        'PR task link: sync after webhook failed',
+        expect.any(Error),
+      ),
+    );
+  });
+
+  it('leaves the PR body alone after pull_request.closed', async () => {
+    const body = JSON.stringify({ action: 'closed', pull_request: {} });
+    await handleGitHubWebhook(createRequest(body));
+    expect(handlePullRequestClosed).toHaveBeenCalled();
+    expect(syncTaskLinkForPullRequestEvent).not.toHaveBeenCalled();
   });
 
   it('returns 200 for unknown event', async () => {

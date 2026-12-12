@@ -1,6 +1,7 @@
 import { prisma } from '../db/client.js';
 import { pubsub } from '../pubsub.js';
 import { verifyGitHubSignature } from './verify-signature.js';
+import { getPublicOrigin } from '../oauth/config.js';
 import {
   handlePullRequestOpenedOrEdited,
   handlePullRequestClosed,
@@ -11,7 +12,16 @@ import {
   handleInstallationCreated,
   handleInstallationDeleted,
   handleInstallationRepositoriesChanged,
+  syncTaskLinkForPullRequestEvent,
 } from './github-events.js';
+
+/** PR events after which Orca checks the task link at the top of the body. */
+const TASK_LINK_EVENTS = new Set([
+  'pull_request.opened',
+  'pull_request.edited',
+  'pull_request.reopened',
+  'pull_request.synchronize',
+]);
 
 export async function handleGitHubWebhook(request: Request): Promise<Response> {
   const signature = request.headers.get('x-hub-signature-256');
@@ -82,6 +92,14 @@ export async function handleGitHubWebhook(request: Request): Promise<Response> {
   await prisma.webhookDelivery.create({
     data: { id: deliveryId, event },
   });
+
+  // Up to three GitHub calls, so it runs after the reply rather than holding
+  // the delivery open against GitHub's timeout.
+  if (TASK_LINK_EVENTS.has(routeKey)) {
+    void syncTaskLinkForPullRequestEvent(payload, prisma, getPublicOrigin(request)).catch((err) =>
+      console.warn('PR task link: sync after webhook failed', err),
+    );
+  }
 
   return new Response('OK', { status: 200 });
 }
