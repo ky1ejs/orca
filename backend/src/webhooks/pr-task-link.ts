@@ -19,6 +19,8 @@ const TASK_LINK_LABEL = '**Orca task:**';
 /** Writes allowed per PR in one window, so a body GitHub keeps rewriting can't loop. */
 const MAX_WRITES_PER_WINDOW = 5;
 const WRITE_WINDOW_MS = 10 * 60 * 1000;
+/** A failed sync is tried once more after this, in case GitHub was briefly unavailable. */
+const RETRY_DELAY_MS = 30 * 1000;
 
 /**
  * The block for `displayId`. Its link opens the backend's `/tasks/:displayId`
@@ -45,15 +47,25 @@ function isOwnLine(line: string): boolean {
 }
 
 /**
- * The body with every line of Orca's block removed. Where a block stood
+ * The body with every line of Orca's block removed, outside code blocks. Where a block stood
  * between two blank lines, one of them goes too, so removing it leaves the
  * spacing as it would be without it. Leading blank lines are dropped.
  */
 export function removeTaskLinkBlock(body: string | null | undefined): string {
   const kept: string[] = [];
   let justRemoved = false;
+  // The opening fence of the code block the line is in, so an example of the
+  // block inside one is kept.
+  let fence: string | null = null;
   for (const line of normalizeNewlines(body ?? '').split('\n')) {
-    if (isOwnLine(line)) {
+    const opening: string | undefined =
+      fence === null ? /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] : undefined;
+    if (fence !== null) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
+    } else if (opening) {
+      fence = opening;
+    } else if (isOwnLine(line)) {
       justRemoved = true;
       continue;
     }
@@ -118,13 +130,32 @@ interface SyncTaskLinkOptions {
  * Brings Orca's task link block in a PR body up to date: adds it, moves it
  * back to the top, replaces a stale one, or removes it when `displayId` is
  * null. Reads the body from GitHub just before writing so it keeps edits made
- * since the webhook was sent. Never throws: a failure is logged and reported.
+ * since the webhook was sent. GitHub has no conditional write for PR bodies,
+ * so an edit saved in the moment between that read and the write is lost.
+ * Never throws: a failure is logged, reported and tried once more later.
  */
 export async function syncPullRequestTaskLink(
   options: SyncTaskLinkOptions,
 ): Promise<TaskLinkSyncResult> {
+  if (options.displayId !== null && !isDisplayId(options.displayId)) return 'failed';
+  const result = await syncOnce(options);
+  if (result === 'failed') {
+    // The retry reads the body again, so it keeps any edit made meanwhile.
+    setTimeout(() => {
+      void syncOnce({ ...options, knownBody: undefined }).then((retried) => {
+        if (retried === 'failed') {
+          console.warn(
+            `PR task link: ${options.repository}#${options.number} still failing; the next PR event tries again`,
+          );
+        }
+      });
+    }, RETRY_DELAY_MS).unref?.();
+  }
+  return result;
+}
+
+async function syncOnce(options: SyncTaskLinkOptions): Promise<TaskLinkSyncResult> {
   const { installationId, repository, number, displayId, publicOrigin, knownBody } = options;
-  if (displayId !== null && !isDisplayId(displayId)) return 'failed';
 
   const nextBodyFor = (body: string | null | undefined) =>
     displayId === null

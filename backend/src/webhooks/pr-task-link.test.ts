@@ -27,6 +27,13 @@ describe('task link block', () => {
     );
   });
 
+  it('keeps examples of the block inside code blocks', () => {
+    const example = ['```markdown', BLOCK, '```', '', '~~~~', BLOCK, '```', '~~~~'].join('\n');
+    expect(applyTaskLinkBlock(`Intro\n\n${example}`, BLOCK)).toBe(
+      `${BLOCK}\n\nIntro\n\n${example}`,
+    );
+  });
+
   it('puts the block on top of an empty or missing body', () => {
     expect(applyTaskLinkBlock(null, BLOCK)).toBe(BLOCK);
     expect(applyTaskLinkBlock('', BLOCK)).toBe(BLOCK);
@@ -165,6 +172,39 @@ describe('syncPullRequestTaskLink', () => {
 
     expect(await syncPullRequestTaskLink(options)).toBe('failed');
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('Read and write'));
+  });
+
+  it('tries a failed sync once more, reading the body again', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockImplementationOnce(() => respond({ body: 'Edited meanwhile', state: 'open' }))
+        .mockImplementationOnce(() => respond({}));
+
+      expect(await syncPullRequestTaskLink({ ...options, knownBody: 'Body' })).toBe('failed');
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
+        body: `${BLOCK}\n\nEdited meanwhile`,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('retries only once', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockRejectedValue(new Error('offline'));
+      await syncPullRequestTaskLink(options);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('still failing'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports a network failure without throwing', async () => {
