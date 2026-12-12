@@ -34,7 +34,7 @@ function createMockContext() {
     task: {
       findMany: vi.fn().mockResolvedValue([]),
       findUnique: vi.fn(),
-      findUniqueOrThrow: vi.fn(),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ parent: null, archivedAt: null }),
       create: vi.fn(),
       update: vi.fn(),
       updateManyAndReturn: vi.fn().mockResolvedValue([]),
@@ -761,6 +761,40 @@ describe('task resolvers', () => {
           changes: [{ field: 'subTaskRemoved', oldValue: 'PERSONAL-2', newValue: null }],
         }),
       });
+    });
+
+    it('archiveTask on a sub-task tells its parent', async () => {
+      const ctx = createMockContext();
+      const child = { ...CHILD, parentId: 'parent' };
+      const archived = { ...child, archivedAt: new Date() };
+      ctx.prisma.task.findUnique.mockResolvedValue(child);
+      ctx.prisma.task.findUniqueOrThrow.mockResolvedValue({ parent: PARENT });
+      ctx.prisma.task.update.mockResolvedValue(archived);
+
+      await taskResolvers.Mutation.archiveTask({} as never, { id: 'child' }, ctx as never);
+
+      expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', PARENT);
+      expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          entityId: 'parent',
+          changes: [{ field: 'subTaskRemoved', oldValue: 'PERSONAL-2', newValue: null }],
+        }),
+      });
+    });
+
+    it('updateTask refuses to move an archived task', async () => {
+      const ctx = createMockContext();
+      tasksById(ctx, [PARENT, CHILD]);
+      ctx.prisma.task.findUniqueOrThrow.mockResolvedValue({ parent: null, archivedAt: new Date() });
+
+      await expect(
+        taskResolvers.Mutation.updateTask(
+          {} as never,
+          { id: 'child', input: { parentId: 'parent' } },
+          ctx as never,
+        ),
+      ).rejects.toThrow('An archived task cannot be moved');
+      expect(ctx.prisma.task.update).not.toHaveBeenCalled();
     });
 
     it('subTasks and parent resolve through loaders, hiding an archived parent', async () => {

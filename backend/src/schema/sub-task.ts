@@ -86,12 +86,14 @@ export function updateTaskParent(
     const newParent = newParentId
       ? await validateParent(tx, newParentId, task.workspaceId, task.id)
       : null;
-    // Read the parent again under the lock: another move may have landed
-    // since the caller read the task.
-    const { parent: oldParent } = await tx.task.findUniqueOrThrow({
+    // Read the task again under the lock: another move or an archive may
+    // have landed since the caller read it.
+    const { parent: oldParent, archivedAt } = await tx.task.findUniqueOrThrow({
       where: { id: task.id },
-      select: { parent: true },
+      select: { parent: true, archivedAt: true },
     });
+    // subTasks hides archived tasks, so the move would look like it did nothing.
+    if (archivedAt) throw badInput('An archived task cannot be moved');
     const updated = await tx.task.update({
       where: { id: task.id },
       data: { ...data, parentId: newParent?.id ?? null },
@@ -144,14 +146,19 @@ export function recordMoveOnParents(
 
 /**
  * Archives a task and makes its sub-tasks top-level, in one transaction under
- * the workspace lock. Returns the archived task and the detached sub-tasks.
+ * the workspace lock. Returns the archived task, its parent (whose sub-task
+ * list loses it), and the detached sub-tasks.
  */
 export function archiveTaskDetachingSubTasks(
   prisma: ServerContext['prisma'],
   task: Task,
-): Promise<{ task: Task; detached: Task[] }> {
+): Promise<{ task: Task; parent: Task | null; detached: Task[] }> {
   return prisma.$transaction(async (tx) => {
     await lockWorkspaceForParentChange(tx, task.workspaceId);
+    const { parent } = await tx.task.findUniqueOrThrow({
+      where: { id: task.id },
+      select: { parent: true },
+    });
     const archived = await tx.task.update({
       where: { id: task.id },
       data: { archivedAt: new Date() },
@@ -160,7 +167,7 @@ export function archiveTaskDetachingSubTasks(
       where: { parentId: task.id },
       data: { parentId: null },
     });
-    return { task: archived, detached };
+    return { task: archived, parent, detached };
   });
 }
 

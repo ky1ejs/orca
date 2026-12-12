@@ -1022,6 +1022,9 @@ describe('server integration', () => {
       { id: root.id },
     );
     expect(rootAfter.data!.task.subTasks).toEqual([]);
+    expect((await setParent(child.id, other.id)).errors?.[0]?.message).toBe(
+      'An archived task cannot be moved',
+    );
   });
 
   it('serves MCP tools over /mcp as the authenticated user', async () => {

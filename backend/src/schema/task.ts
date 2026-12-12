@@ -387,12 +387,15 @@ export const taskResolvers = {
         context.userId,
       );
       // Sub-tasks outlive their parent: they become top-level tasks.
-      const { task, detached } = await archiveTaskDetachingSubTasks(context.prisma, existingTask);
+      const { task, parent, detached } = await archiveTaskDetachingSubTasks(
+        context.prisma,
+        existingTask,
+      );
+      const actor = { actorType: 'USER' as const, actorId: context.userId };
       context.pubsub.publish('taskChanged', task);
-      recordSubTasksDetached(context, task, detached, {
-        actorType: 'USER',
-        actorId: context.userId,
-      });
+      // Its parent's sub-task list no longer shows it.
+      recordMoveOnParents(context, { task, oldParent: parent, newParent: null }, actor);
+      recordSubTasksDetached(context, task, detached, actor);
       recordAuditEvent(context.prisma, {
         entityType: 'TASK',
         entityId: task.id,
