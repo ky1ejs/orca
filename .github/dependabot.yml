@@ -1,0 +1,37 @@
+# Proposes version bumps on a schedule, with CI on each pull request, so the
+# pins in bun.lock, the workflows and the Dockerfile keep moving. Rule: "Have
+# an update bot propose version bumps" (kstack engineering rules, any-tech.md,
+# Dependencies). Minor and patch bumps are grouped per package to keep the
+# number of pull requests down; majors come one at a time.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /backend
+    schedule:
+      interval: weekly
+    groups:
+      backend-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: bun
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  # Bumps the oven/bun image tag and digest. Bump .bun-version in the same
+  # pull request; scripts/engineering/check-bun-pins.sh fails until it matches.
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly

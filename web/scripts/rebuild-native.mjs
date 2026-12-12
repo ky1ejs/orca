@@ -14,6 +14,9 @@ const electronPkg = JSON.parse(
   readFileSync(resolve(webRoot, 'node_modules/electron/package.json'), 'utf-8'),
 );
 const electronVersion = electronPkg.version;
+// The release builds the x64 app on an arm64 runner, so it names the target
+// architecture; otherwise build for this machine.
+const arch = process.env.ORCA_NATIVE_ARCH || process.arch;
 
 const modules = [
   { name: 'better-sqlite3', dir: resolve(webRoot, 'node_modules/better-sqlite3') },
@@ -26,24 +29,24 @@ for (const mod of modules) {
     continue;
   }
 
-  console.log(`Rebuilding ${mod.name} for Electron ${electronVersion} (${process.arch})...`);
+  console.log(`Rebuilding ${mod.name} for Electron ${electronVersion} (${arch})...`);
   try {
-    execSync(
-      `"${prebuildInstall}" --runtime electron --target ${electronVersion} --arch ${process.arch}`,
-      { cwd: mod.dir, stdio: 'inherit' },
-    );
+    execSync(`"${prebuildInstall}" --runtime electron --target ${electronVersion} --arch ${arch}`, {
+      cwd: mod.dir,
+      stdio: 'inherit',
+    });
     console.log(`${mod.name} rebuild complete.`);
   } catch {
     console.log(`prebuild-install failed for ${mod.name}, falling back to node-gyp...`);
     try {
       execSync(
-        `npx node-gyp@12 rebuild --target=${electronVersion} --arch=${process.arch} --dist-url=https://electronjs.org/headers`,
+        `npx node-gyp@12 rebuild --target=${electronVersion} --arch=${arch} --dist-url=https://electronjs.org/headers`,
         { cwd: mod.dir, stdio: 'inherit' },
       );
       console.log(`${mod.name} rebuild complete.`);
     } catch (e) {
       // Check if prebuilds exist as a last resort
-      const prebuildDir = resolve(mod.dir, 'prebuilds', `${process.platform}-${process.arch}`);
+      const prebuildDir = resolve(mod.dir, 'prebuilds', `${process.platform}-${arch}`);
       if (existsSync(prebuildDir)) {
         console.warn(
           `WARNING: node-gyp rebuild also failed for ${mod.name}, but prebuilds exist at ${prebuildDir}. Continuing with prebuilds (may not work with Electron).`,

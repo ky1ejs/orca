@@ -59,21 +59,21 @@ The renderer also builds as a static site, so you can use Orca from a phone or a
 
 ## Development Pre-requisites
 
-- **[Bun](https://bun.sh/)** (v1.0+) -- JavaScript runtime and package manager
+- **[Bun](https://bun.sh/)** -- JavaScript runtime and package manager. Use the version in `.bun-version`; `scripts/setup` warns if yours differs
+- **[Node.js](https://nodejs.org/)** -- the version in `.node-version`. Prisma, Vite, electron-builder and the native-module rebuild run on it
 - **[Docker](https://www.docker.com/)** -- for running Postgres
 - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** -- the AI agent that Orca orchestrates (must be on your PATH)
 
 ## Quick Start
 
-### 1. Clone and install dependencies
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/ky1ejs/orca.git
-cd orca
+```
 
-# Install each package's dependencies
-cd backend && bun install && cd ..
-cd web && bun install && cd ..
+```bash
+cd orca
 ```
 
 ### 2. Start Postgres
@@ -82,29 +82,42 @@ cd web && bun install && cd ..
 docker compose up -d
 ```
 
-### 3. Set up the database
+### 3. Configure the backend
 
 ```bash
-cd backend
-cp .env.example .env
-bunx prisma generate
-bunx prisma migrate deploy
-bun run seed:dev  # optional: creates/resets the default dev user (dev@orca.local / dev-password). Worktrees run this automatically via .orca/bootstrap.
-cd ..
+cp backend/.env.example backend/.env
 ```
 
-### 4. Generate code
+### 4. Install dependencies and generate code
+
+`scripts/setup` installs both packages from their lockfiles, generates the Prisma client and GraphQL types, and rebuilds the web app's native modules for Electron. Pass `backend` or `web` to set up one package.
 
 ```bash
-cd backend && bun run codegen
-cd web && bun run codegen
+scripts/setup
 ```
 
-### 5. Start the app
+### 5. Set up the database
+
+```bash
+cd backend && bunx prisma migrate deploy
+```
+
+Optionally, create or reset the default dev user (`dev@orca.local` / `dev-password`). Worktrees run this automatically via `.orca/bootstrap`.
+
+```bash
+cd backend && bun run seed:dev
+```
+
+### 6. Start the app
+
+Run each in its own terminal.
 
 ```bash
 cd backend && bun run dev
-cd web && bun bun run dev
+```
+
+```bash
+cd web && bun run dev
 ```
 
 ## Testing
@@ -190,18 +203,17 @@ Agents reach Orca data through MCP. The desktop app serves a local MCP server to
 
 ### Scripts
 
-| Command                | Description                            |
-| ---------------------- | -------------------------------------- |
-| `bun run dev`          | Start backend + web concurrently       |
-| `bun run lint`         | ESLint                                 |
-| `bun run lint:fix`     | ESLint with auto-fix                   |
-| `bun run format`       | Prettier (write)                       |
-| `bun run format:check` | Prettier (check only)                  |
-| `bun run typecheck`    | TypeScript check all packages          |
-| `bun run test`         | Vitest all packages                    |
-| `bun run validate`     | lint + format:check + typecheck + test |
-| `docker compose up -d` | Start Postgres                         |
-| `docker compose down`  | Stop Postgres                          |
+Three scripts in `scripts/` run the same steps locally and in CI. Each takes `backend`, `web`, or nothing for both.
+
+| Command         | Description                                                          |
+| --------------- | -------------------------------------------------------------------- |
+| `scripts/setup` | Install from the lockfiles and generate code                         |
+| `scripts/build` | Typecheck the backend; build the Electron and browser apps           |
+| `scripts/test`  | Apply migrations, then lint, format check, knip, typecheck and tests |
+
+`scripts/test` needs Postgres running and `DATABASE_URL` set (from `backend/.env` locally).
+
+Each package also has its own scripts (`bun run lint`, `bun run test` and so on in `backend/` or `web/`). `docker compose up -d` and `docker compose down` start and stop Postgres.
 
 ### Web package scripts
 
@@ -216,8 +228,7 @@ Agents reach Orca data through MCP. The desktop app serves a local MCP server to
 ### Running checks
 
 ```bash
-# Run all validation (lint, format, typecheck, test)
-bun run validate
+scripts/test
 ```
 
 ## Building for Distribution
