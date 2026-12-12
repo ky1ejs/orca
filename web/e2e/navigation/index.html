@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="__CSP_CONTENT__" />
+    <title>Navigation harness</title>
+  </head>
+  <body class="bg-surface text-fg">
+    <div id="root"></div>
+    <!-- Absolute, because this page is also served at app addresses such as /orca/projects/p1. -->
+    <script type="module" src="/e2e/navigation/main.tsx"></script>
+  </body>
+</html>
