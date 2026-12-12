@@ -8,6 +8,7 @@ import { verifyJwt } from './auth/jwt.js';
 import { clientIpFromRequest } from './auth/sign-in-limiter.js';
 import { handleGitHubWebhook } from './webhooks/github.js';
 import { handleGitHubCallback } from './webhooks/github-callback.js';
+import { TASK_LINK_PATH_PREFIX, handleTaskLinkPage } from './webhooks/task-link-page.js';
 import { handleGitHubOAuthCallback } from './webhooks/github-oauth.js';
 import type { ServerContext } from './context.js';
 import { createLoaders } from './loaders.js';
@@ -148,6 +149,10 @@ const server = Bun.serve({
     }
     if (url.pathname === '/github/oauth/callback' && request.method === 'GET') {
       return handleGitHubOAuthCallback(request);
+    }
+
+    if (url.pathname.startsWith(TASK_LINK_PATH_PREFIX)) {
+      return handleTaskLinkPage(request, url.pathname);
     }
 
     if (url.pathname.startsWith(PUBLIC_API_PREFIX)) {

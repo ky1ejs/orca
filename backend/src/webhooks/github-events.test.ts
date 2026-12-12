@@ -6,7 +6,13 @@ import {
   handleReviewSubmitted,
   handleInstallationRepositoriesChanged,
   getWorkspacesFromInstallation,
+  syncTaskLinkForPullRequestEvent,
 } from './github-events.js';
+import { syncPullRequestTaskLink } from './pr-task-link.js';
+
+vi.mock('./pr-task-link.js', () => ({
+  syncPullRequestTaskLink: vi.fn().mockResolvedValue('updated'),
+}));
 
 // Mock prisma
 function createMockPrisma(overrides: Record<string, unknown> = {}) {
@@ -439,5 +445,75 @@ describe('handleInstallationRepositoriesChanged', () => {
         observedRepositories: ['org/repo-a'],
       },
     });
+  });
+});
+
+describe('syncTaskLinkForPullRequestEvent', () => {
+  const payload = {
+    action: 'edited',
+    pull_request: {
+      id: 555,
+      number: 9,
+      title: 'Tidy the inbox',
+      body: 'Agent rewrote the body',
+      html_url: 'https://github.com/org/repo/pull/9',
+      state: 'open',
+      merged: false,
+      draft: false,
+      head: { ref: 'tidy', sha: 'abc' },
+      user: { login: 'kylejs-bot' },
+    },
+    repository: { full_name: 'org/repo' },
+    installation: { id: 77 },
+  };
+
+  beforeEach(() => {
+    vi.mocked(syncPullRequestTaskLink).mockClear();
+  });
+
+  it('syncs the link to the linked task, even when the title names no task', async () => {
+    const prisma = createMockPrisma({
+      pullRequest: {
+        findUnique: vi.fn().mockResolvedValue({ task: { displayId: 'ORCA-12' } }),
+      },
+    });
+
+    await syncTaskLinkForPullRequestEvent(payload, prisma, 'https://orca.test');
+
+    expect(prisma.pullRequest.findUnique).toHaveBeenCalledWith({
+      where: { githubId: 555 },
+      select: { task: { select: { displayId: true } } },
+    });
+    expect(syncPullRequestTaskLink).toHaveBeenCalledWith({
+      installationId: 77,
+      repository: 'org/repo',
+      number: 9,
+      displayId: 'ORCA-12',
+      publicOrigin: 'https://orca.test',
+      knownBody: 'Agent rewrote the body',
+    });
+  });
+
+  it('does nothing for a PR that is not linked', async () => {
+    const prisma = createMockPrisma({
+      pullRequest: { findUnique: vi.fn().mockResolvedValue(null) },
+    });
+    await syncTaskLinkForPullRequestEvent(payload, prisma, 'https://orca.test');
+    expect(syncPullRequestTaskLink).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a closed PR', async () => {
+    const prisma = createMockPrisma();
+    const closed = { ...payload, pull_request: { ...payload.pull_request, state: 'closed' } };
+    await syncTaskLinkForPullRequestEvent(closed, prisma, 'https://orca.test');
+    expect(prisma.pullRequest.findUnique).not.toHaveBeenCalled();
+    expect(syncPullRequestTaskLink).not.toHaveBeenCalled();
+  });
+
+  it('does nothing without an installation', async () => {
+    const prisma = createMockPrisma();
+    const { installation: _installation, ...noInstallation } = payload;
+    await syncTaskLinkForPullRequestEvent(noInstallation, prisma, 'https://orca.test');
+    expect(syncPullRequestTaskLink).not.toHaveBeenCalled();
   });
 });

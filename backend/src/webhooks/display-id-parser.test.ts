@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { extractDisplayIds } from './display-id-parser.js';
+import { extractDisplayIds, isDisplayId } from './display-id-parser.js';
 
 describe('extractDisplayIds', () => {
   it('extracts a simple display ID', () => {
@@ -47,5 +47,20 @@ describe('extractDisplayIds', () => {
 
   it('handles alphanumeric slugs', () => {
     expect(extractDisplayIds('V2-15')).toEqual([{ slug: 'V2', number: 15 }]);
+  });
+});
+
+describe('isDisplayId', () => {
+  it('accepts whole display IDs, including slugs that start with a digit', () => {
+    expect(isDisplayId('ORCA-42')).toBe(true);
+    expect(isDisplayId('my-team-7')).toBe(true);
+    expect(isDisplayId('3D-PRINT-1')).toBe(true);
+  });
+
+  it('refuses anything else', () => {
+    expect(isDisplayId('ORCA')).toBe(false);
+    expect(isDisplayId('ORCA-42)](https://evil')).toBe(false);
+    expect(isDisplayId('../ORCA-42')).toBe(false);
+    expect(isDisplayId('-1')).toBe(false);
   });
 });

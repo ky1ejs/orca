@@ -94,7 +94,7 @@ src/
 │   ├── membership.ts          — Workspace membership
 │   └── workspace.ts           — Workspace resolvers
 ├── scripts/                   — Seed and backfill scripts
-└── webhooks/                  — GitHub webhook handlers
+└── webhooks/                  — GitHub webhook handlers; PR task link (pr-task-link.ts) and its page (task-link-page.ts)
 ```
 
 ## Testing
@@ -107,6 +107,22 @@ src/
 ## Sign-in attempt limits
 
 `auth/sign-in-limiter.ts` counts failed sign-ins in memory over a 15-minute window: 10 per email and 30 per client IP (per /64 for IPv6). Once either limit is reached, `login`, `register` (wrong invite code, per IP) and the OAuth authorize form refuse further attempts with code `RATE_LIMITED` until the window ends. A successful sign-in clears that email's count. Password sign-ins go through `signInWithPassword`, which checks, counts and clears in one place; a new password sign-in path should call it too. It counts each attempt before the password check and takes the count back on success, so concurrent requests can't all slip past the limit. The client IP comes from Fly's `Fly-Client-IP` header, so the per-IP limit applies only behind Fly. Counts live in process memory: they reset on restart and are kept per machine.
+
+## PR task links
+
+Each open PR linked to a task starts with a block that links to the task:
+
+```
+<!-- orca-task-link -->
+**Orca task:** [ORCA-42](https://orca-api.fly.dev/tasks/ORCA-42)
+<!-- /orca-task-link -->
+```
+
+`webhooks/pr-task-link.ts` adds it, moves it back to the top, replaces a stale one and removes it on unlink. It runs after `pull_request` `opened`, `edited`, `reopened` and `synchronize` events for any linked PR (including ones linked by hand) and after the `linkPullRequest` and `unlinkPullRequest` mutations, which need `PUBLIC_URL`. It finds its block by the markers and by its own link line, so a half-deleted block leaves no duplicate; the rest of the body is kept as it was, including examples of the block inside code blocks. Orca's own edit fires `pull_request.edited`, which finds the body already right from the payload and makes no GitHub request, so it can't loop. As a second guard, one process rewrites a PR at most 5 times in 10 minutes. Before writing, it reads the body from GitHub, so it keeps edits made since the webhook was sent. GitHub has no conditional write for PR bodies, so an edit saved between that read and the write is lost. A failed sync is tried once more 30 seconds later; after that, the PR's next event tries again. Closed PRs are left alone. After a webhook the sync runs once the delivery is answered, so its GitHub calls don't hold the delivery open; failures are logged and never fail the webhook.
+
+Writing the body needs the GitHub App's **Pull requests: Read and write** permission; without it the write gets a 403 and a log line says so.
+
+GitHub only makes http(s) links clickable, so the link points at `GET /tasks/:displayId` (`webhooks/task-link-page.ts`). That page needs no sign-in, looks nothing up and shows only the ID. It offers `orca://task/ID` for the desktop app (opened straight away on a Mac) and, when `WEB_APP_URL` is set, `WEB_APP_URL/?task=ID` for the web app. Both apps sign in and check access as usual (`web/src/renderer/hooks/useTaskLinks.ts`).
 
 ## Schema Workflow
 

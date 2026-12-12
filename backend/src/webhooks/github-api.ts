@@ -102,6 +102,7 @@ interface GitHubPullRequest {
   merged: boolean;
   head: { ref: string; sha: string };
   user: { login: string };
+  body: string | null;
 }
 
 export async function fetchCombinedCheckStatus(
@@ -165,4 +166,27 @@ export async function fetchPullRequest(
   }
 
   return response.json();
+}
+
+export async function updatePullRequestBody(
+  owner: string,
+  repo: string,
+  number: number,
+  body: string,
+  token: string,
+): Promise<void> {
+  const url = `https://api.github.com/repos/${owner}/${repo}/pulls/${number}`;
+  const response = await fetch(url, {
+    method: 'PATCH',
+    headers: { ...githubHeaders(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body }),
+  });
+
+  if (!response.ok) {
+    const hint =
+      response.status === 403
+        ? ' The GitHub App needs the "Pull requests: Read and write" permission.'
+        : '';
+    throw new Error(`GitHub API error: ${response.status} ${response.statusText}.${hint}`);
+  }
 }

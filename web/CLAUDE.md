@@ -56,6 +56,7 @@ src/
 │   ├── db/                    — SQLite schema and client (re-exports shared)
 │   ├── pty/                   — PTY management (shell, auth)
 │   ├── config/                — Settings, font listing
+│   ├── task-links.ts          — orca://task/ID links waiting for the renderer
 │   ├── menu.ts, updater.ts, logger.ts, dock-badge.ts
 │   └── diagnostics.ts
 ├── daemon/                    — Standalone daemon process (survives Electron restarts)
@@ -112,6 +113,10 @@ src/
 ### Browser build
 
 `vite.web.config.ts` builds the renderer alone into `dist/web/` for the web app. It shares `build-config.ts` (backend URL, build defines, CSP) with `electron.vite.config.ts`. The build writes a Cloudflare `_headers` file with the CSP and other security headers, and `vite build` refuses to run when `VITE_AUTH_TOKEN` is set, so a dev token never ships in the bundle; it also ignores `web/.env`. `dev:web` reads `web/.env`, dev token included, on purpose. In the browser, `graphql/client.ts` stores the sign-in token in `localStorage` (`orca.authToken`) and falls back to memory when storage is blocked. Below 768px wide, in the browser or a narrow desktop window, `AppShell` shows the sidebar as a drawer opened from `PageHeader`'s menu button. The same `Sidebar` stays mounted in both layouts, so expanded sections survive the drawer closing. `wrangler.json` is the Workers static-assets config; `.github/workflows/deploy-web-app.yml` adds the custom domain from the `ORCA_WEB_HOSTNAME` repository variable and deploys.
+
+### Task links
+
+A PR's task link opens the backend's `/tasks/:displayId` page, which hands the ID to the desktop app as `orca://task/ID` or to the web app as `?task=ID`. IDs are checked with `shared/task-links.ts`, shared by main and renderer. In the desktop app, `main/index.ts` keeps the ID in `main/task-links.ts` (so a link that launches the app still works), shows the window and signals the renderer. `hooks/useTaskLinks.ts`, mounted in `AuthenticatedApp`, takes the ID (from `window.orca.taskLinks` or the address, which it then strips), switches to the workspace whose slug starts the ID, looks the task up and opens it with `hooks/useOpenTask.ts`, which `TaskIdLink` uses too. A task outside the user's workspaces, or not found, gets a toast. `orca://` links handle `open-url`, so they work on macOS only.
 
 The daemon survives Electron quit and restarts. On quit, Electron disconnects but does not shut the daemon down — the daemon's 5-minute idle timeout handles cleanup when no clients are connected and no sessions are active. Dev instances (`bun run dev`) use a separate daemon directory (`~/.orca-dev/`) for full isolation from the production app.
 

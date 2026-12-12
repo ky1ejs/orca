@@ -162,6 +162,15 @@ describe('server integration', () => {
     expect(res.headers.get('access-control-allow-origin')).toBe('*');
   });
 
+  it('serves the page a PR task link opens, without signing in', async () => {
+    const res = await fetch(`http://127.0.0.1:${TEST_PORT}/tasks/ORCA-1`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('orca://task/ORCA-1');
+
+    const notFound = await fetch(`http://127.0.0.1:${TEST_PORT}/tasks/not-a-task`);
+    expect(notFound.status).toBe(404);
+  });
+
   it('rejects requests without auth token', async () => {
     const { body } = await gql('{ workspaces { id } }');
     const errors = body.errors as Array<{ message: string }>;
