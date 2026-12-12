@@ -4,9 +4,11 @@ Electron + React client with local SQLite state, PTY management, and a daemon pr
 
 ## Bootstrapping
 
+`scripts/setup web` from the repo root runs the install and code generation steps below in one go. CI uses it.
+
 ```bash
-# 1. Install dependencies
-bun install
+# 1. Install dependencies from the lockfile
+bun install --frozen-lockfile
 
 # 2. Full setup (codegen + rebuild native modules)
 bun run setup

@@ -19,7 +19,9 @@ When you've finished a coding pass, review your change for reuse and simplificat
 When making changes, always check for documentation that may need updating (e.g., README files, `AGENTS.md` files, `docs/`, inline docs, code comments). Update any documentation that is affected by your changes.
 
 ### Pre-PR checks
+
 Before creating a PR, ensure that:
+
 - All tests are passing
 - Build passes
 - Linting and formatting checks are passing
@@ -51,6 +53,12 @@ Two independent packages, each with its own `bun install` (no workspaces):
 GraphQL schema lives in `backend/src/schema/schema.graphql` and is the source of truth. Both packages run `graphql-codegen` to generate types from it.
 
 Never commit generated code. If it seems that the generated code is stale, you can just re-generate it using the commands specified by each package's `AGENTS.md`.
+
+## Toolchain and scripts
+
+- Bun's version is pinned in `.bun-version`. CI reads it, and `backend/Dockerfile` uses the same version by digest; `scripts/engineering/check-bun-pins.sh` fails CI if they drift. Change both in one PR.
+- `scripts/setup`, `scripts/build` and `scripts/test` run the same steps locally and in CI. Each takes `backend`, `web` or nothing for both. Use them rather than repeating their steps, and change them rather than adding steps to a workflow.
+- Install with `bun install --frozen-lockfile` (as `scripts/setup` does). `bun add` writes exact versions (`exact = true` in each package's `bunfig.toml`).
 
 ## Auth
 

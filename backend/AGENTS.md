@@ -4,9 +4,11 @@ Bun + GraphQL (graphql-yoga) + Prisma + Postgres server for shared collaborative
 
 ## Bootstrapping
 
+`scripts/setup backend` from the repo root runs the install and code generation steps below in one go. CI uses it.
+
 ```bash
-# 1. Install dependencies
-bun install
+# 1. Install dependencies from the lockfile
+bun install --frozen-lockfile
 
 # 2. Start Postgres (from repo root)
 docker compose up -d

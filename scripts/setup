@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#
+# Install dependencies and generate code for one package, or both.
+#
+#   scripts/setup            backend and web
+#   scripts/setup backend    Prisma client and GraphQL types
+#   scripts/setup web        GraphQL types and native modules rebuilt for Electron
+#
+# Installs are frozen: they fail if bun.lock doesn't match package.json
+# (docs/decisions/0005-dependencies-pinned-by-lockfile.md). Needs no database;
+# scripts/bootstrap does the database and .env work for a worktree.
+
+set -euo pipefail
+source "$(dirname "$0")/lib/common.sh"
+
+check_bun_version
+
+for pkg in $(packages_from_arg "${1:-}"); do
+  step "$pkg" "install" bun install --frozen-lockfile
+  case "$pkg" in
+    backend)
+      step backend "prisma generate" bunx prisma generate
+      step backend "codegen" bun run codegen
+      ;;
+    web)
+      # codegen + native modules rebuilt for Electron's Node
+      step web "setup" bun run setup
+      ;;
+  esac
+done

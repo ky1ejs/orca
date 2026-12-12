@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#
+# Build one package, or both. Run scripts/setup first.
+#
+#   scripts/build            backend and web
+#   scripts/build backend    type-checks the server (Bun runs TypeScript directly;
+#                            the deploy image is built from backend/Dockerfile)
+#   scripts/build web        the Electron app (out/) and the browser app (dist/web/)
+
+set -euo pipefail
+source "$(dirname "$0")/lib/common.sh"
+
+check_bun_version
+
+for pkg in $(packages_from_arg "${1:-}"); do
+  case "$pkg" in
+    backend)
+      step backend "typecheck" bun run typecheck
+      ;;
+    web)
+      step web "electron build" bun run build
+      # Codegen already ran in the Electron build, so call Vite directly.
+      step web "browser build" bunx vite build --config vite.web.config.ts
+      ;;
+  esac
+done

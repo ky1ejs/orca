@@ -9,7 +9,7 @@ The engineering rules say to pin each dependency to an exact version and check a
 
 ## Decision
 
-Pinning comes from `bun.lock`, which records the exact version and an integrity hash of every package. Every install in CI and in `scripts/` uses `bun install --frozen-lockfile`, which fails if `bun.lock` doesn't match `package.json`. `bunfig.toml` sets `install.exact = true`, so `bun add` writes exact versions from now on. Existing ranges stay as they are. Dependabot proposes updates to `bun.lock` on a schedule.
+Pinning comes from `bun.lock`, which records the exact version and an integrity hash of every package. Every install in CI and in `scripts/` uses `bun install --frozen-lockfile`, which fails if `bun.lock` doesn't match `package.json`. `backend/bunfig.toml` and `web/bunfig.toml` set `install.exact = true`, so `bun add` writes exact versions from now on. Existing ranges stay as they are. Dependabot proposes updates to `bun.lock` on a schedule.
 
 ## Reason
 
