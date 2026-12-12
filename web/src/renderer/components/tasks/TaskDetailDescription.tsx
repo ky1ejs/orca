@@ -79,7 +79,7 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
         />
         <div className="flex items-center gap-2 px-3 py-2 border-t border-edge-subtle text-fg-faint text-label-sm">
           <span>Markdown supported.</span>
-          <span className="ml-auto inline-flex items-center gap-1.5">
+          <span className="ml-auto inline-flex items-center gap-1.5 touch:hidden">
             <kbd className={KBD_CLASS}>⌘</kbd>
             <kbd className={KBD_CLASS}>↵</kbd>
             <span>save</span>

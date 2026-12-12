@@ -146,7 +146,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 bg-surface-overlay flex items-start justify-center pt-[20vh] z-modal-backdrop animate-fade-in"
+      className="fixed inset-0 bg-surface-overlay flex items-start justify-center px-3 pt-[calc(1rem+env(safe-area-inset-top))] md:px-0 md:pt-[20vh] z-modal-backdrop animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -197,7 +197,7 @@ export function CommandPalette({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center gap-4 px-4 py-2 border-t border-edge-subtle text-fg-faint text-label-xs">
+        <div className="flex items-center gap-4 px-4 py-2 border-t border-edge-subtle text-fg-faint text-label-xs touch:hidden">
           <span>
             <kbd className="px-1 py-0.5 bg-surface-inset border border-edge-subtle rounded text-label-xs">
               &uarr;&darr;
@@ -237,7 +237,7 @@ function ResultItem({
     <button
       type="button"
       data-selected={isSelected}
-      className={`w-full flex items-center gap-2 px-4 py-2 text-left text-body-sm transition-colors ${
+      className={`w-full flex items-center gap-2 px-4 py-2 touch:py-3 text-left text-body-sm transition-colors ${
         isSelected ? 'bg-surface-hover text-fg' : 'text-fg hover:bg-surface-hover'
       }`}
       onClick={onClick}
@@ -286,7 +286,9 @@ function ItemContent({ item }: { item: PaletteItem }) {
           <span className="font-mono text-fg-faint text-code-xs shrink-0">{item.displayId}</span>
           <span className="truncate">{item.label}</span>
           {item.projectName && (
-            <span className="text-fg-faint text-label-xs shrink-0">{item.projectName}</span>
+            <span className="text-fg-faint text-label-xs truncate max-w-[40%] ml-auto">
+              {item.projectName}
+            </span>
           )}
         </div>
       );
@@ -295,7 +297,7 @@ function ItemContent({ item }: { item: PaletteItem }) {
         <div className="flex-1 flex items-center justify-between min-w-0">
           <span className="truncate">{item.label}</span>
           {item.shortcut && (
-            <kbd className="px-1.5 py-0.5 bg-surface-inset border border-edge-subtle rounded text-fg-faint text-label-xs shrink-0">
+            <kbd className="px-1.5 py-0.5 bg-surface-inset border border-edge-subtle rounded text-fg-faint text-label-xs shrink-0 touch:hidden">
               {item.shortcut}
             </kbd>
           )}

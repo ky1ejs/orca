@@ -61,7 +61,10 @@ export function ProjectDetailSkeleton() {
 
 export function TaskDetailSkeleton() {
   return (
-    <div className="p-6 grid grid-cols-[1fr_320px] gap-8" data-testid="task-detail-skeleton">
+    <div
+      className="p-4 md:p-6 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8"
+      data-testid="task-detail-skeleton"
+    >
       <div className="space-y-4">
         <Skeleton className="h-4 w-16" />
         <Skeleton className="h-8 w-72" />

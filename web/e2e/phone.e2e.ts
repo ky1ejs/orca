@@ -1,0 +1,181 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures.js';
+import { PHONE_ORIGIN } from './origin.js';
+import { saveRecording, useFakeBackend } from './phone/fake-backend.js';
+
+/**
+ * The web app on a phone: every page fits the screen without scrolling
+ * sideways, and every page can be reached with a finger, without a keyboard.
+ * The app runs as built for the web, against recorded backend responses.
+ */
+
+const PHONE = { width: 375, height: 812 };
+
+test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
+
+// A recording keeps its responses in one worker's memory until the end.
+if (process.env.ORCA_E2E_RECORD_BACKEND) test.describe.configure({ mode: 'serial' });
+
+let missingFixtures: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  // A browser attached over CDP ignores test.use's viewport.
+  await page.setViewportSize(PHONE);
+  // Nor does it emulate a touch screen, which the app's (pointer: coarse)
+  // rules need: 16px fields, bigger tap areas, controls shown without hover.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  missingFixtures = await useFakeBackend(page);
+});
+
+test.afterEach(async ({ page }) => {
+  // A browser attached over CDP keeps one page for every test, so drop this
+  // test's routes before the next one adds its own.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  // A page that asked for something the recording lacks was tested half
+  // loaded. Record again (web/CLAUDE.md, "Phone checks").
+  expect(missingFixtures, 'operations missing from graphql-fixtures.json').toEqual([]);
+});
+
+test.afterAll(() => saveRecording());
+
+/**
+ * Fails if the page, or its scrolling main area, is wider than the screen.
+ * The message lists the elements that stick out, outside any element that
+ * scrolls or clips sideways on purpose.
+ */
+async function expectNoSidewaysScroll(page: Page) {
+  const result = await page.evaluate(() => {
+    const doc = document.documentElement;
+    const main = document.querySelector('main');
+    if (!main) return { overflow: Infinity, offenders: ['the page has no <main>'] };
+    const overflow = Math.max(
+      doc.scrollWidth - doc.clientWidth,
+      main.scrollWidth - main.clientWidth,
+    );
+    if (overflow <= 0) return { overflow, offenders: [] };
+    const right = main.getBoundingClientRect().right;
+    const clipped = (el: Element) => {
+      for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
+        if (getComputedStyle(p).overflowX !== 'visible') return true;
+      }
+      return false;
+    };
+    const offenders: string[] = [];
+    for (const el of main.querySelectorAll('*')) {
+      if (el.getBoundingClientRect().right > right + 1 && !clipped(el)) {
+        offenders.push(`<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`);
+        if (offenders.length === 5) break;
+      }
+    }
+    return { overflow, offenders };
+  });
+  expect(
+    result.overflow,
+    `wider than the screen: ${result.offenders.join(', ')}`,
+  ).toBeLessThanOrEqual(0);
+}
+
+/** The pages with fixed addresses, and text that shows once each has loaded. */
+const PAGES = [
+  ['home', '/acme', 'Relaunch the website'],
+  ['projects', '/acme/projects', 'Support inbox'],
+  ['my tasks', '/acme/my-tasks', 'My Tasks'],
+  ['task', '/acme/tasks/ACME-1', 'Customers drop off at this step.'],
+  ['task graph', '/acme/tasks/ACME-1/graph', '2 links'],
+  ['task with a long title', '/acme/tasks/ACME-8', 'Customers drop off at this step.'],
+  ['sub-task', '/acme/tasks/ACME-10', 'Sub-task of'],
+  ['settings', '/acme/settings/general', 'Workspace Name'],
+  ['members', '/acme/settings/members', 'sam@example.com'],
+  ['labels', '/acme/settings/labels', 'customer'],
+  ['API keys', '/acme/settings/apiKeys', 'API Keys'],
+  ['appearance', '/acme/settings/appearance', 'Theme'],
+] as const;
+
+for (const [name, path, loadedText] of PAGES) {
+  test(`the ${name} page fits a phone in light and dark mode`, async ({ page }, testInfo) => {
+    await page.goto(`${PHONE_ORIGIN}${path}`);
+    await expect(page.locator('main').getByText(loadedText).first()).toBeVisible();
+    // The app follows a change of system theme without reloading.
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await expectNoSidewaysScroll(page);
+      await testInfo.attach(`${name} (${theme})`, {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+    }
+  });
+}
+
+test('the menu reaches every kind of page', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme`);
+  const menuButton = page.getByRole('button', { name: 'Open menu' });
+  const drawer = page.getByTestId('sidebar-drawer');
+  await expect(drawer).toBeHidden();
+
+  /** Opens the menu, picks a page from it, and checks the menu closed. */
+  async function pick(name: string | RegExp, url: RegExp) {
+    await menuButton.click();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('button', { name }).first().click();
+    await expect(page).toHaveURL(url);
+    await expect(drawer).toBeHidden();
+    await expectNoSidewaysScroll(page);
+  }
+
+  await pick('My Tasks', /\/acme\/my-tasks$/);
+  await pick('Relaunch the website', /\/acme\/initiatives\/[^/]+$/);
+  await pick('Support inbox', /\/acme\/projects\/[^/]+$/);
+
+  // An initiative's projects are folded away under it.
+  await menuButton.click();
+  await drawer.getByRole('button', { name: 'Expand', exact: true }).first().click();
+  await drawer.getByRole('button', { name: /^Checkout/ }).click();
+  await expect(page).toHaveURL(/\/acme\/projects\/[^/]+$/);
+
+  await page.getByText('Save the cart between visits').click();
+  await expect(page).toHaveURL(/\/acme\/tasks\/ACME-1$/);
+  await page.getByRole('button', { name: 'Go to parent' }).click();
+  await expect(page).toHaveURL(/\/acme\/projects\/[^/]+$/);
+
+  await pick('Settings', /\/acme\/settings/);
+});
+
+test('search and quick create open from the header', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/my-tasks`);
+
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByPlaceholder('Search tasks, projects, actions...')).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'New task' }).click();
+  const title = page.getByPlaceholder('Task title');
+  await expect(title).toBeVisible();
+  // iOS Safari zooms into a field whose text is smaller than 16px.
+  const fontSize = await title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(fontSize).toBeGreaterThanOrEqual(16);
+});
+
+test('controls that appear on hover show without one', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-10`);
+  const detach = page.getByRole('button', { name: 'Remove from ACME-1' });
+  await expect(detach).toHaveCSS('opacity', '1');
+  // Its touch area reaches 44px, though the icon is smaller.
+  const touchArea = await detach.evaluate((el) => {
+    const after = getComputedStyle(el, '::after');
+    return Math.min(parseFloat(after.width), parseFloat(after.height));
+  });
+  expect(touchArea).toBeGreaterThanOrEqual(44);
+});
+
+test('a wide window keeps the sidebar and the full breadcrumb', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
+  await expect(page.getByTestId('sidebar')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
+  await expect(
+    page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Projects' }),
+  ).toBeVisible();
+});

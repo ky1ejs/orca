@@ -182,7 +182,7 @@ function TaskTableGroup({
       <div
         role="row"
         aria-expanded={!isCollapsed}
-        className="group flex items-center h-9 px-3 bg-surface-raised/50 cursor-pointer select-none"
+        className="group flex items-center h-9 touch:h-11 px-3 bg-surface-raised/50 cursor-pointer select-none"
         onClick={onToggleCollapse}
       >
         <ChevronRight
@@ -199,7 +199,7 @@ function TaskTableGroup({
             e.stopPropagation();
             onAddTask();
           }}
-          className="opacity-0 group-hover:opacity-100 text-fg-faint hover:text-fg-muted text-body-sm transition-opacity"
+          className="reveal-on-hover tap-target text-fg-faint hover:text-fg-muted text-body-sm transition-opacity"
           aria-label={`Add task to ${STATUS_LABELS[status]}`}
         >
           <Plus className={iconSize.sm} />
@@ -238,7 +238,7 @@ function TaskTableRow({ task, isFocused, onClick }: TaskTableRowProps) {
     <div
       role="row"
       aria-selected={isFocused}
-      className={`flex items-center h-10 px-3 gap-2 cursor-pointer transition-colors duration-75 ${
+      className={`flex items-center h-10 touch:h-12 px-3 gap-2 cursor-pointer transition-colors duration-75 ${
         isFocused
           ? 'bg-surface-overlay/30 border-l-2 border-fg'
           : 'border-l-2 border-transparent hover:bg-surface-overlay/50'
@@ -274,13 +274,13 @@ function TaskTableRow({ task, isFocused, onClick }: TaskTableRowProps) {
         </div>
       )}
       {task.assignee && (
-        <div role="gridcell" className="flex-shrink-0 mr-2">
+        <div role="gridcell" className="flex-shrink-0 mr-2 max-md:hidden">
           <span className="text-fg-muted text-label-sm" title={task.assignee.name}>
             {task.assignee.name}
           </span>
         </div>
       )}
-      <div role="gridcell" className="flex-shrink-0">
+      <div role="gridcell" className="flex-shrink-0 max-md:hidden">
         <span className="text-fg-faint text-label-sm">{formatRelativeDate(task.updatedAt)}</span>
       </div>
     </div>

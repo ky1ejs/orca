@@ -13,6 +13,11 @@ import { usePlatform } from '../../platform/usePlatform.js';
 
 type Tab = SettingsTab;
 
+/** Brings the selected tab into view when the tabs row is scrolled. */
+function scrollIntoViewIfNeeded(el: HTMLElement | null) {
+  el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
 export function WorkspaceSettings() {
   const { currentWorkspace, switchWorkspace } = useWorkspace();
   const { updateWorkspace, fetching: updating } = useUpdateWorkspace();
@@ -102,12 +107,14 @@ export function WorkspaceSettings() {
     <div className="max-w-2xl mx-auto p-4 md:p-8">
       <h1 className="text-heading-md font-semibold text-fg mb-6">Workspace Settings</h1>
 
-      <div className="flex gap-4 border-b border-edge mb-6 overflow-x-auto">
+      {/* On a phone the tabs scroll sideways, edge to edge. */}
+      <div className="flex gap-4 border-b border-edge mb-6 overflow-x-auto scrollbar-none -mx-4 px-4 md:mx-0 md:px-0">
         {tabs.map((item) => (
           <button
             key={item.key}
             onClick={() => navigate({ view: 'settings', tab: item.key })}
-            className={`pb-2 text-label-md transition-colors whitespace-nowrap ${
+            ref={selectedTab === item.key ? scrollIntoViewIfNeeded : undefined}
+            className={`pb-2 touch:py-3 text-label-md transition-colors whitespace-nowrap ${
               selectedTab === item.key
                 ? 'text-fg border-b-2 border-fg'
                 : 'text-fg-muted hover:text-fg-muted'

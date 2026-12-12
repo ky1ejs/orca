@@ -88,7 +88,7 @@ export const PullRequestList = memo(function PullRequestList({
               <button
                 onClick={() => handleUnlink(pr.id)}
                 disabled={unlinking}
-                className="opacity-0 group-hover:opacity-100 p-1 text-fg-faint hover:text-error hover:bg-error-muted/40 rounded transition-all"
+                className="reveal-on-hover tap-target p-1 text-fg-faint hover:text-error hover:bg-error-muted/40 rounded transition-all"
                 title="Unlink pull request"
               >
                 <X className={iconSize.xs} />

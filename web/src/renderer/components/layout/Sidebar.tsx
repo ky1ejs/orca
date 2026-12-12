@@ -50,7 +50,7 @@ function SidebarTaskItem({
     <li>
       <button
         onClick={onClick}
-        className={`w-full text-left px-2 py-1 text-label-sm rounded flex items-center justify-between gap-1 transition-colors ${
+        className={`w-full text-left px-2 py-1 touch:py-2 text-label-sm rounded flex items-center justify-between gap-1 transition-colors ${
           isActive
             ? 'bg-surface-inset text-fg'
             : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
@@ -87,7 +87,7 @@ function ExpandToggle({ isExpanded, onToggle }: { isExpanded: boolean; onToggle:
           onToggle();
         }
       }}
-      className="p-0.5 hover:text-fg-muted transition-colors flex-shrink-0"
+      className="p-0.5 tap-target hover:text-fg-muted transition-colors flex-shrink-0"
       aria-label={isExpanded ? 'Collapse' : 'Expand'}
     >
       {isExpanded ? (
@@ -137,7 +137,7 @@ function SidebarProjectItem({
     <li>
       <button
         onClick={onNavigate}
-        className={`w-full flex items-center px-2 py-1.5 text-body-sm rounded transition-colors text-left ${indent ? 'ml-4' : ''} ${
+        className={`w-full flex items-center px-2 py-1.5 touch:py-2.5 text-body-sm rounded transition-colors text-left ${indent ? 'ml-4' : ''} ${
           isActive
             ? 'bg-surface-inset text-fg'
             : isAncestor
@@ -274,7 +274,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
 
   return (
     <aside
-      className="w-64 bg-surface-raised border-r border-edge flex flex-col"
+      className={`${inDrawer ? 'w-72' : 'w-64'} bg-surface-raised border-r border-edge flex flex-col`}
       data-testid="sidebar"
     >
       <div className="p-4 border-b border-edge flex items-center justify-between">
@@ -288,7 +288,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
           <NotificationBell />
           <button
             onClick={onToggleCollapse}
-            className="text-fg-faint hover:text-fg-muted transition-colors p-1"
+            className="text-fg-faint hover:text-fg-muted transition-colors p-1 tap-target"
             aria-label={inDrawer ? 'Close menu' : 'Collapse sidebar'}
             data-testid="sidebar-collapse-btn"
           >
@@ -306,7 +306,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
         <div className="mb-2">
           <button
             onClick={() => navigate({ view: 'my-tasks' })}
-            className={`w-full text-left px-3 py-1.5 text-body-sm rounded transition-colors flex items-center justify-between ${
+            className={`w-full text-left px-3 py-1.5 touch:py-2.5 text-body-sm rounded transition-colors flex items-center justify-between ${
               current.view === 'my-tasks'
                 ? 'bg-surface-inset text-fg'
                 : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
@@ -326,7 +326,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
           {isDesktop && (
             <button
               onClick={() => navigate({ view: 'worktrees' })}
-              className={`w-full text-left px-3 py-1.5 text-body-sm rounded transition-colors flex items-center gap-1.5 ${
+              className={`w-full text-left px-3 py-1.5 touch:py-2.5 text-body-sm rounded transition-colors flex items-center gap-1.5 ${
                 current.view === 'worktrees'
                   ? 'bg-surface-inset text-fg'
                   : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
@@ -342,7 +342,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
           <div className="mb-2">
             <button
               onClick={() => setInboxExpanded((v) => !v)}
-              className="w-full text-left px-3 py-1.5 text-body-sm rounded transition-colors text-fg-muted hover:bg-surface-hover hover:text-fg flex items-center justify-between"
+              className="w-full text-left px-3 py-1.5 touch:py-2.5 text-body-sm rounded transition-colors text-fg-muted hover:bg-surface-hover hover:text-fg flex items-center justify-between"
               data-testid="sidebar-inbox-btn"
             >
               <span className="flex items-center gap-1">
@@ -393,7 +393,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
                     <li key={initiative.id}>
                       <button
                         onClick={() => navigate({ view: 'initiative', id: initiative.id })}
-                        className={`w-full flex items-center px-2 py-1.5 text-body-sm rounded transition-colors text-left ${
+                        className={`w-full flex items-center px-2 py-1.5 touch:py-2.5 text-body-sm rounded transition-colors text-left ${
                           isActive
                             ? 'bg-surface-inset text-fg'
                             : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
@@ -496,7 +496,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
         <div className="p-2">
           <button
             onClick={() => navigate({ view: 'settings' })}
-            className={`w-full text-left px-3 py-1.5 text-body-sm rounded transition-colors ${
+            className={`w-full text-left px-3 py-1.5 touch:py-2.5 text-body-sm rounded transition-colors ${
               current.view === 'settings'
                 ? 'bg-surface-inset text-fg'
                 : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
@@ -509,7 +509,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
         <div className="p-2 pt-0">
           <button
             onClick={onLogout}
-            className="w-full text-left px-3 py-1.5 text-label-sm text-fg-faint hover:text-fg-muted hover:bg-surface-hover rounded transition-colors"
+            className="w-full text-left px-3 py-1.5 touch:py-2.5 text-label-sm text-fg-faint hover:text-fg-muted hover:bg-surface-hover rounded transition-colors"
           >
             <LogOut className={`${iconSize.sm} inline-block mr-2`} />
             Sign out

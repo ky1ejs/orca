@@ -19,7 +19,7 @@ const VARIANT_TRIGGER_CLASSES: Record<ChipPopoverVariant, string> = {
   default:
     'group inline-flex w-full items-center gap-1.5 px-1.5 py-1 -mx-1.5 rounded-md text-body-sm text-fg hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-edge transition-colors',
   inline:
-    'group inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-surface-inset border border-edge-subtle text-label-md text-fg hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-edge transition-colors',
+    'group inline-flex max-w-full min-w-0 items-center gap-1.5 px-2 py-1 rounded-full bg-surface-inset border border-edge-subtle text-label-md text-fg hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-edge transition-colors',
 };
 
 const CONTENT_CLASSES =
@@ -40,7 +40,7 @@ export function ChipPopover({
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen}>
       <div
-        className={variant === 'inline' ? 'inline-flex' : 'inline-flex w-full'}
+        className={variant === 'inline' ? 'inline-flex max-w-full' : 'inline-flex w-full'}
         style={maxWidth ? { maxWidth } : undefined}
       >
         <DropdownMenu.Trigger

@@ -77,7 +77,7 @@ export function LabelManager() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-8">
+    <div>
       <h2 className="text-xl font-semibold text-fg mb-1">Labels</h2>
       <p className="text-sm text-fg-muted mb-6">
         {labels.length} label{labels.length !== 1 ? 's' : ''}
@@ -99,7 +99,7 @@ export function LabelManager() {
           onChange={(e) => setName(e.target.value)}
           placeholder="Label name"
           maxLength={MAX_LABEL_NAME_LENGTH}
-          className="flex-1 bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
+          className="flex-1 min-w-0 bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
           data-testid="label-name-input"
           required
         />
@@ -148,13 +148,13 @@ export function LabelManager() {
                 />
                 <button
                   onClick={() => handleUpdate(label.id)}
-                  className="text-xs text-accent hover:text-accent-hover"
+                  className="text-xs tap-target text-accent hover:text-accent-hover"
                 >
                   Save
                 </button>
                 <button
                   onClick={() => setEditingId(null)}
-                  className="text-xs text-fg-faint hover:text-fg-muted"
+                  className="text-xs tap-target text-fg-faint hover:text-fg-muted"
                 >
                   Cancel
                 </button>
@@ -177,7 +177,7 @@ export function LabelManager() {
                       setEditName(label.name);
                       setEditColor(label.color);
                     }}
-                    className="text-xs text-fg-faint hover:text-fg-muted transition-colors"
+                    className="text-xs tap-target text-fg-faint hover:text-fg-muted transition-colors"
                     data-testid={`label-edit-${label.id}`}
                   >
                     Edit
@@ -186,14 +186,14 @@ export function LabelManager() {
                     <span className="flex items-center gap-1">
                       <button
                         onClick={() => handleDelete(label.id)}
-                        className="text-xs text-error hover:text-error"
+                        className="text-xs tap-target text-error hover:text-error"
                         data-testid={`label-confirm-delete-${label.id}`}
                       >
                         Confirm
                       </button>
                       <button
                         onClick={() => setConfirmDeleteId(null)}
-                        className="text-xs text-fg-faint hover:text-fg-muted"
+                        className="text-xs tap-target text-fg-faint hover:text-fg-muted"
                       >
                         Cancel
                       </button>
@@ -201,7 +201,7 @@ export function LabelManager() {
                   ) : (
                     <button
                       onClick={() => setConfirmDeleteId(label.id)}
-                      className="text-xs text-fg-faint hover:text-error transition-colors"
+                      className="text-xs tap-target text-fg-faint hover:text-error transition-colors"
                       data-testid={`label-delete-${label.id}`}
                     >
                       Delete

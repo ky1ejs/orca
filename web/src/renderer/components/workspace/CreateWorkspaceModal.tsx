@@ -72,7 +72,7 @@ export function CreateWorkspaceModal({ onClose }: CreateWorkspaceModalProps) {
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-surface-raised border border-edge-subtle rounded-lg shadow-xl w-full max-w-md p-6 animate-scale-in"
+        className="bg-surface-raised border border-edge-subtle rounded-lg shadow-xl w-full max-w-md mx-4 p-6 animate-scale-in"
       >
         <h2 className="text-heading-sm font-semibold text-fg mb-4">Create Workspace</h2>
 

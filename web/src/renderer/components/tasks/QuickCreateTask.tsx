@@ -85,7 +85,7 @@ export function QuickCreateTask({ isOpen, onClose, projects }: QuickCreateTaskPr
 
   return (
     <div
-      className="fixed inset-0 bg-surface-overlay flex items-start justify-center pt-[20vh] z-modal-backdrop animate-fade-in"
+      className="fixed inset-0 bg-surface-overlay flex items-start justify-center px-3 pt-[calc(1rem+env(safe-area-inset-top))] md:px-0 md:pt-[20vh] z-modal-backdrop animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -106,7 +106,7 @@ export function QuickCreateTask({ isOpen, onClose, projects }: QuickCreateTaskPr
           <select
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
-            className="flex-1 px-3 py-2 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm focus-ring"
+            className="flex-1 min-w-0 px-3 py-2 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm focus-ring"
           >
             <option value="">No project (Inbox)</option>
             {projects.map((p) => (
@@ -124,7 +124,9 @@ export function QuickCreateTask({ isOpen, onClose, projects }: QuickCreateTaskPr
           </button>
         </div>
         {error && <p className="text-error text-label-sm mt-2">{error}</p>}
-        <p className="text-fg-faint text-label-sm mt-2">Press Enter to create, Escape to close</p>
+        <p className="text-fg-faint text-label-sm mt-2 touch:hidden">
+          Press Enter to create, Escape to close
+        </p>
       </div>
     </div>
   );

@@ -1,9 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
-import { E2E_ORIGIN } from './e2e/origin.js';
+import { E2E_ORIGIN, PHONE_BACKEND_ORIGIN, PHONE_ORIGIN, PHONE_PORT } from './e2e/origin.js';
 
 /**
  * Browser tests: real Chromium against pages under e2e/ that render app
- * components with fake data, served by vite.e2e.config.ts. No backend needed.
+ * components with fake data, served by vite.e2e.config.ts, and against the web
+ * app itself (the phone checks), answered from recorded responses. No backend
+ * needed.
  */
 export default defineConfig({
   testDir: 'e2e',
@@ -17,9 +19,18 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     viewport: { width: 1100, height: 900 },
   },
-  webServer: {
-    command: 'bunx vite --config vite.e2e.config.ts',
-    url: `${E2E_ORIGIN}/e2e/task-graph/`,
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: 'bunx vite --config vite.e2e.config.ts',
+      url: `${E2E_ORIGIN}/e2e/task-graph/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `bunx vite --config vite.web.config.ts --port ${PHONE_PORT} --strictPort`,
+      url: PHONE_ORIGIN,
+      // Overrides any backend in web/.env, so no call leaves the machine.
+      env: { VITE_BACKEND_URL: PHONE_BACKEND_ORIGIN },
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });
