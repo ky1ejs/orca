@@ -17,7 +17,10 @@ import { assertPublicUrlConfigured } from './oauth/config.js';
 import { ATTACHMENT_PATH_PREFIX, createAttachmentHandler } from './attachments/route.js';
 import { attachmentStorageFromEnv, setAttachmentStorage } from './attachments/storage.js';
 import { mailerFromEnv, setMailer } from './notifications/mailer.js';
-import { sendDueAssignmentEmails } from './notifications/assignment-email.js';
+import {
+  pruneAssignmentEmails,
+  sendDueAssignmentEmails,
+} from './notifications/assignment-email.js';
 import {
   MAX_PUBLIC_API_BODY_BYTES,
   PUBLIC_API_PREFIX,
@@ -246,6 +249,13 @@ if (mailer) {
         sendingAssignmentEmails = false;
       });
   }, ASSIGNMENT_EMAIL_INTERVAL_MS).unref();
+  setInterval(() => {
+    pruneAssignmentEmails(prisma)
+      .then((count) => {
+        if (count > 0) console.log(`Pruned ${count} old assignment email rows`);
+      })
+      .catch((err) => console.error('notifications: assignment email prune failed', err));
+  }, PRUNE_INTERVAL_MS).unref();
   console.log('Assignment emails: on');
 } else {
   console.log('Assignment emails are off; set RESEND_API_KEY and EMAIL_FROM to turn them on');

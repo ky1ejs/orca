@@ -442,6 +442,28 @@ describe('task resolvers', () => {
         return create;
       }
 
+      it('createTask queues an email for the assignee', async () => {
+        setMailer({ send: vi.fn() });
+        const ctx = createMockContext();
+        const create = vi.fn().mockResolvedValue({});
+        Object.assign(ctx.prisma, { taskAssignmentNotification: { create } });
+        ctx.prisma.workspaceMembership.findUnique.mockResolvedValue(MEMBERSHIP);
+        ctx.prisma.task.create.mockResolvedValue({
+          id: '1',
+          title: 'Task',
+          projectId: 'p1',
+          workspaceId: 'ws1',
+          assigneeId: 'user2',
+        });
+
+        await taskResolvers.Mutation.createTask(
+          {} as never,
+          { input: { title: 'Task', projectId: 'p1', workspaceId: 'ws1', assigneeId: 'user2' } },
+          ctx as never,
+        );
+        expect(create).toHaveBeenCalledWith({ data: { userId: 'user2', taskId: '1' } });
+      });
+
       it('updateTask queues an email when an agent assigns the task', async () => {
         const create = await assign({
           viaAgent: true,

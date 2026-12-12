@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildAssignmentEmail,
+  pruneAssignmentEmails,
   queueAssignmentEmail,
   sendDueAssignmentEmails,
 } from './assignment-email.js';
@@ -26,6 +27,7 @@ function makeRow(overrides: Record<string, unknown> = {}) {
   return {
     id: 'n1',
     userId: 'u1',
+    attempts: 0,
     user: { email: 'kyle@example.com', notifyByEmail: true },
     task: makeTask(),
     ...overrides,
@@ -178,16 +180,33 @@ describe('sendDueAssignmentEmails', () => {
     expectTaken(queue, ['n1', 'n2']);
   });
 
-  it('asks only for users whose oldest row has waited out the batch delay', async () => {
+  it("waits until a user's assignments stop coming, or the oldest has waited ten minutes", async () => {
+    const { prisma, queue } = createPrisma([]);
+    await send(prisma, createMailer());
+
+    const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60 * 1000);
+    expect(queue.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        having: {
+          OR: [
+            { createdAt: { _max: { lte: minutesAgo(2) } } },
+            { createdAt: { _min: { lte: minutesAgo(10) } } },
+          ],
+        },
+      }),
+    );
+    expect(queue.findMany).not.toHaveBeenCalled();
+  });
+
+  it('leaves rows that are waiting out a retry delay', async () => {
     const { prisma, queue } = createPrisma([]);
     await send(prisma, createMailer());
 
     expect(queue.groupBy).toHaveBeenCalledWith(
       expect.objectContaining({
-        having: { createdAt: { _min: { lte: new Date(NOW.getTime() - 2 * 60 * 1000) } } },
+        where: { processedAt: null, OR: [{ retryAfter: null }, { retryAfter: { lte: NOW } }] },
       }),
     );
-    expect(queue.findMany).not.toHaveBeenCalled();
   });
 
   it('does nothing when another machine holds the lock', async () => {
@@ -238,18 +257,61 @@ describe('sendDueAssignmentEmails', () => {
     );
   });
 
-  it('puts the rows back after a failed send and gives up on rows out of tries', async () => {
+  it('puts the rows back after a failed send, waiting longer after each failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { prisma, queue } = createPrisma([makeRow()]);
+    const { prisma, queue } = createPrisma([makeRow({ attempts: 2 })]);
 
     expect(await send(prisma, createMailer(true))).toBe(0);
     expect(queue.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['n1'] } },
-      data: { processedAt: null, attempts: { increment: 1 } },
+      data: {
+        processedAt: null,
+        retryAfter: new Date(NOW.getTime() + 4 * 60 * 1000),
+        attempts: { increment: 1 },
+      },
     });
     expect(queue.updateMany).toHaveBeenLastCalledWith({
       where: { id: { in: ['n1'] }, attempts: { gte: 5 } },
       data: { processedAt: NOW },
+    });
+  });
+
+  it("keeps sending to other users when one user's rows can't be put back", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { prisma, queue } = createPrisma([
+      makeRow(),
+      makeRow({
+        id: 'n2',
+        userId: 'u2',
+        user: { email: 'sam@example.com', notifyByEmail: true },
+        task: makeTask({
+          id: 't2',
+          assigneeId: 'u2',
+          workspace: { name: 'pillar', deletedAt: null, memberships: [{ userId: 'u2' }] },
+        }),
+      }),
+    ]);
+    const mailer = createMailer();
+    mailer.send.mockRejectedValueOnce(new Error('Resend refused the email: 500'));
+    queue.updateMany
+      .mockResolvedValueOnce({ count: 2 })
+      .mockRejectedValueOnce(new Error('db down'));
+
+    expect(await send(prisma, mailer)).toBe(1);
+    expect(mailer.send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ to: 'sam@example.com' }),
+    );
+  });
+});
+
+describe('pruneAssignmentEmails', () => {
+  it('deletes rows processed more than a week ago', async () => {
+    const deleteMany = vi.fn().mockResolvedValue({ count: 3 });
+    const prisma = { taskAssignmentNotification: { deleteMany } };
+
+    expect(await pruneAssignmentEmails(prisma as never, NOW)).toBe(3);
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { processedAt: { lt: new Date(NOW.getTime() - 7 * 24 * 60 * 60 * 1000) } },
     });
   });
 });

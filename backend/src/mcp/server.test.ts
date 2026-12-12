@@ -14,6 +14,9 @@ import { createMcpHandler } from './server.js';
 
 const MANIFEST_PATH = resolve(dirname(fileURLToPath(import.meta.url)), 'tools.manifest.json');
 
+/** The context the last list_workspaces call ran with. */
+let lastContext: ServerContext | undefined;
+
 const schema = createSchema<ServerContext>({
   typeDefs: /* GraphQL */ `
     type Workspace {
@@ -34,6 +37,7 @@ const schema = createSchema<ServerContext>({
   resolvers: {
     Query: {
       workspaces: (_parent, _args, ctx) => {
+        lastContext = ctx;
         if (ctx.userId === 'explodes') throw new Error('db exploded');
         return [{ id: 'ws1', name: `Workspace of ${ctx.userId}`, slug: 'personal', role: 'OWNER' }];
       },
@@ -172,6 +176,14 @@ describe('createMcpHandler', () => {
     expect(JSON.parse(result.content[0].text)).toEqual([
       { id: 'ws1', name: 'Workspace of user1', slug: 'personal', role: 'OWNER' },
     ]);
+    await client.close();
+  });
+
+  it('marks tool calls as made by an agent', async () => {
+    const client = await connectClient(token);
+    await client.callTool({ name: 'list_workspaces', arguments: {} });
+    // Assignment emails rely on this: an agent signed in as the assignee still emails them.
+    expect(lastContext).toMatchObject({ userId: 'user1', viaAgent: true });
     await client.close();
   });
 

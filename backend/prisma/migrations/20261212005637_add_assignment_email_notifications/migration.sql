@@ -7,6 +7,7 @@ CREATE TABLE "TaskAssignmentNotification" (
     "userId" TEXT NOT NULL,
     "taskId" TEXT NOT NULL,
     "attempts" INTEGER NOT NULL DEFAULT 0,
+    "retryAfter" TIMESTAMP(3),
     "processedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

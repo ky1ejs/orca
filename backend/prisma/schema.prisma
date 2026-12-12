@@ -480,6 +480,8 @@ model TaskAssignmentNotification {
   task        Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
   /// Failed sends so far. The sender gives up after a few.
   attempts    Int       @default(0)
+  /// After a failed send, the sender leaves the row until this time.
+  retryAfter  DateTime?
   processedAt DateTime?
   createdAt   DateTime  @default(now())
 
