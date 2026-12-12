@@ -94,8 +94,8 @@ describe('Breadcrumbs', () => {
     expect(screen.getByText('Settings').tagName).toBe('SPAN');
   });
 
-  it('renders "Settings" on members view', async () => {
-    mockCurrent = { view: 'members' };
+  it('renders "Settings" on the members tab', async () => {
+    mockCurrent = { view: 'settings', tab: 'members' };
     mockCanGoToParent = false;
     await importAndRender();
 

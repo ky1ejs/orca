@@ -77,7 +77,10 @@ export function TaskGraphView({ taskId }: TaskGraphViewProps) {
   const [depth, setDepth] = useState<Depth>(2);
   const { data, fetching, error } = useTaskGraph(taskId, depth);
   const { navigate } = useNavigation();
-  const openTask = useCallback((id: string) => navigate({ view: 'task', id }), [navigate]);
+  const openTask = useCallback(
+    (id: string) => navigate({ view: 'task', id, tab: 'graph' }),
+    [navigate],
+  );
 
   const graph = data?.taskGraph;
   // Until the new root's graph arrives, the cache can still hold the previous

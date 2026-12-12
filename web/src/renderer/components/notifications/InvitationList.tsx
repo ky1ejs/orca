@@ -3,6 +3,7 @@ import { Check, X } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { useAcceptInvitation, useDeclineInvitation } from '../../hooks/useGraphQL.js';
 import { useWorkspace } from '../../workspace/context.js';
+import { useNavigation } from '../../navigation/context.js';
 
 interface Invitation {
   id: string;
@@ -21,6 +22,7 @@ export function InvitationList({ invitations }: InvitationListProps) {
   const { acceptInvitation } = useAcceptInvitation();
   const { declineInvitation } = useDeclineInvitation();
   const { switchWorkspace } = useWorkspace();
+  const { navigate } = useNavigation();
   const [processing, setProcessing] = useState<string | null>(null);
 
   const handleAccept = useCallback(
@@ -28,9 +30,10 @@ export function InvitationList({ invitations }: InvitationListProps) {
       setProcessing(invitation.id);
       await acceptInvitation(invitation.id);
       switchWorkspace(invitation.workspace.slug);
+      navigate({ view: 'projects' });
       setProcessing(null);
     },
-    [acceptInvitation, switchWorkspace],
+    [acceptInvitation, switchWorkspace, navigate],
   );
 
   const handleDecline = useCallback(
