@@ -336,6 +336,29 @@ export const TaskQueryDocument = /* GraphQL */ `
   }
 `;
 
+export const TaskGraphQueryDocument = /* GraphQL */ `
+  query TaskGraph($taskId: ID!, $depth: Int!) {
+    taskGraph(taskId: $taskId, depth: $depth) {
+      rootTaskId
+      truncated
+      nodes {
+        id
+        displayId
+        title
+        status
+        priority
+        archivedAt
+      }
+      edges {
+        id
+        kind
+        sourceTaskId
+        targetTaskId
+      }
+    }
+  }
+`;
+
 export const TaskByDisplayIdQueryDocument = /* GraphQL */ `
   query TaskByDisplayId($displayId: String!, $workspaceId: ID!) {
     taskByDisplayId(displayId: $displayId, workspaceId: $workspaceId) {

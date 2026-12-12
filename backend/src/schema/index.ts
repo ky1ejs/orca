@@ -18,6 +18,7 @@ import { githubInstallationResolvers } from './github-installation.js';
 import { auditEventResolvers } from './audit-event.js';
 import { apiKeyResolvers } from './api-key.js';
 import { taskAttachmentResolvers } from './task-attachment.js';
+import { taskGraphQueryResolvers } from './task-graph.js';
 import {
   taskRelationshipFieldResolvers,
   taskRelationshipMutationResolvers,
@@ -43,6 +44,7 @@ const resolvers: Resolvers = {
     ...membershipResolvers.Query,
     ...auditEventResolvers.Query,
     ...taskRelationshipQueryResolvers,
+    ...taskGraphQueryResolvers,
     ...apiKeyResolvers.Query,
     ...taskAttachmentResolvers.Query,
   },

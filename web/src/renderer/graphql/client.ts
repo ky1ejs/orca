@@ -2,6 +2,12 @@ import { Client, fetchExchange, subscriptionExchange, mapExchange } from 'urql';
 import { type Cache, cacheExchange } from '@urql/exchange-graphcache';
 import { createClient as createWSClient, CloseCode } from 'graphql-ws';
 import { getPlatform } from '../platform/usePlatform.js';
+import {
+  forgetTaskLinks,
+  invalidateTaskGraphs,
+  taskGraphKeys,
+  taskLinksChanged,
+} from './task-graph-cache.js';
 
 function invalidateAllWorkspaceQueries(cache: Cache) {
   const fields = cache.inspectFields('Query');
@@ -186,6 +192,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
     exchanges: [
       authErrorExchange,
       cacheExchange({
+        keys: taskGraphKeys,
         updates: {
           Mutation: {
             createWorkspace(_result, _args, cache) {
@@ -296,6 +303,8 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
               const taskId = result.taskDeleted as string | undefined;
               if (!taskId) return;
               taskProjectIds.delete(taskId);
+              forgetTaskLinks(taskId);
+              invalidateTaskGraphs(cache, taskId);
               // Drop the task, and every list it could appear in.
               cache.invalidate({ __typename: 'Task', id: taskId });
               invalidateAllWorkspaceQueries(cache);
@@ -304,9 +313,16 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
             },
             taskChanged(_result, _args, cache) {
               const task = _result.taskChanged as
-                | { id: string; projectId: string | null }
+                | { id: string; projectId: string | null; relationships?: { id: string }[] }
                 | undefined;
               if (task) {
+                // Adding or removing a link sends this event for both of its
+                // tasks. Only then can a graph showing the task have changed
+                // shape; other edits reach the graph through the Task entity.
+                if (task.relationships && taskLinksChanged(task.id, task.relationships)) {
+                  invalidateTaskGraphs(cache, task.id);
+                }
+
                 // graphcache auto-normalization already updated this task entity
                 // with the subscription data. Do NOT invalidate the entity — that
                 // destroys fresh data and forces a network refetch that causes the

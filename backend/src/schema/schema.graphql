@@ -245,6 +245,35 @@ type TaskRelationship {
   createdAt: DateTime!
 }
 
+"""
+Kind of link drawn between two tasks in a task graph. The first four mirror
+TaskRelationshipType and keep its direction: an edge goes from the relationship's
+source task to its target task.
+"""
+enum TaskGraphEdgeKind {
+  BLOCKS
+  RELATES_TO
+  DUPLICATES
+  CREATED_FROM
+}
+
+type TaskGraphEdge {
+  "Unique across kinds of link."
+  id: ID!
+  kind: TaskGraphEdgeKind!
+  sourceTaskId: ID!
+  targetTaskId: ID!
+}
+
+type TaskGraph {
+  rootTaskId: ID!
+  "The root task first, then the others by distance from it."
+  nodes: [Task!]!
+  edges: [TaskGraphEdge!]!
+  "True when tasks or links were left out to stay within maxNodes or the per-hop link limit."
+  truncated: Boolean!
+}
+
 type Task {
   """
   Created through the public API by another service, not by a person. Its title,
@@ -452,6 +481,11 @@ type Query {
   project(id: ID!): Project
   task(id: ID!): Task
   taskByDisplayId(displayId: String!, workspaceId: ID!): Task
+  """
+  A task and the tasks linked to it, up to `depth` links away (1 to 3) and at most
+  `maxNodes` tasks (1 to 500), root included.
+  """
+  taskGraph(taskId: ID!, depth: Int! = 2, maxNodes: Int! = 300): TaskGraph!
   labels(workspaceId: ID!): [Label!]!
   githubAppInstallUrl(workspaceId: ID!): String!
   githubOAuthUrl(workspaceId: ID!): String!

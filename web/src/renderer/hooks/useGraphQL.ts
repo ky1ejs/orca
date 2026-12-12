@@ -6,6 +6,7 @@ import {
   InitiativeDocument,
   ProjectDocument,
   TaskDocument,
+  TaskGraphDocument,
   WorkspaceMembersDocument,
   PendingInvitationsDocument,
   LabelsDocument,
@@ -110,6 +111,15 @@ export function useTask(id: string) {
     query: TaskDocument,
     variables: { id },
     pause: !id,
+  });
+  return { ...result, refetch: reexecute };
+}
+
+export function useTaskGraph(taskId: string, depth: number) {
+  const [result, reexecute] = useQuery({
+    query: TaskGraphDocument,
+    variables: { taskId, depth },
+    pause: !taskId,
   });
   return { ...result, refetch: reexecute };
 }

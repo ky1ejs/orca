@@ -1,5 +1,4 @@
 import {
-  Component,
   useState,
   useEffect,
   useCallback,
@@ -8,12 +7,12 @@ import {
   memo,
   lazy,
   Suspense,
-  type ReactNode,
 } from 'react';
 import { Download } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { isActiveSessionStatus, SessionStatus } from '../../../shared/session-status.js';
 import { Sidebar } from './Sidebar.js';
+import { LoadBoundary } from '../shared/LoadBoundary.js';
 import { useNavigation } from '../../navigation/context.js';
 import { InitiativeList } from '../initiatives/InitiativeList.js';
 import { InitiativeDetail } from '../initiatives/InitiativeDetail.js';
@@ -50,26 +49,6 @@ import { useNarrowScreen } from '../../hooks/useNarrowScreen.js';
 const AgentTerminal = lazy(() =>
   import('../terminal/AgentTerminal.js').then((m) => ({ default: m.AgentTerminal })),
 );
-
-/** Shows a message in the terminal pane if the terminal's code fails to load. */
-class TerminalLoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  render() {
-    if (this.state.failed) {
-      return (
-        <div className="p-4 text-body-sm text-fg-muted" data-testid="terminal-load-error">
-          The terminal couldn't load. Restart Orca to try again.
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
 
 interface AppShellProps {
   onLogout: () => void;
@@ -125,7 +104,10 @@ const TerminalPanel = memo(function TerminalPanel({
 }) {
   return (
     <div className="flex-1 overflow-hidden relative">
-      <TerminalLoadBoundary>
+      <LoadBoundary
+        message="The terminal couldn't load. Restart Orca to try again."
+        testId="terminal-load-error"
+      >
         <Suspense fallback={null}>
           {sessions.map((session) => (
             <AgentTerminal
@@ -136,7 +118,7 @@ const TerminalPanel = memo(function TerminalPanel({
             />
           ))}
         </Suspense>
-      </TerminalLoadBoundary>
+      </LoadBoundary>
     </div>
   );
 });

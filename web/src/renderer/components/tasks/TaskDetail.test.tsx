@@ -162,6 +162,12 @@ vi.mock('./TaskRelationshipList.js', () => ({
   TaskRelationshipList: () => null,
 }));
 
+vi.mock('./graph/TaskGraphView.js', () => ({
+  TaskGraphView: ({ taskId }: { taskId: string }) => (
+    <div data-testid="task-graph-stub">graph of {taskId}</div>
+  ),
+}));
+
 // Mock window.orca
 (window as unknown as Record<string, unknown>).orca = {
   agent: {
@@ -447,6 +453,64 @@ describe('TaskDetail', () => {
       await vi.waitFor(() => {
         expect(mockRemoveWorktree).toHaveBeenCalledWith(false);
       });
+    });
+  });
+
+  describe('tabs', () => {
+    it('opens on details and switches to the graph', async () => {
+      await importAndRender();
+
+      expect(screen.getByTestId('task-detail-tab-details')).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.getByText('A test description')).toBeInTheDocument();
+      expect(screen.queryByTestId('task-graph-stub')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId('task-detail-tab-graph'));
+
+      expect(screen.getByTestId('task-graph-stub')).toHaveTextContent('graph of task-1');
+      expect(screen.queryByText('A test description')).not.toBeInTheDocument();
+      expect(screen.getByRole('tabpanel')).toHaveAttribute(
+        'aria-labelledby',
+        'task-detail-tab-graph',
+      );
+    });
+
+    it('moves between tabs with the arrow keys', async () => {
+      await importAndRender();
+
+      screen.getByTestId('task-detail-tab-details').focus();
+      await userEvent.keyboard('{ArrowRight}');
+
+      expect(screen.getByTestId('task-detail-tab-graph')).toHaveFocus();
+      expect(screen.getByTestId('task-graph-stub')).toBeInTheDocument();
+
+      await userEvent.keyboard('{ArrowRight}');
+      expect(screen.getByTestId('task-detail-tab-details')).toHaveFocus();
+      expect(screen.queryByTestId('task-graph-stub')).not.toBeInTheDocument();
+    });
+
+    it('stays on the graph when another task opens', async () => {
+      const { rerender } = await importAndRender();
+      await userEvent.click(screen.getByTestId('task-detail-tab-graph'));
+
+      const { TaskDetail } = await import('./TaskDetail.js');
+      const { PreferencesProvider } = await import('../../preferences/context.js');
+      const { TaskHeaderProvider } = await import('./TaskHeaderContext.js');
+      rerender(
+        <PreferencesProvider>
+          <TaskHeaderProvider>
+            <TaskDetail
+              taskId="task-2"
+              sessions={mockSessions}
+              refreshSessions={mockRefreshSessions}
+            />
+          </TaskHeaderProvider>
+        </PreferencesProvider>,
+      );
+
+      expect(screen.getByTestId('task-graph-stub')).toHaveTextContent('graph of task-2');
     });
   });
 

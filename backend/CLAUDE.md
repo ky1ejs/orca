@@ -87,6 +87,7 @@ src/
 │   ├── api-key.ts             — API key management (workspace owners)
 │   ├── task-attachment.ts     — Task.attachments, taskAttachment, contentBase64
 │   ├── task.ts                — Task CRUD
+│   ├── task-graph.ts          — taskGraph query: a task and its linked tasks, one query per hop; a new kind of link is a new EdgeSource
 │   ├── project.ts             — Project CRUD
 │   ├── initiative.ts          — Initiative CRUD
 │   ├── label.ts               — Label CRUD
