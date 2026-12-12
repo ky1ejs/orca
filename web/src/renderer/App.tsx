@@ -10,6 +10,7 @@ import { RegisterScreen } from './components/auth/RegisterScreen.js';
 import { setOnAuthError, clearAuthToken, getToken, invalidateToken } from './graphql/client.js';
 import { ToastProvider } from './components/toast/ToastProvider.js';
 import { useDaemonLifecycle } from './hooks/useDaemonLifecycle.js';
+import { useTaskLinks } from './hooks/useTaskLinks.js';
 import { SessionActivityProvider } from './hooks/useSessionActivity.js';
 import { ProtocolUpdateDialog } from './components/toast/ProtocolUpdateDialog.js';
 
@@ -89,6 +90,7 @@ function App() {
 
 function AuthenticatedApp({ onLogout }: { onLogout: () => void }) {
   const { protocolUpdate, confirmProtocolUpdate } = useDaemonLifecycle();
+  useTaskLinks();
   return (
     <>
       <AppShell onLogout={onLogout} />

@@ -1,5 +1,16 @@
 const DISPLAY_ID_REGEX = /([A-Z][A-Z0-9]+(?:-[A-Z][A-Z0-9]+)*)-(\d+)/gi;
 
+/**
+ * A whole display ID: an upper-cased workspace slug (letters, digits and
+ * hyphens), a hyphen and the task number. Looser than DISPLAY_ID_REGEX, which
+ * only finds IDs in free text, so every real task ID passes.
+ */
+const WHOLE_DISPLAY_ID = /^[A-Z0-9][A-Z0-9-]*[A-Z0-9]-\d+$/i;
+
+export function isDisplayId(value: string): boolean {
+  return WHOLE_DISPLAY_ID.test(value);
+}
+
 interface DisplayId {
   slug: string;
   number: number;

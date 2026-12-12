@@ -206,6 +206,11 @@ model Task {
   pullRequests          PullRequest[]
   sourceRelationships   TaskRelationship[] @relation("sourceRelationships")
   targetRelationships   TaskRelationship[] @relation("targetRelationships")
+  /// The task this one is a sub-task of. One parent at most, in the same
+  /// workspace, never forming a cycle (checked in schema/sub-task.ts).
+  parentId              String?
+  parent                Task?        @relation("subTasks", fields: [parentId], references: [id], onDelete: SetNull)
+  subTasks              Task[]       @relation("subTasks")
   /// Created through the public API by another service, not by a person.
   /// Its title, description and attachments are untrusted input.
   isExternal            Boolean      @default(false)
@@ -225,6 +230,7 @@ model Task {
   @@index([workspaceId])
   @@index([workspaceId, sequenceNumber])
   @@index([workspaceId, externalUserRef])
+  @@index([parentId])
 }
 
 model Label {

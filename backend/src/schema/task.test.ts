@@ -33,10 +33,12 @@ const MEMBERSHIP = {
 function createMockContext() {
   const prisma = {
     task: {
-      findMany: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ parent: null, archivedAt: null }),
       create: vi.fn(),
       update: vi.fn(),
+      updateManyAndReturn: vi.fn().mockResolvedValue([]),
       delete: vi.fn(),
     },
     project: {
@@ -59,6 +61,8 @@ function createMockContext() {
     auditEvent: {
       create: vi.fn(),
     },
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    $queryRaw: vi.fn().mockResolvedValue([]),
     $transaction: vi.fn((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma)),
   };
   const loaders = {
@@ -66,6 +70,8 @@ function createMockContext() {
     projectById: { load: vi.fn().mockResolvedValue(PROJECT), clear: vi.fn() },
     initiativeById: { load: vi.fn(), clear: vi.fn() },
     workspaceById: { load: vi.fn(), clear: vi.fn() },
+    taskById: { load: vi.fn(), clear: vi.fn() },
+    subTasksByParentId: { load: vi.fn().mockResolvedValue([]), clear: vi.fn() },
     labelsByTaskId: { load: vi.fn().mockResolvedValue([]), clear: vi.fn() },
     pullRequestsByTaskId: { load: vi.fn().mockResolvedValue([]), clear: vi.fn() },
     tasksByProjectId: { load: vi.fn(), clear: vi.fn() },
@@ -631,6 +637,253 @@ describe('task resolvers', () => {
       expect(ctx.loaders.pullRequestsByTaskId.clear).toHaveBeenCalledWith('task1');
       expect(ctx.loaders.labelsByTaskId.clear).toHaveBeenCalledWith('task1');
       expect(result).toBe(payload);
+    });
+
+    it('taskChanged.resolve clears the task, its parent and its sub-task list', () => {
+      const ctx = createMockContext();
+      const payload = { id: 'task1', workspaceId: 'ws1', parentId: 'parent1' };
+
+      taskResolvers.Subscription.taskChanged.resolve(payload as never, {} as never, ctx as never);
+
+      expect(ctx.loaders.subTasksByParentId.clear).toHaveBeenCalledWith('task1');
+      expect(ctx.loaders.taskById.clear).toHaveBeenCalledWith('task1');
+      expect(ctx.loaders.taskById.clear).toHaveBeenCalledWith('parent1');
+    });
+  });
+
+  describe('sub-tasks', () => {
+    const PARENT = {
+      id: 'parent',
+      displayId: 'PERSONAL-1',
+      title: 'Parent',
+      workspaceId: 'ws1',
+      parentId: null,
+      archivedAt: null,
+    };
+    const CHILD = {
+      id: 'child',
+      displayId: 'PERSONAL-2',
+      title: 'Child',
+      workspaceId: 'ws1',
+      parentId: null,
+      archivedAt: null,
+    };
+
+    function tasksById(
+      ctx: ReturnType<typeof createMockContext>,
+      tasks: Array<{ id: string; [field: string]: unknown }>,
+    ) {
+      const byId = new Map(tasks.map((t) => [t.id, t]));
+      ctx.prisma.task.findUnique.mockImplementation(({ where }: { where: { id: string } }) =>
+        Promise.resolve(byId.get(where.id) ?? null),
+      );
+    }
+
+    it('createTask with parentId creates a sub-task and records it on both tasks', async () => {
+      const ctx = createMockContext();
+      tasksById(ctx, [PARENT]);
+      const created = { ...CHILD, id: 'new', displayId: 'PERSONAL-3', parentId: 'parent' };
+      ctx.prisma.task.create.mockResolvedValue(created);
+
+      await taskResolvers.Mutation.createTask(
+        {} as never,
+        { input: { title: 'Child', workspaceId: 'ws1', parentId: 'parent' } },
+        ctx as never,
+      );
+
+      expect(ctx.prisma.task.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ parentId: 'parent' }),
+      });
+      expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', PARENT);
+      expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          entityId: 'parent',
+          changes: [{ field: 'subTaskAdded', oldValue: null, newValue: 'PERSONAL-3' }],
+        }),
+      });
+    });
+
+    it('createTask rejects a parent in another workspace', async () => {
+      const ctx = createMockContext();
+      tasksById(ctx, [{ ...PARENT, workspaceId: 'ws2' }]);
+
+      await expect(
+        taskResolvers.Mutation.createTask(
+          {} as never,
+          { input: { title: 'Child', workspaceId: 'ws1', parentId: 'parent' } },
+          ctx as never,
+        ),
+      ).rejects.toThrow('Parent task not found in this workspace');
+      expect(ctx.prisma.task.create).not.toHaveBeenCalled();
+    });
+
+    it('updateTask moves a task under a parent, locking the workspace first', async () => {
+      const ctx = createMockContext();
+      tasksById(ctx, [PARENT, CHILD]);
+      ctx.prisma.task.findUniqueOrThrow.mockResolvedValue({ parent: null });
+      const moved = { ...CHILD, parentId: 'parent' };
+      ctx.prisma.task.update.mockResolvedValue(moved);
+
+      const result = await taskResolvers.Mutation.updateTask(
+        {} as never,
+        { id: 'child', input: { parentId: 'parent' } },
+        ctx as never,
+      );
+
+      expect(result).toEqual(moved);
+      expect(ctx.prisma.$executeRaw).toHaveBeenCalled();
+      expect(ctx.prisma.task.update).toHaveBeenCalledWith({
+        where: { id: 'child' },
+        data: { parentId: 'parent' },
+      });
+      expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', moved);
+      expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', PARENT);
+      expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          entityId: 'child',
+          changes: [{ field: 'parent', oldValue: null, newValue: 'PERSONAL-1' }],
+        }),
+      });
+    });
+
+    it('updateTask with parentId null makes a sub-task top-level and tells the old parent', async () => {
+      const ctx = createMockContext();
+      const child = { ...CHILD, parentId: 'parent' };
+      tasksById(ctx, [PARENT, child]);
+      ctx.prisma.task.findUniqueOrThrow.mockResolvedValue({ parent: PARENT });
+      ctx.prisma.task.update.mockResolvedValue({ ...child, parentId: null });
+
+      await taskResolvers.Mutation.updateTask(
+        {} as never,
+        { id: 'child', input: { parentId: null } },
+        ctx as never,
+      );
+
+      expect(ctx.prisma.task.update).toHaveBeenCalledWith({
+        where: { id: 'child' },
+        data: { parentId: null },
+      });
+      expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', PARENT);
+      expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          entityId: 'parent',
+          changes: [{ field: 'subTaskRemoved', oldValue: 'PERSONAL-2', newValue: null }],
+        }),
+      });
+    });
+
+    it('updateTask leaves the parent alone when parentId is unchanged', async () => {
+      const ctx = createMockContext();
+      const child = { ...CHILD, parentId: 'parent' };
+      tasksById(ctx, [PARENT, child]);
+      ctx.prisma.task.update.mockResolvedValue(child);
+
+      await taskResolvers.Mutation.updateTask(
+        {} as never,
+        { id: 'child', input: { parentId: 'parent', title: 'Child' } },
+        ctx as never,
+      );
+
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+      expect(ctx.prisma.task.update).toHaveBeenCalledWith({
+        where: { id: 'child' },
+        data: { title: 'Child' },
+      });
+    });
+
+    it('updateTask refuses to move a task under its own sub-task', async () => {
+      const ctx = createMockContext();
+      const grandchild = { ...CHILD, id: 'grandchild', parentId: 'child' };
+      const child = { ...CHILD, parentId: 'parent' };
+      tasksById(ctx, [PARENT, child, grandchild]);
+      // The ancestor query finds the task being moved above the new parent.
+      ctx.prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }]);
+
+      await expect(
+        taskResolvers.Mutation.updateTask(
+          {} as never,
+          { id: 'parent', input: { parentId: 'grandchild' } },
+          ctx as never,
+        ),
+      ).rejects.toThrow('A task cannot be moved under one of its own sub-tasks');
+      expect(ctx.prisma.task.update).not.toHaveBeenCalled();
+    });
+
+    it('archiveTask detaches its sub-tasks and records it on each', async () => {
+      const ctx = createMockContext();
+      const child = { ...CHILD, parentId: 'parent' };
+      const archived = { ...PARENT, archivedAt: new Date() };
+      ctx.prisma.task.findUnique.mockResolvedValue(PARENT);
+      ctx.prisma.task.update.mockResolvedValue(archived);
+      ctx.prisma.task.updateManyAndReturn.mockResolvedValue([{ ...child, parentId: null }]);
+
+      await taskResolvers.Mutation.archiveTask({} as never, { id: 'parent' }, ctx as never);
+
+      expect(ctx.prisma.$executeRaw).toHaveBeenCalled();
+      expect(ctx.prisma.task.updateManyAndReturn).toHaveBeenCalledWith({
+        where: { parentId: 'parent' },
+        data: { parentId: null },
+      });
+      expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', { ...child, parentId: null });
+      expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          entityId: 'child',
+          changes: [{ field: 'parent', oldValue: 'PERSONAL-1', newValue: null }],
+        }),
+      });
+      expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          entityId: 'parent',
+          changes: [{ field: 'subTaskRemoved', oldValue: 'PERSONAL-2', newValue: null }],
+        }),
+      });
+    });
+
+    it('archiveTask on a sub-task tells its parent', async () => {
+      const ctx = createMockContext();
+      const child = { ...CHILD, parentId: 'parent' };
+      const archived = { ...child, archivedAt: new Date() };
+      ctx.prisma.task.findUnique.mockResolvedValue(child);
+      ctx.prisma.task.findUniqueOrThrow.mockResolvedValue({ parent: PARENT });
+      ctx.prisma.task.update.mockResolvedValue(archived);
+
+      await taskResolvers.Mutation.archiveTask({} as never, { id: 'child' }, ctx as never);
+
+      expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', PARENT);
+      expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          entityId: 'parent',
+          changes: [{ field: 'subTaskRemoved', oldValue: 'PERSONAL-2', newValue: null }],
+        }),
+      });
+    });
+
+    it('updateTask refuses to move an archived task', async () => {
+      const ctx = createMockContext();
+      tasksById(ctx, [PARENT, CHILD]);
+      ctx.prisma.task.findUniqueOrThrow.mockResolvedValue({ parent: null, archivedAt: new Date() });
+
+      await expect(
+        taskResolvers.Mutation.updateTask(
+          {} as never,
+          { id: 'child', input: { parentId: 'parent' } },
+          ctx as never,
+        ),
+      ).rejects.toThrow('An archived task cannot be moved');
+      expect(ctx.prisma.task.update).not.toHaveBeenCalled();
+    });
+
+    it('subTasks and parent resolve through loaders, hiding an archived parent', async () => {
+      const ctx = createMockContext();
+      ctx.loaders.subTasksByParentId.load.mockResolvedValue([CHILD]);
+      ctx.loaders.taskById.load.mockResolvedValueOnce(PARENT);
+      ctx.loaders.taskById.load.mockResolvedValueOnce({ ...PARENT, archivedAt: new Date() });
+      const child = { ...CHILD, parentId: 'parent' };
+
+      expect(await taskResolvers.Task.subTasks(PARENT as never, {}, ctx as never)).toEqual([CHILD]);
+      expect(await taskResolvers.Task.parent(child as never, {}, ctx as never)).toEqual(PARENT);
+      expect(await taskResolvers.Task.parent(child as never, {}, ctx as never)).toBeNull();
+      expect(await taskResolvers.Task.parent(CHILD as never, {}, ctx as never)).toBeNull();
     });
   });
 });

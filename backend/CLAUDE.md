@@ -89,6 +89,8 @@ src/
 │   ├── api-key.ts             — API key management (workspace owners)
 │   ├── task-attachment.ts     — Task.attachments, taskAttachment, contentBase64
 │   ├── task.ts                — Task CRUD
+│   ├── task-graph.ts          — taskGraph query: a task, its linked tasks and its sub-tasks, one query per edge source per hop; a new kind of link is a new EdgeSource
+│   ├── sub-task.ts            — Task.parent/subTasks, parent checks and audit (sub-tasks are Task.parentId)
 │   ├── project.ts             — Project CRUD
 │   ├── initiative.ts          — Initiative CRUD
 │   ├── label.ts               — Label CRUD
@@ -97,7 +99,7 @@ src/
 │   ├── notification-settings.ts — The signed-in user's notification settings
 │   └── workspace.ts           — Workspace resolvers
 ├── scripts/                   — Seed and backfill scripts
-└── webhooks/                  — GitHub webhook handlers
+└── webhooks/                  — GitHub webhook handlers; PR task link (pr-task-link.ts) and its page (task-link-page.ts)
 ```
 
 ## Testing
@@ -118,6 +120,22 @@ When a task is assigned to someone, `createTask` and `updateTask` queue a `TaskA
 A sender in `index.ts` runs every 30 seconds. A user's rows wait until none has arrived for two minutes, or the oldest has waited ten, so a burst of assignments arrives as one email. The sender then takes all that user's rows in a short transaction (a Postgres advisory lock keeps two machines from taking the same rows) and marks them processed. After the transaction it sends one plain-text email listing every task still assigned to them and not done, cancelled or archived. A failed send puts the rows back with a retry delay that doubles each time, from one minute, up to 5 tries. If the process stops during a round, the emails that round hadn't sent yet are lost rather than sent twice. Processed rows are deleted after a week. Users turn emails off with `Query.notificationSettings` / `updateNotificationSettings` (web settings, Notifications tab).
 
 Emails go through Resend. They're on only when `RESEND_API_KEY` (a key with sending access only, limited to the sending domain) and `EMAIL_FROM` (an address on a domain verified in Resend, such as `Orca <orca@mail.example.com>`) are both set. `ORCA_APP_URL` adds an "Open Orca" link. Without them the server runs as before, queues nothing, and `notificationSettings.emailAvailable` is false.
+
+## PR task links
+
+Each open PR linked to a task starts with a block that links to the task:
+
+```
+<!-- orca-task-link -->
+**Orca task:** [ORCA-42](https://orca-api.fly.dev/tasks/ORCA-42)
+<!-- /orca-task-link -->
+```
+
+`webhooks/pr-task-link.ts` adds it, moves it back to the top, replaces a stale one and removes it on unlink. It runs after `pull_request` `opened`, `edited`, `reopened` and `synchronize` events for any linked PR (including ones linked by hand) and after the `linkPullRequest` and `unlinkPullRequest` mutations, which need `PUBLIC_URL`. It finds its block by the markers and by its own link line, so a half-deleted block leaves no duplicate; the rest of the body is kept as it was, including examples of the block inside code blocks. Orca's own edit fires `pull_request.edited`, which finds the body already right from the payload and makes no GitHub request, so it can't loop. As a second guard, one process rewrites a PR at most 5 times in 10 minutes. Before writing, it reads the body from GitHub, so it keeps edits made since the webhook was sent. GitHub has no conditional write for PR bodies, so an edit saved between that read and the write is lost. A failed sync is tried once more 30 seconds later; after that, the PR's next event tries again. Closed PRs are left alone. After a webhook the sync runs once the delivery is answered, so its GitHub calls don't hold the delivery open; failures are logged and never fail the webhook.
+
+Writing the body needs the GitHub App's **Pull requests: Read and write** permission; without it the write gets a 403 and a log line says so.
+
+GitHub only makes http(s) links clickable, so the link points at `GET /tasks/:displayId` (`webhooks/task-link-page.ts`). That page needs no sign-in, looks nothing up and shows only the ID. It offers `orca://task/ID` for the desktop app (opened straight away on a Mac) and, when `WEB_APP_URL` is set, `WEB_APP_URL/?task=ID` for the web app. Both apps sign in and check access as usual (`web/src/renderer/hooks/useTaskLinks.ts`).
 
 ## Schema Workflow
 

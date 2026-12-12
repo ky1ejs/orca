@@ -1,0 +1,66 @@
+import { useState } from 'react';
+import { CornerLeftUp, X } from 'lucide-react';
+import { iconSize } from '../../tokens/icon-size.js';
+import type { TaskQuery } from '../../graphql/__generated__/generated.js';
+import { useUpdateTask } from '../../hooks/useGraphQL.js';
+import { useNavigation } from '../../navigation/context.js';
+import { graphQLErrorMessage } from '../../utils/graphql-error.js';
+
+type ParentTask = NonNullable<NonNullable<TaskQuery['task']>['parent']>;
+
+interface TaskParentLinkProps {
+  parent: ParentTask;
+  taskId: string;
+  onMutate?: () => void;
+}
+
+/** "Sub-task of" line above a sub-task's title: opens the parent, or detaches from it. */
+export function TaskParentLink({ parent, taskId, onMutate }: TaskParentLinkProps) {
+  const { navigate } = useNavigation();
+  const { updateTask } = useUpdateTask();
+  const [detaching, setDetaching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleDetach = async () => {
+    setError(null);
+    setDetaching(true);
+    try {
+      const result = await updateTask(taskId, { parentId: null });
+      if (result.error) {
+        setError(graphQLErrorMessage(result.error));
+        return;
+      }
+      onMutate?.();
+    } finally {
+      setDetaching(false);
+    }
+  };
+
+  return (
+    <div className="mb-3" data-testid="parent-task-link">
+      <div className="group inline-flex items-center gap-1.5 text-label-md text-fg-muted">
+        <CornerLeftUp className={`${iconSize.xs} text-fg-faint`} />
+        <span>Sub-task of</span>
+        <button
+          type="button"
+          onClick={() => navigate({ view: 'task', id: parent.id })}
+          className="inline-flex items-center gap-1.5 hover:text-fg transition-colors min-w-0"
+        >
+          <span className="font-mono text-code">{parent.displayId}</span>
+          <span className="truncate max-w-[40ch]">{parent.title}</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleDetach}
+          disabled={detaching}
+          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 text-fg-faint hover:text-error rounded transition-all"
+          title="Make this a top-level task"
+          aria-label={`Remove from ${parent.displayId}`}
+        >
+          <X className={iconSize.xs} />
+        </button>
+      </div>
+      {error && <p className="text-error text-label-sm mt-1">{error}</p>}
+    </div>
+  );
+}

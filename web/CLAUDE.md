@@ -56,6 +56,7 @@ src/
 │   ├── db/                    — SQLite schema and client (re-exports shared)
 │   ├── pty/                   — PTY management (shell, auth)
 │   ├── config/                — Settings, font listing
+│   ├── task-links.ts          — orca://task/ID links waiting for the renderer
 │   ├── menu.ts, updater.ts, logger.ts, dock-badge.ts
 │   └── diagnostics.ts
 ├── daemon/                    — Standalone daemon process (survives Electron restarts)
@@ -109,9 +110,17 @@ src/
 
 `window.orca` is typed as optional (`OrcaAPI | undefined`). The renderer must access it through `usePlatform()` (or `getPlatform()` in non-React modules) from `src/renderer/platform/usePlatform.ts`, which returns a discriminated union `{ kind: 'electron'; orca } | { kind: 'browser' }`. Branch on `kind` and provide a degraded value (empty list, no-op, etc.) for the browser case. For features that genuinely cannot run in a browser (terminal pane, daemon settings, worktrees view), render `<DesktopOnlyPlaceholder feature="…" />`. Adding a new `window.orca.*` call without going through this boundary is a TypeScript error, not a runtime crash. Controls for desktop-only features (the Worktrees button, daemon and MCP status lights, the Terminal and Daemon settings tabs, the onboarding default directory) are hidden in the browser rather than shown as placeholders. `AgentTerminal` is loaded with `React.lazy`, so the browser build keeps xterm in a separate chunk.
 
+### Task graph
+
+The task page's Graph tab (`components/tasks/graph/`) draws a task and its linked tasks with Cytoscape on a canvas. `TaskGraphCanvas` is loaded with `React.lazy`, so Cytoscape stays in its own chunk. The graph's tasks are ordinary `Task` entities in graphcache, so title and status edits reach it without a refetch. `graphql/task-graph-cache.ts` drops a cached graph only when a `taskChanged` event shows that its links no longer match what the graph shows (a link it shows is gone, a new link joins two of its tasks, or a task short of the graph's depth gains a link; links include sub-tasks, through the event's `parentId`, `archivedAt` and `subTasks`), or when a task in it is deleted. `graph-elements.ts` places tasks in bands by distance from the root, at most three across, and opens a big graph at a readable zoom with the root at the top. jsdom has no canvas, so tests run Cytoscape in headless mode: `TaskGraphCanvas.test.tsx` swaps the module for a headless instance.
+
 ### Browser build
 
 `vite.web.config.ts` builds the renderer alone into `dist/web/` for the web app. It shares `build-config.ts` (backend URL, build defines, CSP) with `electron.vite.config.ts`. The build writes a Cloudflare `_headers` file with the CSP and other security headers, and `vite build` refuses to run when `VITE_AUTH_TOKEN` is set, so a dev token never ships in the bundle; it also ignores `web/.env`. `dev:web` reads `web/.env`, dev token included, on purpose. In the browser, `graphql/client.ts` stores the sign-in token in `localStorage` (`orca.authToken`) and falls back to memory when storage is blocked. Below 768px wide, in the browser or a narrow desktop window, `AppShell` shows the sidebar as a drawer opened from `PageHeader`'s menu button. The same `Sidebar` stays mounted in both layouts, so expanded sections survive the drawer closing. `wrangler.json` is the Workers static-assets config; `.github/workflows/deploy-web-app.yml` adds the custom domain from the `ORCA_WEB_HOSTNAME` repository variable and deploys.
+
+### Task links
+
+A PR's task link opens the backend's `/tasks/:displayId` page, which hands the ID to the desktop app as `orca://task/ID` or to the web app as `?task=ID`. IDs are checked with `shared/task-links.ts`, shared by main and renderer. In the desktop app, `main/index.ts` keeps the ID in `main/task-links.ts` (so a link that launches the app still works), shows the window and signals the renderer. `hooks/useTaskLinks.ts`, mounted in `AuthenticatedApp`, takes the ID (from `window.orca.taskLinks` or the address, which it then strips), switches to the workspace whose slug starts the ID, looks the task up and opens it with `hooks/useOpenTask.ts`, which `TaskIdLink` uses too. A task outside the user's workspaces, or not found, gets a toast. `orca://` links handle `open-url`, so they work on macOS only.
 
 The daemon survives Electron quit and restarts. On quit, Electron disconnects but does not shut the daemon down — the daemon's 5-minute idle timeout handles cleanup when no clients are connected and no sessions are active. Dev instances (`bun run dev`) use a separate daemon directory (`~/.orca-dev/`) for full isolation from the production app.
 

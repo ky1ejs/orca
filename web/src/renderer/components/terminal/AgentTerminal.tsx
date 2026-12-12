@@ -12,6 +12,7 @@ import { TerminalSearchBar } from './TerminalSearchBar.js';
 import { createPerfTimer, rendererPerfLog } from '../../../shared/perf.js';
 import { isActiveSessionStatus } from '../../../shared/session-status.js';
 import { getPlatform } from '../../platform/usePlatform.js';
+import { onColorSchemeChange } from '../../utils/color-scheme.js';
 import '@xterm/xterm/css/xterm.css';
 
 // Asserts the electron platform so call sites can use the preload API directly
@@ -435,18 +436,8 @@ export const AgentTerminal = memo(function AgentTerminal({
     const SNAPSHOT_INTERVAL_MS = 5_000;
     const snapshotTimer = setInterval(sendSnapshot, SNAPSHOT_INTERVAL_MS);
 
-    // Update terminal theme when color scheme changes (media query or class toggle)
-    const handleColorSchemeChange = () => {
+    const stopColorScheme = onColorSchemeChange(() => {
       terminal.options.theme = readTerminalTheme();
-    };
-    const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    colorSchemeQuery.addEventListener('change', handleColorSchemeChange);
-
-    // Also watch for class changes on <html> (light/dark forced via preferences)
-    const classObserver = new MutationObserver(handleColorSchemeChange);
-    classObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class'],
     });
 
     return () => {
@@ -471,8 +462,7 @@ export const AgentTerminal = memo(function AgentTerminal({
         orca().pty.ack(sessionId, unleakedBytes);
       }
       resizeObserver.disconnect();
-      colorSchemeQuery.removeEventListener('change', handleColorSchemeChange);
-      classObserver.disconnect();
+      stopColorScheme();
       webglAddonRef.current?.dispose();
       webglAddonRef.current = null;
       canvasAddonRef.current?.dispose();

@@ -4,6 +4,7 @@ import { extractDisplayIds } from './display-id-parser.js';
 import { fetchCombinedCheckStatus, getInstallationAccessToken } from './github-api.js';
 import { getWorkspaceSettings } from './workspace-settings.js';
 import { recordAuditEvent } from '../audit/record-event.js';
+import { syncPullRequestTaskLink } from './pr-task-link.js';
 
 interface PullRequestPayload {
   action: string;
@@ -11,6 +12,7 @@ interface PullRequestPayload {
     id: number;
     number: number;
     title: string;
+    body?: string | null;
     html_url: string;
     state: string;
     merged: boolean;
@@ -428,4 +430,36 @@ export async function handleInstallationRepositoriesChanged(
       data: { repositories: repos, observedRepositories: observed },
     });
   }
+}
+
+/**
+ * After a PR event, puts the link to the PR's task back at the top of its
+ * body if it is missing, moved or stale. Runs for every linked PR, including
+ * ones linked by hand, whose title may not name the task. Orca's own edit
+ * fires `pull_request.edited` too; that event finds the body already right
+ * and makes no GitHub request, so it cannot loop.
+ */
+export async function syncTaskLinkForPullRequestEvent(
+  payload: PullRequestPayload,
+  prisma: PrismaClient,
+  publicOrigin: string,
+) {
+  const installationId = payload.installation?.id;
+  const pr = payload.pull_request;
+  if (!installationId || pr.state !== 'open') return;
+
+  const prRecord = await prisma.pullRequest.findUnique({
+    where: { githubId: pr.id },
+    select: { task: { select: { displayId: true } } },
+  });
+  if (!prRecord) return;
+
+  await syncPullRequestTaskLink({
+    installationId,
+    repository: payload.repository.full_name,
+    number: pr.number,
+    displayId: prRecord.task.displayId,
+    publicOrigin,
+    knownBody: pr.body ?? null,
+  });
 }

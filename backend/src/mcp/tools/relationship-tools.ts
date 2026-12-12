@@ -2,6 +2,18 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod/v4';
 import { type McpToolsDeps, flagExternalTasks, toolError, toolSuccess } from './helpers.js';
 
+/** Fields of each task in a list_sub_tasks tree. */
+const SUB_TASK_FIELDS = 'id displayId title status priority isExternal';
+
+/**
+ * The `subTasks` selection, nested `depth` levels deep. The deepest level also
+ * asks for its sub-tasks' IDs, so the caller can see where the tree goes on.
+ */
+function subTaskSelection(depth: number): string {
+  const inner = depth > 1 ? subTaskSelection(depth - 1) : 'subTasks { id }';
+  return `subTasks { ${SUB_TASK_FIELDS} ${inner} }`;
+}
+
 export function registerRelationshipTools(server: McpServer, deps: McpToolsDeps): void {
   server.registerTool(
     'link_tasks',
@@ -108,6 +120,49 @@ export function registerRelationshipTools(server: McpServer, deps: McpToolsDeps)
           return toolError(
             `Failed to list task relationships: ${JSON.stringify(json.errors ?? 'no data')}`,
           );
+        }
+
+        return toolSuccess(JSON.stringify(flagExternalTasks(json.data.task), null, 2));
+      } catch (err) {
+        return toolError(`Failed to execute GraphQL operation: ${err}`);
+      }
+    },
+  );
+
+  server.registerTool(
+    'list_sub_tasks',
+    {
+      description:
+        "List a task's sub-tasks, and its parent if it has one. Set depth to include sub-tasks of sub-tasks. Archived sub-tasks are left out. To create a sub-task, pass parentId to create_task; to move a task under another or make it top-level, pass parentId to update_task.",
+      inputSchema: {
+        taskId: z.string().describe('The task UUID'),
+        depth: z
+          .number()
+          .int()
+          .min(1)
+          .max(5)
+          .optional()
+          .describe(
+            'How many levels of sub-tasks to include (1 to 5, default 1). The deepest level lists only the IDs of its own sub-tasks.',
+          ),
+      },
+    },
+    async ({ taskId, depth }) => {
+      const query = `
+        query SubTasks($id: ID!) {
+          task(id: $id) {
+            id displayId title status isExternal
+            parent { id displayId title status isExternal }
+            ${subTaskSelection(depth ?? 1)}
+          }
+        }
+      `;
+
+      try {
+        const json = await deps.graphql(query, { id: taskId });
+
+        if (json.errors || !json.data?.task) {
+          return toolError(`Failed to list sub-tasks: ${JSON.stringify(json.errors ?? 'no data')}`);
         }
 
         return toolSuccess(JSON.stringify(flagExternalTasks(json.data.task), null, 2));

@@ -132,6 +132,12 @@ export interface OrcaAPI {
       cb: (data: { installationId: number; workspaceId: string }) => void,
     ) => () => void;
   };
+  taskLinks: {
+    /** The display ID from the last `orca://task/` link, once; null when none waits. */
+    takePending: () => Promise<string | null>;
+    /** Called when an `orca://task/` link arrives while the app is running. */
+    onPending: (cb: () => void) => () => void;
+  };
   updates: {
     onUpdateReady: (cb: (version: string) => void) => () => void;
     onUpdateError: (cb: (message: string) => void) => () => void;
@@ -305,6 +311,16 @@ const api: OrcaAPI = {
       ipcRenderer.on('github:installation-callback', listener);
       return () => {
         ipcRenderer.removeListener('github:installation-callback', listener);
+      };
+    },
+  },
+  taskLinks: {
+    takePending: () => ipcRenderer.invoke('taskLink:take'),
+    onPending: (cb) => {
+      const listener = () => cb();
+      ipcRenderer.on('taskLink:pending', listener);
+      return () => {
+        ipcRenderer.removeListener('taskLink:pending', listener);
       };
     },
   },

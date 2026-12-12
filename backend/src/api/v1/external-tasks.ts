@@ -53,6 +53,8 @@ export async function handlePurgeExternalTasks(
         attachments: { select: { storageKey: true } },
         sourceRelationships: { select: { targetTaskId: true } },
         targetRelationships: { select: { sourceTaskId: true } },
+        parentId: true,
+        subTasks: { select: { id: true } },
       },
     });
   });
@@ -78,7 +80,8 @@ export async function handlePurgeExternalTasks(
     prisma.task.deleteMany({ where: { id: { in: taskIds } } }),
   ]);
 
-  // Open apps drop the deleted tasks and refresh tasks that linked to them.
+  // Open apps drop the deleted tasks and refresh tasks that linked to them,
+  // their parents, and their sub-tasks (now top-level through ON DELETE SET NULL).
   for (const id of taskIds) pubsub.publish('taskDeleted', { id, workspaceId });
   const purged = new Set(taskIds);
   const relatedIds = new Set(
@@ -86,6 +89,8 @@ export async function handlePurgeExternalTasks(
       .flatMap((t) => [
         ...t.sourceRelationships.map((r) => r.targetTaskId),
         ...t.targetRelationships.map((r) => r.sourceTaskId),
+        ...t.subTasks.map((s) => s.id),
+        ...(t.parentId ? [t.parentId] : []),
       ])
       .filter((id) => !purged.has(id)),
   );

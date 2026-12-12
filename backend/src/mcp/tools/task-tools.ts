@@ -46,6 +46,12 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           .describe(
             'UUID (not display ID) of a task in the same workspace that this task was created from. Adds a CREATED_FROM link.',
           ),
+        parentId: z
+          .string()
+          .optional()
+          .describe(
+            'UUID (not display ID) of a task in the same workspace to make this task a sub-task of',
+          ),
       },
     },
     async ({
@@ -58,11 +64,12 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
       assigneeId,
       labelIds,
       sourceTaskId,
+      parentId,
     }) => {
       const mutation = `
         mutation CreateTask($input: CreateTaskInput!) {
           createTask(input: $input) {
-            id displayId title description status priority projectId isExternal
+            id displayId title description status priority projectId parentId isExternal
             assignee { id name }
             labels { id name color }
           }
@@ -86,6 +93,7 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
             assigneeId,
             labelIds,
             sourceTaskId,
+            parentId,
           },
         });
 
@@ -133,13 +141,30 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           .describe(
             "Label IDs to set on the task. Replaces the task's labels; [] removes them all",
           ),
+        parentId: z
+          .string()
+          .nullable()
+          .optional()
+          .describe(
+            'UUID of a task in the same workspace to make this task a sub-task of, or null to make it a top-level task. The parent cannot be the task itself or one of its sub-tasks.',
+          ),
       },
     },
-    async ({ id, title, description, status, priority, projectId, assigneeId, labelIds }) => {
+    async ({
+      id,
+      title,
+      description,
+      status,
+      priority,
+      projectId,
+      assigneeId,
+      labelIds,
+      parentId,
+    }) => {
       const mutation = `
         mutation UpdateTask($id: ID!, $input: UpdateTaskInput!) {
           updateTask(id: $id, input: $input) {
-            id displayId title description status priority projectId isExternal
+            id displayId title description status priority projectId parentId isExternal
             assignee { id name }
             labels { id name color }
           }
@@ -149,7 +174,16 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
       try {
         const json = await deps.graphql(mutation, {
           id,
-          input: { title, description, status, priority, projectId, assigneeId, labelIds },
+          input: {
+            title,
+            description,
+            status,
+            priority,
+            projectId,
+            assigneeId,
+            labelIds,
+            parentId,
+          },
         });
 
         if (json.errors || !json.data?.updateTask) {

@@ -18,6 +18,16 @@ import { diffFields } from '../audit/diff.js';
 import { computeDisplayType, DISPLAY_LABELS } from './task-relationship.js';
 import { allocateTaskNumber } from '../db/task-number.js';
 import { queueAssignmentEmail } from '../notifications/assignment-email.js';
+import {
+  archiveTaskDetachingSubTasks,
+  lockWorkspaceForParentChange,
+  parentAuditChange,
+  recordMoveOnParents,
+  recordSubTasksDetached,
+  subTaskFieldResolvers,
+  updateTaskParent,
+  validateParent,
+} from './sub-task.js';
 
 export const taskResolvers = {
   Query: {
@@ -30,6 +40,7 @@ export const taskResolvers = {
     createTask: async (_parent, args, context) => {
       const { workspaceId } = args.input;
       await requireWorkspaceAccess(context.prisma, workspaceId, context.userId);
+      let parent: Task | null = null;
       const task = await context.prisma.$transaction(async (tx) => {
         // If projectId provided, validate it belongs to the workspace
         if (args.input.projectId) {
@@ -41,6 +52,10 @@ export const taskResolvers = {
               extensions: { code: 'BAD_USER_INPUT' },
             });
           }
+        }
+        if (args.input.parentId) {
+          await lockWorkspaceForParentChange(tx, workspaceId);
+          parent = await validateParent(tx, args.input.parentId, workspaceId);
         }
         const { sequenceNumber, displayId } = await allocateTaskNumber(tx, workspaceId);
         // Validate assignee is a workspace member
@@ -83,6 +98,7 @@ export const taskResolvers = {
             sequenceNumber,
             displayId,
             assigneeId: args.input.assigneeId ?? undefined,
+            parentId: parent?.id,
             labels: args.input.labelIds?.length
               ? { connect: args.input.labelIds.map((id) => ({ id })) }
               : undefined,
@@ -155,6 +171,18 @@ export const taskResolvers = {
         actorId: context.userId,
         workspaceId: task.workspaceId,
       });
+      if (parent) {
+        const actor = { actorType: 'USER' as const, actorId: context.userId };
+        recordAuditEvent(context.prisma, {
+          entityType: 'TASK',
+          entityId: task.id,
+          action: 'UPDATED',
+          ...actor,
+          workspaceId: task.workspaceId,
+          changes: [parentAuditChange(null, parent)],
+        });
+        recordMoveOnParents(context, { task, oldParent: null, newParent: parent }, actor);
+      }
       if (task.assigneeId) {
         await queueAssignmentEmail(context, task.id, task.assigneeId);
       }
@@ -319,10 +347,26 @@ export const taskResolvers = {
         }
       }
 
-      const task = await context.prisma.task.update({
-        where: { id: args.id },
-        data,
-      });
+      const newParentId = args.input.parentId;
+      let task: Task;
+      if (newParentId !== undefined && (newParentId ?? null) !== existingTask.parentId) {
+        const result = await updateTaskParent(
+          context.prisma,
+          existingTask,
+          newParentId ?? null,
+          data,
+        );
+        task = result.task;
+        if (result.moved) {
+          auditChanges.push(parentAuditChange(result.oldParent, result.newParent));
+          recordMoveOnParents(context, result, {
+            actorType: 'USER',
+            actorId: context.userId,
+          });
+        }
+      } else {
+        task = await context.prisma.task.update({ where: { id: args.id }, data });
+      }
       context.pubsub.publish('taskChanged', task);
 
       if (auditChanges.length > 0) {
@@ -344,12 +388,21 @@ export const taskResolvers = {
       return task;
     },
     archiveTask: async (_parent, args, context) => {
-      await requireTaskAccess(context.prisma, args.id, context.userId);
-      const task = await context.prisma.task.update({
-        where: { id: args.id },
-        data: { archivedAt: new Date() },
-      });
+      const { task: existingTask } = await requireTaskAccess(
+        context.prisma,
+        args.id,
+        context.userId,
+      );
+      // Sub-tasks outlive their parent: they become top-level tasks.
+      const { task, parent, detached } = await archiveTaskDetachingSubTasks(
+        context.prisma,
+        existingTask,
+      );
+      const actor = { actorType: 'USER' as const, actorId: context.userId };
       context.pubsub.publish('taskChanged', task);
+      // Its parent's sub-task list no longer shows it.
+      recordMoveOnParents(context, { task, oldParent: parent, newParent: null }, actor);
+      recordSubTasksDetached(context, task, detached, actor);
       recordAuditEvent(context.prisma, {
         entityType: 'TASK',
         entityId: task.id,
@@ -377,6 +430,9 @@ export const taskResolvers = {
       resolve: (payload: Task, _args: unknown, context: ServerContext) => {
         context.loaders.pullRequestsByTaskId.clear(payload.id);
         context.loaders.labelsByTaskId.clear(payload.id);
+        context.loaders.subTasksByParentId.clear(payload.id);
+        context.loaders.taskById.clear(payload.id);
+        if (payload.parentId) context.loaders.taskById.clear(payload.parentId);
         return payload;
       },
     },
@@ -414,5 +470,6 @@ export const taskResolvers = {
     labels: (parent, _args, context) => {
       return context.loaders.labelsByTaskId.load(parent.id);
     },
+    ...subTaskFieldResolvers,
   } satisfies TaskResolvers,
 };

@@ -2,6 +2,12 @@ import { Client, fetchExchange, subscriptionExchange, mapExchange } from 'urql';
 import { type Cache, cacheExchange } from '@urql/exchange-graphcache';
 import { createClient as createWSClient, CloseCode } from 'graphql-ws';
 import { getPlatform } from '../platform/usePlatform.js';
+import {
+  invalidateGraphsForLinks,
+  invalidateGraphsShowing,
+  taskGraphKeys,
+  type ChangedTaskLinks,
+} from './task-graph-cache.js';
 
 function invalidateAllWorkspaceQueries(cache: Cache) {
   const fields = cache.inspectFields('Query');
@@ -187,6 +193,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
       authErrorExchange,
       cacheExchange({
         keys: {
+          ...taskGraphKeys,
           // One per signed-in user, with no id: a fixed key lets the
           // updateNotificationSettings result replace the cached query's copy.
           NotificationSettings: () => 'viewer',
@@ -301,6 +308,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
               const taskId = result.taskDeleted as string | undefined;
               if (!taskId) return;
               taskProjectIds.delete(taskId);
+              invalidateGraphsShowing(cache, taskId);
               // Drop the task, and every list it could appear in.
               cache.invalidate({ __typename: 'Task', id: taskId });
               invalidateAllWorkspaceQueries(cache);
@@ -309,9 +317,14 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
             },
             taskChanged(_result, _args, cache) {
               const task = _result.taskChanged as
-                | { id: string; projectId: string | null }
+                | (ChangedTaskLinks & { projectId: string | null })
                 | undefined;
               if (task) {
+                // Adding or removing a link sends this event for both of its
+                // tasks. Other edits reach a graph through the Task entity, so
+                // only a graph whose links no longer match is fetched again.
+                invalidateGraphsForLinks(cache, task);
+
                 // graphcache auto-normalization already updated this task entity
                 // with the subscription data. Do NOT invalidate the entity — that
                 // destroys fresh data and forces a network refetch that causes the

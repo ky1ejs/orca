@@ -329,9 +329,46 @@ export const TaskQueryDocument = /* GraphQL */ `
         }
         createdAt
       }
+      parentId
+      parent {
+        id
+        displayId
+        title
+        status
+      }
+      subTasks {
+        id
+        displayId
+        title
+        status
+        parentId
+      }
       archivedAt
       createdAt
       updatedAt
+    }
+  }
+`;
+
+export const TaskGraphQueryDocument = /* GraphQL */ `
+  query TaskGraph($taskId: ID!, $depth: Int!) {
+    taskGraph(taskId: $taskId, depth: $depth) {
+      rootTaskId
+      truncated
+      nodes {
+        id
+        displayId
+        title
+        status
+        priority
+        archivedAt
+      }
+      edges {
+        id
+        kind
+        sourceTaskId
+        targetTaskId
+      }
     }
   }
 `;
@@ -343,6 +380,7 @@ export const TaskByDisplayIdQueryDocument = /* GraphQL */ `
       displayId
       title
       status
+      parentId
       projectId
       project {
         id

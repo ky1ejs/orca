@@ -26,6 +26,7 @@ import { exportDiagnostics } from './diagnostics.js';
 import { DockBadgeManager } from './dock-badge.js';
 import { TrayManager } from './tray-manager.js';
 import { isAllowedExternalUrl } from './external-links.js';
+import { parseTaskLink, setPendingTaskLink, takePendingTaskLink } from './task-links.js';
 
 process.on('uncaughtException', (err) => {
   logger.error('Uncaught exception', err);
@@ -44,9 +45,19 @@ if (process.env.NODE_ENV === 'development') {
 // Register orca:// custom protocol for deep linking (e.g. GitHub OAuth callback)
 app.setAsDefaultProtocolClient('orca');
 
-// Handle orca:// URLs on macOS (app already running)
+// Handle orca:// URLs on macOS. A link that launches the app arrives before
+// the window exists; the renderer takes it once it has signed in.
 app.on('open-url', (event, url) => {
   event.preventDefault();
+  const taskDisplayId = parseTaskLink(url);
+  if (taskDisplayId) {
+    setPendingTaskLink(taskDisplayId);
+    if (app.isReady()) {
+      showMainWindow();
+      sendToAllWindows(IPC_CHANNELS.TASK_LINK_PENDING);
+    }
+    return;
+  }
   try {
     const parsed = new URL(url);
     if (parsed.hostname === 'github' && parsed.pathname === '/callback') {
@@ -71,6 +82,16 @@ let cleanupDaemonEvents: (() => void) | null = null;
 const dockBadge = new DockBadgeManager();
 const trayIconPath = path.join(__dirname, '../../resources/orcaTemplate.png');
 const trayManager = new TrayManager(trayIconPath, () => createWindow());
+
+/** Brings the main window forward, opening it if it was closed. */
+function showMainWindow() {
+  if (mainWindow === null || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  mainWindow.show();
+  mainWindow.focus();
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -279,6 +300,8 @@ app.whenReady().then(async () => {
   ipcMain.handle(IPC_CHANNELS.UPDATE_INSTALL, () => {
     installUpdate();
   });
+
+  ipcMain.handle(IPC_CHANNELS.TASK_LINK_TAKE, () => takePendingTaskLink());
 
   createWindow();
 
