@@ -50,12 +50,10 @@ export function Breadcrumbs() {
             navigate({ view: 'project', id: current.projectId, projectName: current.projectName }),
         });
       }
-      segments.push({ label: current.taskName ?? 'Task' });
+      segments.push({ label: current.taskName ?? current.displayId ?? 'Task' });
       break;
 
     case 'settings':
-    case 'members':
-    case 'invitations':
       segments.push({ label: 'Settings' });
       break;
   }

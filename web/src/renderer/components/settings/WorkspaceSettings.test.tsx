@@ -12,7 +12,6 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
   useUpdateWorkspace: () => ({ updateWorkspace: vi.fn(), fetching: false }),
   useDeleteWorkspace: () => ({ deleteWorkspace: vi.fn(), fetching: false }),
 }));
-vi.mock('../../navigation/context.js', () => ({ useNavigation: () => ({ navigate: vi.fn() }) }));
 vi.mock('../members/MemberList.js', () => ({ MemberList: () => null }));
 vi.mock('../labels/LabelManager.js', () => ({ LabelManager: () => null }));
 vi.mock('./TerminalSettings.js', () => ({ TerminalSettings: () => null }));
@@ -25,12 +24,14 @@ vi.mock('./ApiKeysSettings.js', () => ({
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, '', '/');
   currentWorkspace = { id: 'ws1', name: 'Cut', slug: 'cut', role: 'OWNER' };
 });
 
 async function importAndRender() {
   const { WorkspaceSettings } = await import('./WorkspaceSettings.js');
-  return render(<WorkspaceSettings />);
+  const { NavigationProvider } = await import('../../navigation/context.js');
+  return render(<WorkspaceSettings />, { wrapper: NavigationProvider });
 }
 
 describe('WorkspaceSettings API Keys tab', () => {
@@ -58,5 +59,20 @@ describe('WorkspaceSettings API Keys tab', () => {
 
     expect(screen.queryByTestId('api-keys-panel')).not.toBeInTheDocument();
     expect(screen.getByText('Workspace Name')).toBeInTheDocument();
+  });
+});
+
+describe('WorkspaceSettings address', () => {
+  it('opens the tab the address names', async () => {
+    window.history.replaceState(null, '', '/cut/settings/apiKeys');
+    await importAndRender();
+    expect(screen.getByTestId('api-keys-panel')).toBeInTheDocument();
+  });
+
+  it('puts the chosen tab in the address', async () => {
+    window.history.replaceState(null, '', '/cut/settings');
+    await importAndRender();
+    fireEvent.click(screen.getByRole('button', { name: 'API Keys' }));
+    expect(window.location.pathname).toBe('/cut/settings/apiKeys');
   });
 });

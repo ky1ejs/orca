@@ -1,7 +1,7 @@
 import { useState, useCallback, type FormEvent } from 'react';
 import { useWorkspace } from '../../workspace/context.js';
 import { useUpdateWorkspace, useDeleteWorkspace } from '../../hooks/useGraphQL.js';
-import { useNavigation } from '../../navigation/context.js';
+import { useNavigation, type SettingsTab } from '../../navigation/context.js';
 import { MemberList } from '../members/MemberList.js';
 import { TerminalSettings } from './TerminalSettings.js';
 import { LabelManager } from '../labels/LabelManager.js';
@@ -11,24 +11,15 @@ import { DaemonSettings } from './DaemonSettings.js';
 import { ApiKeysSettings } from './ApiKeysSettings.js';
 import { usePlatform } from '../../platform/usePlatform.js';
 
-type Tab =
-  | 'general'
-  | 'members'
-  | 'labels'
-  | 'integrations'
-  | 'apiKeys'
-  | 'terminal'
-  | 'appearance'
-  | 'daemon';
+type Tab = SettingsTab;
 
 export function WorkspaceSettings() {
   const { currentWorkspace, switchWorkspace } = useWorkspace();
   const { updateWorkspace, fetching: updating } = useUpdateWorkspace();
   const { deleteWorkspace, fetching: deleting } = useDeleteWorkspace();
-  const { navigate } = useNavigation();
+  const { current, navigate } = useNavigation();
   const isDesktop = usePlatform().kind === 'electron';
 
-  const [activeTab, setActiveTab] = useState<Tab>('general');
   const [name, setName] = useState(currentWorkspace?.name ?? '');
   const [slug, setSlug] = useState(currentWorkspace?.slug ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +95,8 @@ export function WorkspaceSettings() {
     { key: 'appearance', label: 'Appearance' },
     ...(isDesktop ? [{ key: 'daemon' as const, label: 'Daemon' }] : []),
   ];
-  const selectedTab: Tab = tabs.some((t) => t.key === activeTab) ? activeTab : 'general';
+  // The tab is part of the page's address, such as `/orca/settings/members`.
+  const selectedTab: Tab = tabs.find((t) => t.key === current.tab)?.key ?? 'general';
 
   return (
     <div className="max-w-2xl mx-auto p-4 md:p-8">
@@ -114,7 +106,7 @@ export function WorkspaceSettings() {
         {tabs.map((item) => (
           <button
             key={item.key}
-            onClick={() => setActiveTab(item.key)}
+            onClick={() => navigate({ view: 'settings', tab: item.key })}
             className={`pb-2 text-label-md transition-colors whitespace-nowrap ${
               selectedTab === item.key
                 ? 'text-fg border-b-2 border-fg'

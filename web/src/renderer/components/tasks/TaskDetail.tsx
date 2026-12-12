@@ -9,7 +9,7 @@ import {
   useArchiveTask,
   useWorkspaceMembers,
 } from '../../hooks/useGraphQL.js';
-import { useNavigation } from '../../navigation/context.js';
+import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { useProjectDirectory } from '../../hooks/useProjectDirectory.js';
@@ -54,10 +54,14 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
   const { data, fetching, error, refetch } = useTask(taskId);
   const { updateTask } = useUpdateTask();
   const { archiveTask } = useArchiveTask();
-  const { goToParent } = useNavigation();
+  const { current, navigate, goToParent } = useNavigation();
   const { currentWorkspace } = useWorkspace();
-  // Kept when another task opens, so clicking through the graph stays on the graph.
-  const [tab, setTab] = useState<TaskDetailTab>('details');
+  // The tab is part of the page's address, so a link or a reload opens the same tab.
+  const tab: TaskDetailTab = current.tab === 'graph' ? 'graph' : 'details';
+  const selectTab = useCallback(
+    (next: TaskDetailTab) => navigate({ ...current, tab: next }),
+    [current, navigate],
+  );
   const [agentError, setAgentError] = useState<{
     message: string;
     suggestion: string;
@@ -124,6 +128,21 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
     await archiveTask(taskId);
     goToParent();
   }, [archiveTask, taskId, goToParent]);
+
+  // Once the task loads, give the page its display ID address and the breadcrumbs their names.
+  const pageNames = useMemo(
+    () =>
+      task && task.id === taskId
+        ? {
+            displayId: task.displayId,
+            taskName: task.title,
+            projectId: task.projectId ?? undefined,
+            projectName: task.project?.name,
+          }
+        : null,
+    [task, taskId],
+  );
+  useNameCurrentPage(pageNames);
 
   const handleMutate = useCallback(() => refetch({ requestPolicy: 'network-only' }), [refetch]);
 
@@ -260,7 +279,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
             </div>
           )}
 
-          <TaskDetailTabs selected={tab} onSelect={setTab} />
+          <TaskDetailTabs selected={tab} onSelect={selectTab} />
 
           <div
             role="tabpanel"

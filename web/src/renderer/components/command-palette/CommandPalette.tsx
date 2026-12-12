@@ -95,7 +95,7 @@ export function CommandPalette({
               navigate({ view: 'settings' });
               break;
             case 'members':
-              navigate({ view: 'members' });
+              navigate({ view: 'settings', tab: 'members' });
               break;
             case 'keyboard-shortcuts':
               onShowShortcutHelp();

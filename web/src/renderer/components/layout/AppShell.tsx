@@ -10,6 +10,7 @@ import { InitiativeDetail } from '../initiatives/InitiativeDetail.js';
 import { ProjectList } from '../projects/ProjectList.js';
 import { ProjectDetail } from '../projects/ProjectDetail.js';
 import { TaskDetail } from '../tasks/TaskDetail.js';
+import { TaskAddressLookup } from '../tasks/TaskAddressLookup.js';
 import { MyTasksView } from '../tasks/MyTasksView.js';
 import { WorkspaceSettings } from '../settings/WorkspaceSettings.js';
 import { WorktreeListView } from '../worktrees/WorktreeListView.js';
@@ -67,13 +68,17 @@ function MainContent({ sessions, refreshSessions }: MainContentProps) {
     case 'project':
       return current.id ? <ProjectDetail projectId={current.id} /> : <InitiativeList />;
     case 'task':
-      return current.id ? (
-        <TaskDetail taskId={current.id} sessions={sessions} refreshSessions={refreshSessions} />
+      if (current.id) {
+        return (
+          <TaskDetail taskId={current.id} sessions={sessions} refreshSessions={refreshSessions} />
+        );
+      }
+      return current.displayId ? (
+        <TaskAddressLookup displayId={current.displayId} />
       ) : (
         <InitiativeList />
       );
     case 'settings':
-    case 'members':
       return <WorkspaceSettings />;
     default:
       return <InitiativeList />;

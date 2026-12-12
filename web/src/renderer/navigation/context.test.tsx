@@ -1,29 +1,24 @@
 // @vitest-environment jsdom
-import { describe, expect, it, afterEach } from 'vitest';
-import { render, screen, act, cleanup } from '@testing-library/react';
+import { describe, expect, it, afterEach, vi } from 'vitest';
+import { render, screen, act, cleanup, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { NavigationProvider, useNavigation } from './context.js';
+import { NavigationProvider, useNameCurrentPage, useNavigation } from './context.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
 
 function TestNavigationConsumer() {
-  const {
-    current,
-    navigate,
-    goToParent,
-    canGoToParent,
-    goBack,
-    goForward,
-    canGoBack,
-    canGoForward,
-  } = useNavigation();
+  const { current, navigate, replace, goToParent, canGoToParent, goBack, goForward } =
+    useNavigation();
   return (
     <div>
       <div data-testid="view">{current.view}</div>
       <div data-testid="id">{current.id ?? 'none'}</div>
       <div data-testid="can-go-to-parent">{canGoToParent ? 'yes' : 'no'}</div>
-      <div data-testid="can-go-back">{canGoBack ? 'yes' : 'no'}</div>
-      <div data-testid="can-go-forward">{canGoForward ? 'yes' : 'no'}</div>
+      <div data-testid="display-id">{current.displayId ?? 'none'}</div>
+      <div data-testid="tab">{current.tab ?? 'none'}</div>
       <button onClick={() => navigate({ view: 'project', id: 'p1', projectName: 'Project One' })}>
         Go to Project
       </button>
@@ -56,6 +51,11 @@ function TestNavigationConsumer() {
         Go to Task from My Tasks
       </button>
       <button onClick={() => navigate({ view: 'settings' })}>Go to Settings</button>
+      <button onClick={() => navigate({ view: 'settings', tab: 'members' })}>Go to Members</button>
+      <button onClick={() => navigate({ view: 'task', id: 't1', tab: 'graph' })}>
+        Go to Task Graph
+      </button>
+      <button onClick={() => replace({ ...current, displayId: 'ORCA-1' })}>Name Task</button>
       <button onClick={goToParent}>Go to Parent</button>
       <button onClick={goBack}>Go Back</button>
       <button onClick={goForward}>Go Forward</button>
@@ -207,245 +207,256 @@ describe('NavigationProvider', () => {
   });
 });
 
-describe('Navigation history (back/forward)', () => {
-  it('canGoBack is false at start', () => {
-    render(
-      <NavigationProvider>
-        <TestNavigationConsumer />
-      </NavigationProvider>,
-    );
+const pathname = () => window.location.pathname;
 
-    expect(screen.getByTestId('can-go-back')).toHaveTextContent('no');
-    expect(screen.getByTestId('can-go-forward')).toHaveTextContent('no');
+function renderIn(slug: string | null = 'orca', props: Record<string, unknown> = {}) {
+  return render(
+    <NavigationProvider workspaceSlug={slug} {...props}>
+      <TestNavigationConsumer />
+    </NavigationProvider>,
+  );
+}
+
+function click(name: string) {
+  act(() => {
+    screen.getByText(name).click();
+  });
+}
+
+describe('Navigation address', () => {
+  it('gives each page its own address', () => {
+    renderIn();
+    expect(pathname()).toBe('/orca');
+
+    click('Go to Project');
+    expect(pathname()).toBe('/orca/projects/p1');
+
+    click('Go to Task');
+    expect(pathname()).toBe('/orca/tasks/t1');
+
+    click('Go to Task Graph');
+    expect(pathname()).toBe('/orca/tasks/t1/graph');
+
+    click('Go to My Tasks');
+    expect(pathname()).toBe('/orca/my-tasks');
+
+    click('Go to Members');
+    expect(pathname()).toBe('/orca/settings/members');
   });
 
-  it('canGoBack becomes true after navigating', () => {
-    render(
-      <NavigationProvider>
-        <TestNavigationConsumer />
-      </NavigationProvider>,
-    );
+  it('uses the display ID in the address once it is known, without a history step', () => {
+    renderIn();
+    click('Go to Task');
+    const length = window.history.length;
 
-    act(() => {
-      screen.getByText('Go to Project').click();
-    });
+    click('Name Task');
 
-    expect(screen.getByTestId('can-go-back')).toHaveTextContent('yes');
-    expect(screen.getByTestId('can-go-forward')).toHaveTextContent('no');
+    expect(pathname()).toBe('/orca/tasks/ORCA-1');
+    expect(window.history.length).toBe(length);
   });
 
-  it('goBack returns to previous view', () => {
-    render(
-      <NavigationProvider>
-        <TestNavigationConsumer />
-      </NavigationProvider>,
-    );
+  it('adds no history step for the page that is already open', () => {
+    renderIn();
+    click('Go to Project');
+    const length = window.history.length;
 
-    act(() => {
-      screen.getByText('Go to Project').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('project');
+    click('Go to Project');
 
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
-    expect(screen.getByTestId('can-go-back')).toHaveTextContent('no');
-    expect(screen.getByTestId('can-go-forward')).toHaveTextContent('yes');
+    expect(window.history.length).toBe(length);
   });
 
-  it('goForward returns to next view after goBack', () => {
-    render(
-      <NavigationProvider>
-        <TestNavigationConsumer />
-      </NavigationProvider>,
-    );
+  it('keeps a known display ID when the same task opens again by ID', () => {
+    renderIn();
+    click('Go to Task');
+    click('Name Task');
 
-    act(() => {
-      screen.getByText('Go to Project').click();
-    });
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
+    click('Go to Task');
 
-    act(() => {
-      screen.getByText('Go Forward').click();
-    });
+    expect(screen.getByTestId('display-id')).toHaveTextContent('ORCA-1');
+    expect(pathname()).toBe('/orca/tasks/ORCA-1');
+  });
+
+  it('opens the page a link names', () => {
+    window.history.replaceState(null, '', '/orca/tasks/orca-42/graph');
+    renderIn();
+
+    expect(screen.getByTestId('view')).toHaveTextContent('task');
+    expect(screen.getByTestId('display-id')).toHaveTextContent('ORCA-42');
+    expect(screen.getByTestId('tab')).toHaveTextContent('graph');
+    expect(pathname()).toBe('/orca/tasks/ORCA-42/graph');
+  });
+
+  it('opens the same page after a reload', () => {
+    const { unmount } = renderIn();
+    click('Go to Project');
+    unmount();
+
+    renderIn();
+
     expect(screen.getByTestId('view')).toHaveTextContent('project');
     expect(screen.getByTestId('id')).toHaveTextContent('p1');
-    expect(screen.getByTestId('can-go-forward')).toHaveTextContent('no');
   });
 
-  it('navigate after goBack clears forward history', () => {
-    render(
-      <NavigationProvider>
+  it('puts the workspace in the address once it loads, keeping the query', () => {
+    window.history.replaceState(null, '', '/?task=ORCA-1');
+    const { rerender } = renderIn(null);
+
+    rerender(
+      <NavigationProvider workspaceSlug="orca">
         <TestNavigationConsumer />
       </NavigationProvider>,
     );
 
-    // Navigate: initiatives -> project -> task
-    act(() => {
-      screen.getByText('Go to Project').click();
-    });
-    act(() => {
-      screen.getByText('Go to Task').click();
-    });
+    expect(pathname()).toBe('/orca');
+    expect(window.location.search).toBe('?task=ORCA-1');
+  });
 
-    // Go back twice to initiatives
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
-    expect(screen.getByTestId('can-go-forward')).toHaveTextContent('yes');
+  it('changes the address when the workspace changes', () => {
+    const { rerender } = renderIn('orca');
+    click('Go to Settings');
 
-    // Navigate to settings — forward history should be cleared
-    act(() => {
-      screen.getByText('Go to Settings').click();
-    });
+    rerender(
+      <NavigationProvider workspaceSlug="renamed">
+        <TestNavigationConsumer />
+      </NavigationProvider>,
+    );
+
+    expect(pathname()).toBe('/renamed/settings');
+  });
+
+  it('keeps the page after # in the desktop app', () => {
+    window.history.replaceState(null, '', '/index.html');
+    renderIn('orca', { addressMode: 'hash' });
+
+    click('Go to Project');
+
+    expect(pathname()).toBe('/index.html');
+    expect(window.location.hash).toBe('#/orca/projects/p1');
+  });
+
+  it('opens the page named after # in the desktop app', () => {
+    window.history.replaceState(null, '', '/index.html#/orca/settings/members');
+    renderIn('orca', { addressMode: 'hash' });
+
     expect(screen.getByTestId('view')).toHaveTextContent('settings');
-    expect(screen.getByTestId('can-go-forward')).toHaveTextContent('no');
-    expect(screen.getByTestId('can-go-back')).toHaveTextContent('yes');
+    expect(screen.getByTestId('tab')).toHaveTextContent('members');
+  });
+});
 
-    // Going back should return to initiatives, not project
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
+describe('Navigation history (back/forward)', () => {
+  it('goes back and forward through the browser history', async () => {
+    renderIn();
+    click('Go to Project');
+    click('Go to Task');
+
+    click('Go Back');
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('project'));
+    expect(pathname()).toBe('/orca/projects/p1');
+
+    click('Go Back');
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('initiatives'));
+    expect(pathname()).toBe('/orca');
+
+    click('Go Forward');
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('project'));
+    expect(screen.getByTestId('id')).toHaveTextContent('p1');
   });
 
-  it('goToParent pushes to history (can go back to child)', () => {
-    render(
-      <NavigationProvider>
-        <TestNavigationConsumer />
-      </NavigationProvider>,
-    );
+  it("follows the browser's own back button", async () => {
+    renderIn();
+    click('Go to Project');
 
-    act(() => {
-      screen.getByText('Go to Project').click();
-    });
-    act(() => {
-      screen.getByText('Go to Task').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('task');
+    act(() => window.history.back());
 
-    // Go to parent (task -> project) — this should be recorded in history
-    act(() => {
-      screen.getByText('Go to Parent').click();
-    });
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('initiatives'));
+  });
+
+  it('moves between task tabs', async () => {
+    renderIn();
+    click('Go to Task');
+    click('Go to Task Graph');
+
+    click('Go Back');
+
+    await waitFor(() => expect(screen.getByTestId('tab')).toHaveTextContent('none'));
+    expect(pathname()).toBe('/orca/tasks/t1');
+  });
+
+  it('never goes back past the first page the app opened', () => {
+    const back = vi.spyOn(window.history, 'back');
+    renderIn();
+
+    click('Go Back');
+
+    expect(back).not.toHaveBeenCalled();
+    back.mockRestore();
+  });
+
+  it('drops the forward pages when a new page opens after going back', async () => {
+    renderIn();
+    click('Go to Project');
+    click('Go to Task');
+    click('Go Back');
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('project'));
+
+    click('Go to My Tasks');
+    click('Go Forward');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(screen.getByTestId('view')).toHaveTextContent('my-tasks');
+  });
+
+  it('goes back to the child after goToParent', async () => {
+    renderIn();
+    click('Go to Task');
+    click('Go to Parent');
     expect(screen.getByTestId('view')).toHaveTextContent('project');
 
-    // Go back should return to task
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('task');
+    click('Go Back');
+
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('task'));
     expect(screen.getByTestId('id')).toHaveTextContent('t1');
   });
 
-  it('navigating to same view+id does not create duplicate history entry', () => {
-    render(
-      <NavigationProvider>
+  it('switches workspace when going back to a page in another one', async () => {
+    const onWorkspace = vi.fn();
+    const { rerender } = renderIn('first', { onWorkspaceFromLocation: onWorkspace });
+    click('Go to Project');
+    // Switching workspace opens a page and changes the slug together.
+    click('Go to My Tasks');
+    rerender(
+      <NavigationProvider workspaceSlug="second" onWorkspaceFromLocation={onWorkspace}>
         <TestNavigationConsumer />
       </NavigationProvider>,
     );
+    expect(pathname()).toBe('/second/my-tasks');
 
-    act(() => {
-      screen.getByText('Go to Project').click();
-    });
-    // Navigate to same project again
-    act(() => {
-      screen.getByText('Go to Project').click();
-    });
+    click('Go Back');
 
-    // Should only have one back step (to initiatives)
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
-    expect(screen.getByTestId('can-go-back')).toHaveTextContent('no');
-  });
-
-  it('goBack is a no-op at the start of history', () => {
-    render(
-      <NavigationProvider>
-        <TestNavigationConsumer />
-      </NavigationProvider>,
-    );
-
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
-  });
-
-  it('goForward is a no-op at the end of history', () => {
-    render(
-      <NavigationProvider>
-        <TestNavigationConsumer />
-      </NavigationProvider>,
-    );
-
-    act(() => {
-      screen.getByText('Go to Project').click();
-    });
-    act(() => {
-      screen.getByText('Go Forward').click();
-    });
+    await waitFor(() => expect(onWorkspace).toHaveBeenCalledWith('first'));
     expect(screen.getByTestId('view')).toHaveTextContent('project');
   });
+});
 
-  it('supports multi-step back and forward', () => {
+describe('useNameCurrentPage', () => {
+  const names = { displayId: 'ORCA-9', taskName: 'Named' };
+  function Namer() {
+    useNameCurrentPage(names);
+    return null;
+  }
+
+  it('adds the loaded names to the page without a history step', () => {
+    window.history.replaceState(null, '', '/orca/tasks/t9');
+    const length = window.history.length;
     render(
-      <NavigationProvider>
+      <NavigationProvider workspaceSlug="orca">
+        <Namer />
         <TestNavigationConsumer />
       </NavigationProvider>,
     );
 
-    // Navigate: initiatives -> project -> task -> settings
-    act(() => {
-      screen.getByText('Go to Project').click();
-    });
-    act(() => {
-      screen.getByText('Go to Task').click();
-    });
-    act(() => {
-      screen.getByText('Go to Settings').click();
-    });
-
-    // Go back through all
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('task');
-
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('project');
-
-    act(() => {
-      screen.getByText('Go Back').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
-
-    // Go forward through all
-    act(() => {
-      screen.getByText('Go Forward').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('project');
-
-    act(() => {
-      screen.getByText('Go Forward').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('task');
-
-    act(() => {
-      screen.getByText('Go Forward').click();
-    });
-    expect(screen.getByTestId('view')).toHaveTextContent('settings');
+    expect(screen.getByTestId('display-id')).toHaveTextContent('ORCA-9');
+    expect(pathname()).toBe('/orca/tasks/ORCA-9');
+    expect(window.history.length).toBe(length);
   });
 });

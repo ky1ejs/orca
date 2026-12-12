@@ -106,7 +106,7 @@ describe('TaskGraphView', () => {
     expect(screen.getByText(/2 linked tasks/)).toBeInTheDocument();
     await userEvent.click(screen.getByText('tap t2'));
 
-    expect(mockNavigate).toHaveBeenCalledWith({ view: 'task', id: 't2' });
+    expect(mockNavigate).toHaveBeenCalledWith({ view: 'task', id: 't2', tab: 'graph' });
   });
 
   it('lists the linked tasks as buttons for keyboards and screen readers', async () => {
@@ -115,7 +115,7 @@ describe('TaskGraphView', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /ORCA-t3 Task t3, 1 link away/ }));
 
-    expect(mockNavigate).toHaveBeenCalledWith({ view: 'task', id: 't3' });
+    expect(mockNavigate).toHaveBeenCalledWith({ view: 'task', id: 't3', tab: 'graph' });
   });
 
   it('says so when the task has no links', async () => {
