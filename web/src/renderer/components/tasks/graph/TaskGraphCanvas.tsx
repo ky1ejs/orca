@@ -133,12 +133,12 @@ export function TaskGraphCanvas({ graph, onOpenTask }: TaskGraphCanvasProps) {
     frameGraph(cy, cy.getElementById(graph.rootTaskId));
   }, [graph, large]);
 
+  // Cytoscape gives its container an unlayered `position: relative` rule,
+  // which beats Tailwind's layered `absolute`. So the container fills a
+  // positioned wrapper by size instead, or it would be 0px tall.
   return (
-    <div
-      ref={containerRef}
-      className="absolute inset-0"
-      data-testid="task-graph-canvas"
-      aria-hidden="true"
-    />
+    <div className="absolute inset-0" aria-hidden="true">
+      <div ref={containerRef} className="h-full w-full" data-testid="task-graph-canvas" />
+    </div>
   );
 }

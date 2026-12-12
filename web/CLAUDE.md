@@ -32,6 +32,7 @@ bun run setup
 | `bun run format:check`     | Prettier check                                                    |
 | `bun run typecheck`        | Codegen + TypeScript check (`tsc --noEmit`)                       |
 | `bun run test`             | Setup + run tests via Electron's Node (`vitest run`)              |
+| `bun run test:e2e`         | Codegen + browser tests in Chromium (`playwright test`)           |
 | `bun run knip`             | Dead code detection                                               |
 | `bun run validate`         | All checks: lint + format:check + knip + typecheck + test + build |
 | `bun run codegen`          | Generate GraphQL types from backend schema                        |
@@ -112,7 +113,7 @@ src/
 
 ### Task graph
 
-The task page's Graph tab (`components/tasks/graph/`) draws a task and its linked tasks with Cytoscape on a canvas. `TaskGraphCanvas` is loaded with `React.lazy`, so Cytoscape stays in its own chunk. The graph's tasks are ordinary `Task` entities in graphcache, so title and status edits reach it without a refetch. `graphql/task-graph-cache.ts` drops a cached graph only when a `taskChanged` event shows that its links no longer match what the graph shows (a link it shows is gone, a new link joins two of its tasks, or a task short of the graph's depth gains a link; links include sub-tasks, through the event's `parentId`, `archivedAt` and `subTasks`), or when a task in it is deleted. `graph-elements.ts` places tasks in bands by distance from the root, at most three across, and opens a big graph at a readable zoom with the root at the top. jsdom has no canvas, so tests run Cytoscape in headless mode: `TaskGraphCanvas.test.tsx` swaps the module for a headless instance.
+The task page's Graph tab (`components/tasks/graph/`) draws a task and its linked tasks with Cytoscape on a canvas. `TaskGraphCanvas` is loaded with `React.lazy`, so Cytoscape stays in its own chunk. The graph's tasks are ordinary `Task` entities in graphcache, so title and status edits reach it without a refetch. `graphql/task-graph-cache.ts` drops a cached graph only when a `taskChanged` event shows that its links no longer match what the graph shows (a link it shows is gone, a new link joins two of its tasks, or a task short of the graph's depth gains a link; links include sub-tasks, through the event's `parentId`, `archivedAt` and `subTasks`), or when a task in it is deleted. `graph-elements.ts` places tasks in bands by distance from the root, at most three across, and opens a big graph at a readable zoom with the root at the top. jsdom has no canvas, so unit tests run Cytoscape in headless mode: `TaskGraphCanvas.test.tsx` swaps the module for a headless instance. Only the browser test `e2e/task-graph.e2e.ts` checks that the graph is drawn. Cytoscape adds an unlayered `position: relative` rule to its container, which beats Tailwind's layered utilities, so the container must get its size from `h-full w-full` inside a positioned wrapper, not from `absolute inset-0` on itself.
 
 ### Browser build
 
@@ -131,6 +132,7 @@ The daemon survives Electron quit and restarts. On quit, Electron disconnects bu
 - **Pattern**: `*.test.ts` / `*.test.tsx` co-located next to source files
 - **Run**: `bun run test`
 - **Config**: `vitest.config.ts` provides build-time constants (`__APP_VERSION__`, `__GIT_HASH__`)
+- **Browser tests**: jsdom draws nothing and applies no CSS, so check anything visual in a real browser. `e2e/*.e2e.ts` are Playwright tests in Chromium against pages under `e2e/` that render app components with fake data (no backend), served by `vite.e2e.config.ts`. Run them with `bun run test:e2e`, which first needs `bunx playwright install chromium`. Where Playwright can't download Chromium, start a browser with remote debugging on (for example Electron with `--remote-debugging-port=9333`) and set `ORCA_E2E_CDP_URL=http://localhost:9333`. Tests attach screenshots to the HTML report, which CI uploads as the `playwright-report` artifact
 
 ## Build Pipeline
 
@@ -154,6 +156,8 @@ The daemon survives Electron quit and restarts. On quit, Electron disconnects bu
 | `electron-builder.yml`       | App packaging config                    |
 | `drizzle.config.ts`          | Drizzle ORM migration config            |
 | `vitest.config.ts`           | Test runner config                      |
+| `playwright.config.ts`       | Browser test config                     |
+| `vite.e2e.config.ts`         | Serves the browser tests' pages         |
 | `codegen.ts`                 | GraphQL codegen config                  |
 | `scripts/rebuild-native.mjs` | Rebuild native modules for Electron     |
 | `scripts/build-daemon.mjs`   | Build daemon bundle with esbuild        |

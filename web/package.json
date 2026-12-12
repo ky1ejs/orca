@@ -22,7 +22,8 @@
     "build:mac": "bun run build && electron-builder --mac --config electron-builder.yml",
     "codegen": "graphql-codegen --config codegen.ts",
     "drizzle:generate": "drizzle-kit generate",
-    "knip": "knip"
+    "knip": "knip",
+    "test:e2e": "bun run codegen && playwright test"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.27.1",
@@ -58,6 +59,7 @@
     "@graphql-codegen/typescript": "^4.1.2",
     "@graphql-codegen/typescript-operations": "^4.4.0",
     "@graphql-typed-document-node/core": "^3.2.0",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.1.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
