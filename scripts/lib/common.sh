@@ -43,3 +43,19 @@ check_bun_version() {
     echo "warning: Bun $have is on PATH, but .bun-version pins $want. Install it: curl -fsSL https://bun.sh/install | bash -s bun-v$want" >&2
   fi
 }
+
+# Warns when the Node on PATH isn't the version pinned in .node-version.
+# Prisma, Vite, electron-builder and the native-module rebuild run on it.
+check_node_version() {
+  local want have
+  want="$(tr -d '[:space:]' <"$REPO_ROOT/.node-version")"
+  have="$(node --version 2>/dev/null || true)"
+  have="${have#v}"
+  if [[ -z "$have" ]]; then
+    echo "Node isn't on PATH. Install Node $want: https://nodejs.org" >&2
+    exit 1
+  fi
+  if [[ "$have" != "$want" ]]; then
+    echo "warning: Node $have is on PATH, but .node-version pins $want." >&2
+  fi
+}

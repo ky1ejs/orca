@@ -13,6 +13,7 @@ source "$(dirname "$0")/lib/common.sh"
 
 packages=$(packages_from_arg "${1:-}")
 check_bun_version
+check_node_version
 
 for pkg in $packages; do
   case "$pkg" in
