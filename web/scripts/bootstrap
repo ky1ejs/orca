@@ -14,10 +14,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-echo "Installing dependencies..."
-bun install 2>&1
-
-echo "Running web setup (codegen + native modules)..."
-bun run setup 2>&1
+# Frozen install, GraphQL types and native modules rebuilt for Electron.
+../scripts/setup web 2>&1
 
 echo "Web bootstrap complete."
