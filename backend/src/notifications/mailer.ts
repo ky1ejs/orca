@@ -3,6 +3,8 @@ export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
+  /** Resend sends one email per key within 24 hours, so a retried send can't arrive twice. */
+  idempotencyKey?: string;
 }
 
 /** Sends email. Production uses Resend; tests pass a fake. */
@@ -19,10 +21,14 @@ const SEND_TIMEOUT_MS = 10_000;
  */
 export function createResendMailer(apiKey: string, from: string): Mailer {
   return {
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, idempotencyKey }) {
       const res = await fetch(RESEND_URL, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
+        },
         body: JSON.stringify({ from, to: [to], subject, text }),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });

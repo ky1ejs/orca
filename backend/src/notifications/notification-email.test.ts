@@ -373,6 +373,24 @@ describe('sendDueNotificationEmails', () => {
     );
   });
 
+  it('sends a retry with the same idempotency key as the first try', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const keys: Array<string | undefined> = [];
+    const mailer = {
+      send: vi.fn(async (email: { idempotencyKey?: string }) => {
+        keys.push(email.idempotencyKey);
+        if (keys.length === 1) throw new Error('timed out');
+      }),
+    } satisfies Mailer;
+
+    await send(createPrisma([makeRow(), makeRow({ id: 'n2' })]).prisma, mailer);
+    await send(createPrisma([makeRow({ id: 'n2' }), makeRow()]).prisma, mailer);
+    await send(createPrisma([makeRow({ id: 'n3' })]).prisma, mailer);
+    expect(keys[0]).toMatch(/^orca-notification-[0-9a-f]{64}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
   it('puts the rows back after a failed send, waiting longer after each failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { prisma, queue } = createPrisma([makeRow({ attempts: 2 })]);

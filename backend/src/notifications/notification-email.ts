@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { ServerContext } from '../context.js';
 import { decisionDisplayId } from '../schema/decision-display-id.js';
@@ -311,6 +312,19 @@ async function takeDueBatches(prisma: PrismaClient, now: Date): Promise<Batch[]>
 }
 
 /**
+ * The same rows and the same email give the same key, so when a send that
+ * Resend had in fact accepted times out and is retried, Resend drops the
+ * copy. If the email has changed by the retry, it goes out again.
+ */
+function idempotencyKey(rowIds: string[], email: { to: string; subject: string; text: string }) {
+  const hash = createHash('sha256');
+  for (const part of [...[...rowIds].sort(), email.to, email.subject, email.text]) {
+    hash.update(part).update('\0');
+  }
+  return `orca-notification-${hash.digest('hex')}`;
+}
+
+/**
  * Puts rows back after a failed send, to be tried again after a delay that
  * doubles with each failure, except rows that have used up their tries.
  */
@@ -328,9 +342,10 @@ async function releaseAfterFailedSend(prisma: PrismaClient, batch: Batch, now: D
 
 /**
  * Sends one email per user whose batch is due. Rows for tasks or decisions
- * that no longer wait on the user are marked processed without an email. If the process
- * stops during a round, the emails that round hadn't sent yet are lost rather
- * than sent twice. Returns the number of emails sent.
+ * that no longer wait on the user are marked processed without an email. If the
+ * process stops during a round, the emails that round hadn't sent yet are lost
+ * rather than sent twice; a retried send carries the first try's idempotency
+ * key. Returns the number of emails sent.
  */
 export async function sendDueNotificationEmails(
   prisma: PrismaClient,
@@ -341,10 +356,8 @@ export async function sendDueNotificationEmails(
   let sent = 0;
   for (const batch of await takeDueBatches(prisma, now)) {
     try {
-      await mailer.send({
-        to: batch.to,
-        ...buildNotificationEmail(batch, options.appUrl ?? null),
-      });
+      const email = { to: batch.to, ...buildNotificationEmail(batch, options.appUrl ?? null) };
+      await mailer.send({ ...email, idempotencyKey: idempotencyKey(batch.rowIds, email) });
       sent += 1;
     } catch (error) {
       console.error('notifications: failed to send an email', error);

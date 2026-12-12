@@ -117,14 +117,14 @@ src/
 
 ## Notification emails
 
-Orca emails a person when work waits on them. Each event queues a `NotificationEmail` row naming one task or one decision (a check constraint allows exactly one):
+Orca emails a person when work waits on them (decision record 0009). Each event queues a `NotificationEmail` row naming one task or one decision (a check constraint allows exactly one):
 
 - `createTask` and `updateTask` queue one for the new assignee.
 - `createDecision`, `updateDecision` when the decider changes, and `reopenDecision` queue one for the decider.
 
 A person doing this to themselves in the app queues none. A write through the remote MCP server (`context.viaAgent`) does, even when the agent is signed in as that person, because they didn't see it happen. The local MCP server in the desktop app signs in with the app's own token, so its writes count as the person's.
 
-A sender in `index.ts` runs every 30 seconds. A user's rows wait until none has arrived for two minutes, or the oldest has waited ten, so a burst, such as an agent raising several decisions, arrives as one email. The sender then takes all that user's rows in a short transaction (a Postgres advisory lock keeps two machines from taking the same rows) and marks them processed. After the transaction it sends one plain-text email listing every decision still open and theirs to answer, then every task still assigned to them and not done, cancelled or archived. A failed send puts the rows back with a retry delay that doubles each time, from one minute, up to 5 tries. If the process stops during a round, the emails that round hadn't sent yet are lost rather than sent twice. Processed rows are deleted after a week. Users turn emails off with `Query.notificationSettings` / `updateNotificationSettings` (web settings, Notifications tab).
+A sender in `index.ts` runs every 30 seconds. A user's rows wait until none has arrived for two minutes, or the oldest has waited ten, so a burst, such as an agent raising several decisions, arrives as one email. The sender then takes all that user's rows in a short transaction (a Postgres advisory lock keeps two machines from taking the same rows) and marks them processed. After the transaction it sends one plain-text email listing every decision still open and theirs to answer, then every task still assigned to them and not done, cancelled or archived. A failed send puts the rows back with a retry delay that doubles each time, from one minute, up to 5 tries. If the process stops during a round, the emails that round hadn't sent yet are lost rather than sent twice. Each send carries an `Idempotency-Key` built from its rows and content, so when a send Resend had accepted times out and is retried, Resend drops the copy. Processed rows are deleted after a week. Users turn emails off with `Query.notificationSettings` / `updateNotificationSettings` (web settings, Notifications tab).
 
 Emails go through Resend. They're on only when `RESEND_API_KEY` (a key with sending access only, limited to the sending domain) and `EMAIL_FROM` (an address on a domain verified in Resend, such as `Orca <orca@mail.example.com>`) are both set. `ORCA_APP_URL` adds an "Open Orca" link. Without them the server runs as before, queues nothing, and `notificationSettings.emailAvailable` is false.
 

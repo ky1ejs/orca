@@ -11,6 +11,10 @@ import { attachmentStorageKey, createFilesystemStorage } from './attachments/sto
 import { signAccessToken } from './oauth/tokens.js';
 import { requestFingerprint } from './api/v1/task-input.js';
 import { sendDueNotificationEmails } from './notifications/notification-email.js';
+import { setMailer, type EmailMessage } from './notifications/mailer.js';
+import { decisionResolvers } from './schema/decision.js';
+import { createLoaders } from './loaders.js';
+import { pubsub } from './pubsub.js';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -1150,34 +1154,6 @@ describe('server integration', () => {
       });
       expect(made.data!.createDecision).toHaveProperty('question', 'Ship the beta to everyone?');
 
-      // The email sender's query reads a queued decision from the real schema. The server
-      // here runs without a mailer, so the row is queued by hand.
-      const prisma = new PrismaClient();
-      try {
-        await prisma.notificationEmail.create({
-          data: { userId: otherId, decisionId: decision.id },
-        });
-        const sent: Array<{ to: string; subject: string; text: string }> = [];
-        const later = new Date(Date.now() + 60 * 60 * 1000);
-        expect(
-          await sendDueNotificationEmails(
-            prisma,
-            { send: async (email) => void sent.push(email) },
-            { now: later },
-          ),
-        ).toBe(1);
-        expect(sent).toEqual([
-          expect.objectContaining({
-            to: 'other@orca.local',
-            subject: 'Decision for you: DECISION-ROOM-D1 Ship the beta to everyone?',
-            text: expect.stringContaining('Decision room, asked by Pillar loop'),
-          }),
-        ]);
-      } finally {
-        await prisma.notificationEmail.deleteMany({ where: { decisionId: decision.id } });
-        await prisma.$disconnect();
-      }
-
       // Found by its display ID, in any case, and from the task it blocks.
       const byDisplayId = await run<{ decision: { id: string } }>(
         otherToken,
@@ -1375,6 +1351,148 @@ describe('server integration', () => {
       expect(huge.errors?.[0]?.message).toBe('Decision not found');
       expect(await mine(otherToken, 'CANCELLED')).not.toContain(decision.id);
     } finally {
+      await run(authToken, `mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });
+    }
+  });
+
+  it('emails the decider of a decision, in one batch, once, with retries', async () => {
+    type Result<T> = { data?: T; errors?: Array<{ message: string }> };
+    const run = async <T>(token: string, query: string, variables: Record<string, unknown> = {}) =>
+      (await gql(query, token, { operationName: 'Op', variables })).body as Result<T>;
+    const slug = 'decision-mail';
+    const roomId = (
+      await run<{ createWorkspace: { id: string } }>(
+        authToken,
+        `mutation Op($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }`,
+        { input: { name: 'Decision mail', slug } },
+      )
+    ).data!.createWorkspace.id;
+    const prisma = new PrismaClient();
+    const sent: EmailMessage[] = [];
+    setMailer({ send: async (email) => void sent.push(email) });
+    try {
+      const added = await run<{ addMember: { invitation?: { id: string } } }>(
+        authToken,
+        `mutation Op($input: AddMemberInput!) {
+          addMember(input: $input) {
+            ... on MemberAdded { member { id } }
+            ... on InvitationCreated { invitation { id } }
+          }
+        }`,
+        { input: { workspaceId: roomId, email: 'other@orca.local', role: 'MEMBER' } },
+      );
+      const otherToken = await loginAs('other@orca.local');
+      if (added.data!.addMember.invitation) {
+        await run(otherToken, `mutation Op($id: ID!) { acceptInvitation(id: $id) { id } }`, {
+          id: added.data!.addMember.invitation.id,
+        });
+      }
+      const meId = (await run<{ me: { id: string } }>(authToken, `query Op { me { id } }`)).data!.me
+        .id;
+      const otherId = (await run<{ me: { id: string } }>(otherToken, `query Op { me { id } }`))
+        .data!.me.id;
+      const users = [meId, otherId];
+      await prisma.notificationEmail.deleteMany({ where: { userId: { in: users } } });
+
+      // The resolvers run here, not in the server process, so they use this test's mailer.
+      const as = (userId: string, viaAgent = false) => ({
+        prisma,
+        pubsub,
+        loaders: createLoaders(prisma),
+        userId,
+        viaAgent,
+      });
+      const M = decisionResolvers.Mutation;
+      const file = (userId: string, deciderId: string, viaAgent = false) =>
+        M.createDecision(
+          {} as never,
+          { input: { workspaceId: roomId, question: 'Ship it?', deciderId } },
+          as(userId, viaAgent) as never,
+        );
+      const queued = async () =>
+        (
+          await prisma.notificationEmail.findMany({
+            where: { userId: { in: users } },
+            orderBy: { createdAt: 'asc' },
+          })
+        ).map((row) => ({ userId: row.userId, decisionId: row.decisionId }));
+
+      // Filed for someone else: queued. Filed for yourself in the app: not. By an agent: queued.
+      const forOther = await file(meId, otherId);
+      await file(meId, meId);
+      const byAgent = await file(meId, meId, true);
+      expect(await queued()).toEqual([
+        { userId: otherId, decisionId: forOther.id },
+        { userId: meId, decisionId: byAgent.id },
+      ]);
+
+      // Handed to someone else: queued for them.
+      await M.updateDecision(
+        {} as never,
+        { id: forOther.id, input: { deciderId: meId } },
+        as(otherId) as never,
+      );
+      // Answered and reopened by an agent: queued again.
+      await M.answerDecision(
+        {} as never,
+        { id: byAgent.id, input: { answer: 'Yes' } },
+        as(meId) as never,
+      );
+      await M.reopenDecision({} as never, { id: byAgent.id }, as(meId, true) as never);
+      expect((await queued()).slice(2)).toEqual([
+        { userId: meId, decisionId: forOther.id },
+        { userId: meId, decisionId: byAgent.id },
+      ]);
+
+      const start = Date.now();
+      const at = (ms: number) => ({ now: new Date(start + ms) });
+      const mailer = { send: async (email: EmailMessage) => void sent.push(email) };
+
+      // Within two quiet minutes nothing goes out.
+      expect(await sendDueNotificationEmails(prisma, mailer, at(60_000))).toBe(0);
+
+      // A failed send puts the rows back to wait out a retry delay of a minute.
+      const failing = {
+        send: async () => {
+          throw new Error('Resend refused the email: 500');
+        },
+      };
+      const errors = console.error;
+      console.error = () => {};
+      try {
+        expect(await sendDueNotificationEmails(prisma, failing, at(3 * 60_000))).toBe(0);
+      } finally {
+        console.error = errors;
+      }
+      expect(await sendDueNotificationEmails(prisma, mailer, at(3 * 60_000 + 30_000))).toBe(0);
+
+      // After the delay, senders on several machines at once send each user one email.
+      const machines = [prisma, new PrismaClient(), new PrismaClient()];
+      try {
+        const counts = await Promise.all(
+          machines.map((machine) => sendDueNotificationEmails(machine, mailer, at(5 * 60_000))),
+        );
+        expect(counts.reduce((a, b) => a + b, 0)).toBe(1);
+      } finally {
+        await Promise.all(machines.slice(1).map((machine) => machine.$disconnect()));
+      }
+      const display = async (id: string) =>
+        `DECISION-MAIL-D${(await prisma.decision.findUniqueOrThrow({ where: { id } })).number}`;
+      // The other user's row is for a decision since handed to me, so they get no email.
+      expect(sent.map((email) => email.to)).toEqual(['test@orca.local']);
+      expect(
+        await prisma.notificationEmail.count({
+          where: { userId: { in: users }, processedAt: null },
+        }),
+      ).toBe(0);
+      const [mine] = sent;
+      expect(mine!.subject).toBe('2 decisions waiting on you in Orca');
+      expect(mine!.text).toContain(await display(forOther.id));
+      expect(mine!.text).toContain(await display(byAgent.id));
+    } finally {
+      setMailer(null);
+      await prisma.notificationEmail.deleteMany({ where: { decision: { workspaceId: roomId } } });
+      await prisma.$disconnect();
       await run(authToken, `mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });
     }
   });

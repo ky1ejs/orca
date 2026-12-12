@@ -26,11 +26,15 @@ describe('createResendMailer', () => {
       to: 'kyle@example.com',
       subject: 'Hi',
       text: 'Body',
+      idempotencyKey: 'orca-notification-abc',
     });
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://api.resend.com/emails');
-    expect(init.headers).toMatchObject({ Authorization: 'Bearer key' });
+    expect(init.headers).toMatchObject({
+      Authorization: 'Bearer key',
+      'Idempotency-Key': 'orca-notification-abc',
+    });
     expect(JSON.parse(init.body as string)).toEqual({
       from: 'Orca <orca@example.com>',
       to: ['kyle@example.com'],
