@@ -21,5 +21,7 @@ createRoot(document.getElementById('root')!).render(
         window.savedDescriptions.push(input.description);
       }}
     />
+    {/* Stands in for the rest of the task page, so the page can scroll. */}
+    <div className="h-[250px]" />
   </div>,
 );

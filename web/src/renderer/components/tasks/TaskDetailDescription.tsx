@@ -39,14 +39,23 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
     }
   }, [editing]);
 
-  // Grow the editor to fit its text, up to its max height, so a long
+  // Fit the editor to its text when it opens, up to its max height, so a long
   // description reads line by line instead of in a six-row window.
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
     if (!editing || !textarea) return;
     textarea.style.height = 'auto';
     textarea.style.height = `${textarea.scrollHeight}px`;
-  }, [editing, value]);
+  }, [editing]);
+
+  // While typing, only grow. Shrinking to measure would shorten the page for
+  // a moment and make it jump when scrolled to the bottom, and growing only
+  // when the text overflows keeps a size set with the resize handle.
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea || textarea.scrollHeight <= textarea.clientHeight) return;
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [value]);
 
   const save = () => {
     const trimmed = value.trim();
