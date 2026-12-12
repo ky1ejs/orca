@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import cytoscape from 'cytoscape';
+import { describe, expect, it, vi } from 'vitest';
+import cytoscape, { type Core, type NodeSingular } from 'cytoscape';
 import {
+  bandPositions,
   depthsFrom,
   EDGE_KIND_STYLES,
-  graphStylesheet,
+  frameGraph,
   layoutFor,
+  READABLE_ZOOM,
   readGraphTheme,
   structureKey,
   toElements,
@@ -119,46 +121,92 @@ describe('EDGE_KIND_STYLES', () => {
   });
 });
 
-describe('layoutFor', () => {
-  function runLayout(graph: TaskGraphData) {
+describe('bandPositions', () => {
+  const positionsOf = (graph: TaskGraphData) => bandPositions(graph, depthsFrom(graph));
+
+  it('puts tasks in bands below the root, closest first', () => {
+    const positions = positionsOf(fan(3));
+    const y = (id: string) => positions.get(id)!.y;
+
+    expect(new Set(['a0', 'a1', 'a2'].map(y)).size).toBe(1);
+    expect(new Set(['b0', 'b1', 'b2'].map(y)).size).toBe(1);
+    expect(y('root')).toBeLessThan(y('a0'));
+    expect(y('a0')).toBeLessThan(y('b0'));
+  });
+
+  it('keeps a wide hop narrow by wrapping it onto rows', () => {
+    const positions = positionsOf(fan(300));
+    const xs = [...positions.values()].map((p) => p.x);
+    const width = Math.max(...xs) - Math.min(...xs);
+    const rowsOfA = new Set(Array.from({ length: 300 }, (_, i) => positions.get(`a${i}`)!.y));
+
+    expect(new Set(xs).size).toBe(3);
+    expect(width).toBeLessThan(600);
+    expect(rowsOfA.size).toBe(100);
+    // Every task in the second hop sits below every task in the first.
+    const lowestA = Math.max(...rowsOfA);
+    const highestB = Math.min(...Array.from({ length: 300 }, (_, i) => positions.get(`b${i}`)!.y));
+    expect(highestB).toBeGreaterThan(lowestA);
+  });
+
+  it('gives every task its own place', () => {
+    const positions = positionsOf(fan(40));
+    const places = new Set([...positions.values()].map((p) => `${p.x},${p.y}`));
+    expect(places.size).toBe(positions.size);
+    expect(positions.size).toBe(81);
+  });
+
+  it('runs as a Cytoscape layout', () => {
+    const graph = fan(3);
     const depths = depthsFrom(graph);
     const cy = cytoscape({
       headless: true,
       styleEnabled: true,
       elements: toElements(graph, depths),
     });
-    cy.style(graphStylesheet(readGraphTheme(document.documentElement)));
-    cy.layout(layoutFor(depths, cy.getElementById(graph.rootTaskId))).run();
-    return cy;
-  }
+    cy.layout(layoutFor(graph, depths)).run();
 
-  it('lays a narrow graph out in rows by distance from the root', () => {
-    const graph = fan(3);
-    const cy = runLayout(graph);
-
-    expect(layoutFor(depthsFrom(graph), 'root').name).toBe('breadthfirst');
-    const y = (id: string) => cy.getElementById(id).position().y;
-    expect(new Set(['a0', 'a1', 'a2'].map(y)).size).toBe(1);
-    expect(new Set(['b0', 'b1', 'b2'].map(y)).size).toBe(1);
-    expect(y('root')).toBeLessThan(y('a0'));
-    expect(y('a0')).toBeLessThan(y('b0'));
+    const expected = bandPositions(graph, depths);
+    for (const id of ['root', 'a1', 'b2']) {
+      expect(cy.getElementById(id).position()).toEqual(expected.get(id));
+    }
     cy.destroy();
   });
+});
 
-  it('puts a wide graph in rings around the root', () => {
-    const graph = fan(40);
-    const cy = runLayout(graph);
+describe('frameGraph', () => {
+  function fakeCy(fitZoom: number) {
+    let zoom = fitZoom;
+    let minZoom = 0;
+    const panBy = vi.fn();
+    const cy = {
+      zoom: (value?: number) => (value === undefined ? zoom : void (zoom = value)),
+      minZoom: (value: number) => void (minZoom = value),
+      width: () => 800,
+      panBy,
+    } as unknown as Core;
+    const root = { renderedPosition: () => ({ x: 100, y: 300 }) } as unknown as NodeSingular;
+    return { cy, root, panBy, zoom: () => zoom, minZoom: () => minZoom };
+  }
 
-    expect(layoutFor(depthsFrom(graph), 'root').name).toBe('concentric');
-    const center = cy.getElementById('root').position();
-    const distance = (id: string) => {
-      const p = cy.getElementById(id).position();
-      return Math.hypot(p.x - center.x, p.y - center.y);
-    };
-    const nearest = Math.max(...Array.from({ length: 40 }, (_, i) => distance(`a${i}`)));
-    const farthest = Math.min(...Array.from({ length: 40 }, (_, i) => distance(`b${i}`)));
-    expect(nearest).toBeLessThan(farthest);
-    cy.destroy();
+  it('leaves a graph that fits at a readable zoom as fitted', () => {
+    const view = fakeCy(1);
+    frameGraph(view.cy, view.root);
+
+    expect(view.zoom()).toBe(1);
+    expect(view.panBy).not.toHaveBeenCalled();
+  });
+
+  it('shows a big graph at a readable zoom and lets the reader zoom out to all of it', () => {
+    const view = fakeCy(0.02);
+    frameGraph(view.cy, view.root);
+
+    expect(view.zoom()).toBe(READABLE_ZOOM);
+    expect(view.minZoom()).toBe(0.02);
+    // The root moves to the top centre of the pane.
+    const { x, y } = view.panBy.mock.calls[0][0];
+    expect(100 + x).toBe(400);
+    expect(300 + y).toBeLessThan(100);
   });
 });
 

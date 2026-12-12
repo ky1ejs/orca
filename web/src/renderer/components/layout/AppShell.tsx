@@ -1,13 +1,4 @@
-import {
-  useState,
-  useEffect,
-  useCallback,
-  useMemo,
-  useRef,
-  memo,
-  lazy,
-  Suspense,
-} from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo, lazy, Suspense } from 'react';
 import { Download } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { isActiveSessionStatus, SessionStatus } from '../../../shared/session-status.js';

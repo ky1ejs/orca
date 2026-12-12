@@ -3,6 +3,7 @@ import cytoscape, { type Core } from 'cytoscape';
 import { onColorSchemeChange } from '../../../utils/color-scheme.js';
 import {
   depthsFrom,
+  frameGraph,
   graphStylesheet,
   layoutFor,
   readGraphTheme,
@@ -48,7 +49,6 @@ export function TaskGraphCanvas({ graph, onOpenTask }: TaskGraphCanvasProps) {
     const cy = cytoscape({
       container,
       style: graphStylesheet(theme),
-      minZoom: 0.1,
       maxZoom: 2.5,
       boxSelectionEnabled: false,
       selectionType: 'single',
@@ -129,7 +129,8 @@ export function TaskGraphCanvas({ graph, onOpenTask }: TaskGraphCanvasProps) {
       cy.elements().remove();
       cy.add(elements);
     });
-    cy.layout(layoutFor(depths, cy.getElementById(graph.rootTaskId))).run();
+    cy.layout(layoutFor(graph, depths)).run();
+    frameGraph(cy, cy.getElementById(graph.rootTaskId));
   }, [graph, large]);
 
   return (

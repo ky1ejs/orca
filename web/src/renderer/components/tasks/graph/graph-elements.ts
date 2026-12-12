@@ -1,6 +1,7 @@
 import type {
-  CollectionArgument,
+  Core,
   ElementDefinition,
+  NodeSingular,
   LayoutOptions,
   StylesheetJson,
 } from 'cytoscape';
@@ -27,6 +28,21 @@ export const EDGE_KIND_STYLES: Record<
   [TaskGraphEdgeKind.Duplicates]: { label: 'Duplicates', directed: true, line: 'dotted' },
   [TaskGraphEdgeKind.CreatedFrom]: { label: 'Created from', directed: true, line: 'dotted' },
 };
+
+/** Node size, shared by the stylesheet and the layout. */
+const NODE_WIDTH = 200;
+const NODE_HEIGHT = 44;
+const FONT_SIZE = 11;
+/** Labels are drawn from this zoom up; see min-zoomed-font-size. */
+export const READABLE_ZOOM = 0.7;
+const MIN_ZOOM = 0.1;
+
+/** Tasks per row. Three across fit the task page's graph pane at a readable zoom. */
+const COLUMNS = 3;
+const CELL_WIDTH = NODE_WIDTH + 32;
+const CELL_HEIGHT = NODE_HEIGHT + 32;
+/** Extra space between the rows of one distance and the next. */
+const BAND_GAP = 48;
 
 /** Titles are cut to this many characters so each fits on one line of its node. */
 const TITLE_CHARS = 30;
@@ -170,20 +186,20 @@ export function graphStylesheet(theme: GraphTheme): StylesheetJson {
         shape: 'round-rectangle',
         // A fixed size is cheaper than sizing each node to its label, and keeps
         // the graph tidy.
-        width: 200,
-        height: 44,
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT,
         'background-color': theme.surfaceRaised,
         'border-width': 2,
         label: 'data(label)',
         color: theme.fg,
-        'font-size': 11,
+        'font-size': FONT_SIZE,
         'text-wrap': 'wrap',
-        'text-max-width': '184px',
+        'text-max-width': `${NODE_WIDTH - 16}px`,
         'text-valign': 'center',
         'text-halign': 'center',
         // Labels stop drawing once they'd be too small to read, which keeps
         // zoomed-out views of big graphs fast.
-        'min-zoomed-font-size': 6,
+        'min-zoomed-font-size': Math.floor(FONT_SIZE * READABLE_ZOOM),
       },
     },
     ...statusStyles,
@@ -213,43 +229,77 @@ export function graphStylesheet(theme: GraphTheme): StylesheetJson {
 }
 
 /**
- * Up to this many tasks at one distance from the root, tasks are laid out in
- * rows by distance, which reads best for chains of blocking tasks. Past it a
- * row gets too wide, so tasks go in rings around the root instead.
+ * Places tasks in bands by distance from the root, top to bottom, wrapping
+ * each band onto rows of at most COLUMNS tasks so the graph never gets wider
+ * than the pane can show at a readable zoom. Within a band, tasks are ordered
+ * by where the tasks they link to in the band above sit, which keeps most
+ * links short and uncrossed. Runs in one pass, so it costs nothing next to
+ * drawing.
  */
-const MAX_ROW_WIDTH = 12;
-
-/** `root` is the root task's node, so its id never has to be written as a selector. */
-export function layoutFor(depths: Map<string, number>, root: CollectionArgument): LayoutOptions {
-  const perDepth = new Map<number, number>();
-  for (const depth of depths.values()) {
-    perDepth.set(depth, (perDepth.get(depth) ?? 0) + 1);
+export function bandPositions(
+  graph: TaskGraphData,
+  depths: Map<string, number>,
+): Map<string, { x: number; y: number }> {
+  const neighbours = new Map<string, string[]>();
+  for (const { sourceTaskId: a, targetTaskId: b } of graph.edges) {
+    neighbours.set(a, [...(neighbours.get(a) ?? []), b]);
+    neighbours.set(b, [...(neighbours.get(b) ?? []), a]);
   }
-  const widest = Math.max(0, ...perDepth.values());
-  const maxDepth = Math.max(0, ...perDepth.keys());
-  const common = {
+  const bands: string[][] = [];
+  for (const node of graph.nodes) {
+    const depth = depths.get(node.id);
+    if (depth === undefined) continue;
+    (bands[depth] ??= []).push(node.id);
+  }
+
+  const positions = new Map<string, { x: number; y: number }>();
+  let top = 0;
+  for (const [depth, band = []] of bands.entries()) {
+    // Mean x of each task's links in the band above; the backend's order breaks ties.
+    const anchor = (id: string) => {
+      const xs = (neighbours.get(id) ?? [])
+        .filter((n) => depths.get(n) === depth - 1)
+        .map((n) => positions.get(n)?.x ?? 0);
+      return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
+    };
+    const ordered = band
+      .map((id, index) => ({ id, index, x: anchor(id) }))
+      .sort((a, b) => a.x - b.x || a.index - b.index);
+    const rows = Math.ceil(ordered.length / COLUMNS);
+    ordered.forEach(({ id }, i) => {
+      const row = Math.floor(i / COLUMNS);
+      const inRow = Math.min(COLUMNS, ordered.length - row * COLUMNS);
+      const column = i % COLUMNS;
+      positions.set(id, {
+        x: (column - (inRow - 1) / 2) * CELL_WIDTH,
+        y: top + row * CELL_HEIGHT,
+      });
+    });
+    top += rows * CELL_HEIGHT + BAND_GAP;
+  }
+  return positions;
+}
+
+export function layoutFor(graph: TaskGraphData, depths: Map<string, number>): LayoutOptions {
+  return {
+    name: 'preset',
+    positions: Object.fromEntries(bandPositions(graph, depths)),
     animate: false,
     fit: true,
     padding: 32,
-    avoidOverlap: true,
-    // Labels wrap inside the fixed node size, so there is nothing to measure.
-    nodeDimensionsIncludeLabels: false,
-  } as const;
-
-  if (widest <= MAX_ROW_WIDTH) {
-    return {
-      ...common,
-      name: 'breadthfirst',
-      roots: root,
-      directed: false,
-      spacingFactor: 1.1,
-    };
-  }
-  return {
-    ...common,
-    name: 'concentric',
-    concentric: (node) => maxDepth - (node.data('depth') as number),
-    levelWidth: () => 1,
-    minNodeSpacing: 24,
   };
+}
+
+/**
+ * Called after a layout has fitted the graph to the pane. A graph too big to
+ * read at that zoom is shown at a readable zoom with the root at the top, and
+ * the zoom-out limit is lowered so the whole graph can still be seen.
+ */
+export function frameGraph(cy: Core, root: NodeSingular) {
+  const fitZoom = cy.zoom();
+  cy.minZoom(Math.min(MIN_ZOOM, fitZoom));
+  if (fitZoom >= READABLE_ZOOM) return;
+  cy.zoom(READABLE_ZOOM);
+  const { x, y } = root.renderedPosition();
+  cy.panBy({ x: cy.width() / 2 - x, y: NODE_HEIGHT * READABLE_ZOOM + 24 - y });
 }

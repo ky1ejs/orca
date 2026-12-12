@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Client, fetchExchange } from 'urql';
 import { parse } from 'graphql';
 import { cacheExchange } from '@urql/exchange-graphcache';
-import { invalidateTaskGraphs, taskGraphKeys, taskLinksChanged } from './task-graph-cache.js';
+import {
+  invalidateGraphsForLinks,
+  invalidateGraphsShowing,
+  taskGraphKeys,
+  type ChangedTaskLinks,
+} from './task-graph-cache.js';
 import {
   TaskGraphDocument,
   TaskGraphEdgeKind,
@@ -11,11 +16,11 @@ import {
   type TaskGraphQuery,
 } from './__generated__/generated.js';
 
-// Two graphs share no tasks except as named here: a's graph shows `shared`,
-// b's graph shows `other`.
-const OTHER_TASK: Record<string, string> = { a: 'shared', b: 'other' };
+// Each graph shows its root and one task linked to it. Graph `t` is truncated.
+const LINKED_TASK: Record<string, string> = { a: 'shared', b: 'other', t: 'more' };
 
-function graph(rootTaskId: string, otherId: string): TaskGraphQuery {
+function graph(rootTaskId: string): TaskGraphQuery {
+  const otherId = LINKED_TASK[rootTaskId];
   const node = (id: string) => ({
     __typename: 'Task' as const,
     id,
@@ -30,7 +35,7 @@ function graph(rootTaskId: string, otherId: string): TaskGraphQuery {
     taskGraph: {
       __typename: 'TaskGraph',
       rootTaskId,
-      truncated: false,
+      truncated: rootTaskId === 't',
       nodes: [node(rootTaskId), node(otherId)],
       edges: [
         {
@@ -45,11 +50,27 @@ function graph(rootTaskId: string, otherId: string): TaskGraphQuery {
   };
 }
 
-// A stand-in mutation whose update runs the helper with the task it names.
-// Built with parse() so codegen doesn't check it against the real schema.
-const InvalidateDocument = parse(`
-  mutation Invalidate($taskId: ID!) {
-    invalidate(taskId: $taskId)
+// Stand-ins for the taskChanged and taskDeleted events. Each returns what the
+// event would, and its update handler calls the helper as client.ts does,
+// after graphcache has written the result. Built with parse() so codegen
+// doesn't check them against the real schema.
+const ChangeLinksDocument = parse(`
+  mutation ChangeLinks($taskId: ID!, $links: [[ID!]!]!) {
+    changeLinks(taskId: $taskId, links: $links) {
+      id
+      relationships {
+        id
+        relatedTask {
+          id
+        }
+      }
+    }
+  }
+`);
+
+const DeleteDocument = parse(`
+  mutation Delete($taskId: ID!) {
+    delete(taskId: $taskId)
   }
 `);
 
@@ -63,11 +84,13 @@ const RenameDocument = parse(`
   }
 `);
 
+interface Variables {
+  taskId?: string;
+  links?: [string, string][];
+}
+
 // urql sends queries as GET (variables in the URL) and mutations as POST.
-function requestOf(
-  url: string,
-  init?: RequestInit,
-): { query: string; variables: { taskId?: string } } {
+function requestOf(url: string, init?: RequestInit): { query: string; variables: Variables } {
   if (init?.body) return JSON.parse(String(init.body));
   const params = new URL(url).searchParams;
   return {
@@ -76,14 +99,31 @@ function requestOf(
   };
 }
 
+function respond(query: string, variables: Variables) {
+  if (query.includes('rename')) {
+    return { __typename: 'Mutation', rename: { __typename: 'Task', id: 'a', title: 'Renamed' } };
+  }
+  if (query.includes('delete')) return { __typename: 'Mutation', delete: true };
+  if (query.includes('changeLinks')) {
+    return {
+      __typename: 'Mutation',
+      changeLinks: {
+        __typename: 'Task',
+        id: variables.taskId,
+        relationships: (variables.links ?? []).map(([id, relatedTaskId]) => ({
+          __typename: 'TaskRelationship',
+          id,
+          relatedTask: { __typename: 'Task', id: relatedTaskId },
+        })),
+      },
+    };
+  }
+  return graph(variables.taskId!);
+}
+
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   const { query, variables } = requestOf(url, init);
-  const data = query.includes('rename')
-    ? { __typename: 'Mutation', rename: { __typename: 'Task', id: 'a', title: 'Renamed' } }
-    : query.includes('invalidate')
-      ? { __typename: 'Mutation', invalidate: true }
-      : graph(variables.taskId!, OTHER_TASK[variables.taskId!]);
-  return new Response(JSON.stringify({ data }), {
+  return new Response(JSON.stringify({ data: respond(query, variables) }), {
     headers: { 'content-type': 'application/json' },
   });
 });
@@ -96,8 +136,9 @@ function makeClient() {
         keys: taskGraphKeys,
         updates: {
           Mutation: {
-            invalidate: (_result, args, cache) =>
-              invalidateTaskGraphs(cache, args.taskId as string),
+            changeLinks: (result, _args, cache) =>
+              invalidateGraphsForLinks(cache, result.changeLinks as ChangedTaskLinks),
+            delete: (_result, args, cache) => invalidateGraphsShowing(cache, args.taskId as string),
           },
         },
       }),
@@ -108,8 +149,10 @@ function makeClient() {
 
 const vars = (taskId: string) => ({ taskId, depth: 2 });
 
-async function load(client: Client, taskId: string) {
-  await client.query(TaskGraphDocument, vars(taskId)).toPromise();
+async function loadAll(client: Client) {
+  for (const taskId of Object.keys(LINKED_TASK)) {
+    await client.query(TaskGraphDocument, vars(taskId)).toPromise();
+  }
 }
 
 async function cached(client: Client, taskId: string) {
@@ -118,6 +161,21 @@ async function cached(client: Client, taskId: string) {
     .toPromise();
   return result.data?.taskGraph ?? null;
 }
+
+/** Which of the cached graphs are still there after `change`. */
+async function graphsKeptAfter(change: (client: Client) => Promise<unknown>) {
+  const client = makeClient();
+  await loadAll(client);
+  await change(client);
+  const kept = [];
+  for (const taskId of Object.keys(LINKED_TASK)) {
+    if (await cached(client, taskId)) kept.push(taskId);
+  }
+  return kept;
+}
+
+const changeLinks = (taskId: string, links: [string, string][]) => (client: Client) =>
+  client.mutation(ChangeLinksDocument, { taskId, links }).toPromise();
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
@@ -131,7 +189,7 @@ afterEach(() => {
 describe('task graph cache', () => {
   it('shows a task edit without fetching the graph again', async () => {
     const client = makeClient();
-    await load(client, 'a');
+    await client.query(TaskGraphDocument, vars('a')).toPromise();
 
     await client.mutation(RenameDocument, {}).toPromise();
 
@@ -139,24 +197,58 @@ describe('task graph cache', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('drops only the graphs that show the changed task', async () => {
-    const client = makeClient();
-    await load(client, 'a');
-    await load(client, 'b');
-
-    await client.mutation(InvalidateDocument, { taskId: 'shared' }).toPromise();
-
-    expect(await cached(client, 'a')).toBeNull();
-    expect(await cached(client, 'b')).not.toBeNull();
+  it('keeps every graph when a task comes back with the links it had', async () => {
+    expect(await graphsKeptAfter(changeLinks('a', [['r-a', 'shared']]))).toEqual(['a', 'b', 't']);
   });
-});
 
-describe('taskLinksChanged', () => {
-  it('reports a change only when the set of links differs', () => {
-    expect(taskLinksChanged('links-1', [{ id: 'r1' }])).toBe(true);
-    expect(taskLinksChanged('links-1', [{ id: 'r1' }])).toBe(false);
-    expect(taskLinksChanged('links-1', [{ id: 'r1' }, { id: 'r2' }])).toBe(true);
-    expect(taskLinksChanged('links-1', [{ id: 'r2' }, { id: 'r1' }])).toBe(false);
-    expect(taskLinksChanged('links-1', [])).toBe(true);
+  it('keeps every graph when the changed task is in none of them', async () => {
+    expect(await graphsKeptAfter(changeLinks('elsewhere', [['r-x', 'a2']]))).toEqual([
+      'a',
+      'b',
+      't',
+    ]);
+  });
+
+  it('drops a graph that shows a link the task no longer has', async () => {
+    expect(await graphsKeptAfter(changeLinks('shared', []))).toEqual(['b', 't']);
+  });
+
+  it('drops a graph when a new link joins two of its tasks', async () => {
+    expect(
+      await graphsKeptAfter(
+        changeLinks('shared', [
+          ['r-a', 'a'],
+          ['r-new', 'a'],
+        ]),
+      ),
+    ).toEqual(['b', 't']);
+  });
+
+  it('drops a graph when a task short of its depth gains a link', async () => {
+    expect(
+      await graphsKeptAfter(
+        changeLinks('b', [
+          ['r-b', 'other'],
+          ['r-new', 'far-away'],
+        ]),
+      ),
+    ).toEqual(['a', 't']);
+  });
+
+  it('keeps a truncated graph when a new link leads out of it', async () => {
+    expect(
+      await graphsKeptAfter(
+        changeLinks('t', [
+          ['r-t', 'more'],
+          ['r-new', 'far-away'],
+        ]),
+      ),
+    ).toEqual(['a', 'b', 't']);
+  });
+
+  it('drops only the graphs that show a deleted task', async () => {
+    const deleted = (client: Client) =>
+      client.mutation(DeleteDocument, { taskId: 'shared' }).toPromise();
+    expect(await graphsKeptAfter(deleted)).toEqual(['b', 't']);
   });
 });

@@ -111,7 +111,7 @@ src/
 
 ### Task graph
 
-The task page's Graph tab (`components/tasks/graph/`) draws a task and its linked tasks with Cytoscape on a canvas. `TaskGraphCanvas` is loaded with `React.lazy`, so Cytoscape stays in its own chunk. The graph's tasks are ordinary `Task` entities in graphcache, so title and status edits reach it without a refetch. `graphql/task-graph-cache.ts` drops a cached graph only when a `taskChanged` event shows that a task in it gained or lost a link, or the task was deleted. jsdom has no canvas, so tests cover the elements, layout choice and theme in `graph-elements.ts` with Cytoscape's headless mode and stub the canvas elsewhere.
+The task page's Graph tab (`components/tasks/graph/`) draws a task and its linked tasks with Cytoscape on a canvas. `TaskGraphCanvas` is loaded with `React.lazy`, so Cytoscape stays in its own chunk. The graph's tasks are ordinary `Task` entities in graphcache, so title and status edits reach it without a refetch. `graphql/task-graph-cache.ts` drops a cached graph only when a `taskChanged` event shows that its links no longer match what the graph shows (a link it shows is gone, a new link joins two of its tasks, or a task short of the graph's depth gains a link), or when a task in it is deleted. `graph-elements.ts` places tasks in bands by distance from the root, at most three across, and opens a big graph at a readable zoom with the root at the top. jsdom has no canvas, so tests run Cytoscape in headless mode: `TaskGraphCanvas.test.tsx` swaps the module for a headless instance.
 
 ### Browser build
 
