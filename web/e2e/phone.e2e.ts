@@ -40,35 +40,32 @@ test.afterEach(async ({ page }) => {
 test.afterAll(() => saveRecording());
 
 /**
- * Fails if the page, or its scrolling main area, is wider than the screen.
- * The message lists the elements that stick out, outside any element that
- * scrolls or clips sideways on purpose.
+ * Fails if the page, or its scrolling main area, is wider than the screen, or
+ * if anything shown (the header and the open menu included) reaches past the
+ * screen's right edge, where a column that clips would hide it. Elements in a
+ * box that scrolls sideways on purpose don't count.
  */
 async function expectNoSidewaysScroll(page: Page) {
   const result = await page.evaluate(() => {
     const doc = document.documentElement;
     const main = document.querySelector('main');
     if (!main) return { overflow: Infinity, offenders: ['the page has no <main>'] };
-    const overflow = Math.max(
-      doc.scrollWidth - doc.clientWidth,
-      main.scrollWidth - main.clientWidth,
-    );
-    if (overflow <= 0) return { overflow, offenders: [] };
-    const right = main.getBoundingClientRect().right;
-    const clipped = (el: Element) => {
-      for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
-        if (getComputedStyle(p).overflowX !== 'visible') return true;
+    const inScroller = (el: Element) => {
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        if (['auto', 'scroll'].includes(getComputedStyle(p).overflowX)) return true;
       }
       return false;
     };
     const offenders: string[] = [];
-    for (const el of main.querySelectorAll('*')) {
-      if (el.getBoundingClientRect().right > right + 1 && !clipped(el)) {
-        offenders.push(`<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`);
-        if (offenders.length === 5) break;
-      }
+    for (const el of document.body.querySelectorAll('*')) {
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || box.right <= doc.clientWidth + 1) continue;
+      if (getComputedStyle(el).visibility === 'hidden' || inScroller(el)) continue;
+      offenders.push(`<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">`);
+      if (offenders.length === 5) break;
     }
-    return { overflow, offenders };
+    const scroll = Math.max(doc.scrollWidth - doc.clientWidth, main.scrollWidth - main.clientWidth);
+    return { overflow: Math.max(scroll, offenders.length), offenders };
   });
   expect(
     result.overflow,
@@ -156,6 +153,16 @@ test('search and quick create open from the header', async ({ page }) => {
   // iOS Safari zooms into a field whose text is smaller than 16px.
   const fontSize = await title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(fontSize).toBeGreaterThanOrEqual(16);
+});
+
+test('a large field keeps its size when it takes focus', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
+  const heading = page.getByRole('button', { name: 'Save the cart between visits' });
+  const shown = await heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  await heading.click();
+  const field = page.locator('main input').first();
+  await expect(field).toBeFocused();
+  expect(await field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBe(shown);
 });
 
 test('controls that appear on hover show without one', async ({ page }) => {

@@ -38,12 +38,13 @@
 /* iOS Safari zooms the page in when a field under 16px takes focus, and
  * doesn't zoom back out, which leaves the page wider than the screen. Fields
  * on a touch screen (phone or tablet) use 16px. Unlayered, so it beats the
- * text-* utilities. */
+ * text-* utilities; fields set in a heading or text-xl size are already 16px
+ * or more and keep it. */
 @media (pointer: coarse) {
-  input:not([type='checkbox'], [type='radio'], [type='range']),
-  textarea,
-  select,
-  [contenteditable='true'] {
+  :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select):not(
+    [class*='text-heading'],
+    [class*='text-xl']
+  ) {
     font-size: 16px;
   }
 }

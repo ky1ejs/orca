@@ -36,7 +36,7 @@ export function WorkspaceSwitcher() {
     <div className="relative px-2 py-2 border-b border-edge" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between px-2 py-1.5 text-body-sm text-fg-muted hover:bg-surface-hover rounded transition-colors"
+        className="w-full flex items-center justify-between px-2 py-1.5 touch:py-3 text-body-sm text-fg-muted hover:bg-surface-hover rounded transition-colors"
         data-testid="workspace-switcher"
       >
         <span className="truncate font-medium">{currentWorkspace.name}</span>

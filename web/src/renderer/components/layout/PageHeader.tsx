@@ -43,18 +43,20 @@ export function PageHeader({ phone }: PageHeaderProps) {
           <span className="text-fg-faint text-label-sm font-mono">{controls.displayId}</span>
         )}
       </div>
-      {phone ? (
-        <div className="flex items-center shrink-0 mr-1">
-          <button onClick={phone.onSearch} className={PHONE_BUTTON} aria-label="Search">
-            <Search className={iconSize.md} />
-          </button>
-          <button onClick={phone.onNewTask} className={PHONE_BUTTON} aria-label="New task">
-            <Plus className={iconSize.md} />
-          </button>
-        </div>
-      ) : (
+      <div className="flex items-center shrink-0">
+        {/* Returns nothing on the web; a narrow desktop window still needs it. */}
         <HeaderTerminalControls />
-      )}
+        {phone && (
+          <div className="flex items-center mr-1">
+            <button onClick={phone.onSearch} className={PHONE_BUTTON} aria-label="Search">
+              <Search className={iconSize.md} />
+            </button>
+            <button onClick={phone.onNewTask} className={PHONE_BUTTON} aria-label="New task">
+              <Plus className={iconSize.md} />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

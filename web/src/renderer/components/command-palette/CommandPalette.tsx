@@ -286,7 +286,7 @@ function ItemContent({ item }: { item: PaletteItem }) {
           <span className="font-mono text-fg-faint text-code-xs shrink-0">{item.displayId}</span>
           <span className="truncate">{item.label}</span>
           {item.projectName && (
-            <span className="text-fg-faint text-label-xs truncate max-w-[40%] ml-auto">
+            <span className="text-fg-faint text-label-xs truncate max-w-[40%]">
               {item.projectName}
             </span>
           )}
