@@ -3,9 +3,12 @@ name: Validate Web
 on:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     services:
       postgres:
@@ -27,55 +30,18 @@ jobs:
       DIRECT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
-      - run: bun install
-        working-directory: backend
+      # The web tests start the backend, so set up both packages.
+      - name: Set up
+        run: scripts/setup
 
-      - run: bun install
-        working-directory: web
-
-      - run: bunx graphql-codegen
-        working-directory: backend
-
-      - run: bunx prisma generate
-        working-directory: backend
-
-      - run: bunx prisma migrate deploy
-        working-directory: backend
-
-      - run: bunx graphql-codegen
-        working-directory: web
-
-      - name: Lint
-        run: bun run lint
-        working-directory: web
-
-      - name: Format check
-        run: bun run format:check
-        working-directory: web
-
-      - name: Dead code check
-        run: bun run knip
-        working-directory: web
-
-      - name: Typecheck
-        run: bun run typecheck
-        working-directory: web
-
-      - name: Test
-        run: bun run test
-        working-directory: web
+      - name: Check
+        run: scripts/test web
 
       - name: Build
-        run: bun run build
-        working-directory: web
-
-      # Codegen already ran above, so call Vite directly.
-      - name: Build web app
-        run: bunx vite build --config vite.web.config.ts
-        working-directory: web
+        run: scripts/build web

@@ -6,20 +6,26 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       web-changed: ${{ steps.diff.outputs.web || github.event_name == 'push' }}
       backend-changed: ${{ steps.diff.outputs.backend || github.event_name == 'push' }}
       schema-changed: ${{ steps.diff.outputs.schema || github.event_name == 'push' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Check diff paths
         if: github.event_name == 'pull_request'
         id: diff
-        uses: ky1ejs/check-diff-paths-action@v0.3.0
+        uses: ky1ejs/check-diff-paths-action@2cfd4a2f672d71a5e1d34145a524d7189afb6acb # v0.3.0
         with:
           paths: '{"web": "^web/|^backend/src/schema/schema\\.graphql$", "backend": "^backend/", "schema": "^backend/src/schema/schema\\.graphql$"}'
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -42,7 +48,7 @@ jobs:
   labels:
     needs: checks
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       pull-requests: write
     steps:
@@ -67,7 +73,7 @@ jobs:
   status:
     needs: [checks, validate-web, validate-backend, docker-backend, labels]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Check results
         run: |

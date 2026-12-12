@@ -4,13 +4,16 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       backend-changed: ${{ steps.diff.outputs.backend }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
 
@@ -26,12 +29,18 @@ jobs:
   deploy:
     needs: checks
     if: needs.checks.outputs.backend-changed == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    # FLY_API_TOKEN belongs in this environment, restricted to main.
+    environment: production
     concurrency: deploy-backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # v1.6
+        with:
+          # Pinned like the rest of the toolchain. Dependabot doesn't bump this;
+          # raise it by hand when Fly needs a newer flyctl.
+          version: 0.4.123
 
       - name: Deploy
         run: flyctl deploy

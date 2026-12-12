@@ -59,6 +59,7 @@ Never commit generated code. If it seems that the generated code is stale, you c
 - Bun's version is pinned in `.bun-version`. CI reads it, and `backend/Dockerfile` uses the same version by digest; `scripts/engineering/check-bun-pins.sh` fails CI if they drift. Change both in one PR.
 - `scripts/setup`, `scripts/build` and `scripts/test` run the same steps locally and in CI. Each takes `backend`, `web` or nothing for both. Use them rather than repeating their steps, and change them rather than adding steps to a workflow.
 - Install with `bun install --frozen-lockfile` (as `scripts/setup` does). `bun add` writes exact versions (`exact = true` in each package's `bunfig.toml`).
+- Pin every GitHub Action to a full commit SHA with its tag in a comment, give each workflow `permissions: contents: read` and grant more per job. The `Engineering checks` workflow runs `scripts/engineering/`, which fails on an unpinned action or a Bun version that drifts.
 
 ## Auth
 

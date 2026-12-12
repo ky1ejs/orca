@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared helpers for scripts/setup, scripts/build and scripts/test.
 # Sourced, not run.
 

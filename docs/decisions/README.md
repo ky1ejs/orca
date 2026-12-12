@@ -12,3 +12,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0004](0004-release-on-merge.md)                | Every merge to `main` that touches `web/` releases the desktop app, with notes from PR titles   |
 | [0005](0005-dependencies-pinned-by-lockfile.md) | Dependencies are pinned by `bun.lock` and frozen installs, not exact versions in `package.json` |
 | [0006](0006-agent-guidance-in-agents-md.md)     | Agent guidance lives in `AGENTS.md`, written for any agent; `CLAUDE.md` files only import it    |
+| [0007](0007-secrets-in-environments.md)         | Deploy and signing secrets live in GitHub environments that only `main` can use                 |

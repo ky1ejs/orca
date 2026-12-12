@@ -8,11 +8,13 @@
 #   scripts/build web        the Electron app (out/) and the browser app (dist/web/)
 
 set -euo pipefail
+# shellcheck source=scripts/lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
 
+packages=$(packages_from_arg "${1:-}")
 check_bun_version
 
-for pkg in $(packages_from_arg "${1:-}"); do
+for pkg in $packages; do
   case "$pkg" in
     backend)
       step backend "typecheck" bun run typecheck

@@ -29,7 +29,10 @@ jobs:
   deploy:
     # Skipped until the repository variable is set.
     if: vars.ORCA_WEB_HOSTNAME != ''
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    # The Cloudflare token and account ID belong in this environment,
+    # restricted to main.
+    environment: production
     env:
       ORCA_WEB_HOSTNAME: ${{ vars.ORCA_WEB_HOSTNAME }}
     steps:
@@ -40,13 +43,13 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       # The web build needs no Electron or native modules, so skip their
       # install scripts.

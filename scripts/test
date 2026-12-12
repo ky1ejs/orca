@@ -13,13 +13,15 @@
 # scripts/bootstrap writes them. Migrations are applied before the tests.
 
 set -euo pipefail
+# shellcheck source=scripts/lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
 
+packages=$(packages_from_arg "${1:-}")
 check_bun_version
 
 step backend "migrate" bunx prisma migrate deploy
 
-for pkg in $(packages_from_arg "${1:-}"); do
+for pkg in $packages; do
   step "$pkg" "lint" bun run lint
   step "$pkg" "format" bun run format:check
   step "$pkg" "dead code" bun run knip
