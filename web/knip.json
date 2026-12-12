@@ -8,8 +8,10 @@
     "electron.vite.config.ts",
     "src/**/*.test.{ts,tsx}",
     "src/renderer/types/*.d.ts",
-    "src/renderer/graphql/*.ts"
+    "src/renderer/graphql/*.ts",
+    "e2e/*/main.tsx",
+    "vite.e2e.config.ts"
   ],
-  "project": ["src/**/*.{ts,tsx}"],
+  "project": ["src/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx}"],
   "ignoreDependencies": ["@graphql-typed-document-node/core", "tailwindcss"]
 }

@@ -48,6 +48,8 @@ Two independent packages, each with its own `bun install` (no workspaces):
 - `@orca/backend` — Bun server
 - `@orca/web` — Electron + React client
 
+CI installs the Bun version in `.bun-version`. Change it there to upgrade Bun.
+
 GraphQL schema lives in `backend/src/schema/schema.graphql` and is the source of truth. Both packages run `graphql-codegen` to generate types from it.
 
 Never commit generated code. If it seems that the generated code is stale, you can just re-generate it using the commands sepecified by each package's CLAUDE.md.

@@ -21,7 +21,7 @@ function Legend() {
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm text-fg-muted">
       {Object.entries(EDGE_KIND_STYLES).map(([kind, style]) => (
         <li key={kind} className="flex items-center gap-1.5">
-          <svg width="22" height="8" aria-hidden="true" className="text-fg-faint">
+          <svg width="22" height="8" aria-hidden="true" className="text-fg-muted">
             <line
               x1="1"
               y1="4"

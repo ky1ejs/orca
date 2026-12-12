@@ -32,6 +32,7 @@ bun run setup
 | `bun run format:check`     | Prettier check                                                    |
 | `bun run typecheck`        | Codegen + TypeScript check (`tsc --noEmit`)                       |
 | `bun run test`             | Setup + run tests via Electron's Node (`vitest run`)              |
+| `bun run test:e2e`         | Codegen + browser tests in Chromium (`playwright test`)           |
 | `bun run knip`             | Dead code detection                                               |
 | `bun run validate`         | All checks: lint + format:check + knip + typecheck + test + build |
 | `bun run codegen`          | Generate GraphQL types from backend schema                        |
@@ -106,13 +107,17 @@ src/
 - **Daemon**: Runs via `ELECTRON_RUN_AS_NODE=1`. Owns PTY processes (node-pty), SQLite database (`~/.orca/orca.db`), session monitoring. Communicates via NDJSON over Unix socket (`~/.orca/daemon.sock`).
 - **Shared**: Electron-independent modules used by both daemon and main.
 
+### Library elements and Tailwind
+
+Tailwind v4 puts its utilities in a cascade layer, and CSS that libraries bring is unlayered, so a library's rule beats any utility class on the same element: Cytoscape injects `position: relative` on its container, and `xterm.css` sets it on `.xterm`. Don't size a library's own element with utilities like `absolute inset-0`. Position a wrapper you own and give the library's element `h-full w-full` inside it, as `TaskGraphCanvas` and `AgentTerminal` do. Otherwise the element can collapse to 0px and draw nothing.
+
 ### Platform boundary (browser vs. Electron)
 
 `window.orca` is typed as optional (`OrcaAPI | undefined`). The renderer must access it through `usePlatform()` (or `getPlatform()` in non-React modules) from `src/renderer/platform/usePlatform.ts`, which returns a discriminated union `{ kind: 'electron'; orca } | { kind: 'browser' }`. Branch on `kind` and provide a degraded value (empty list, no-op, etc.) for the browser case. For features that genuinely cannot run in a browser (terminal pane, daemon settings, worktrees view), render `<DesktopOnlyPlaceholder feature="…" />`. Adding a new `window.orca.*` call without going through this boundary is a TypeScript error, not a runtime crash. Controls for desktop-only features (the Worktrees button, daemon and MCP status lights, the Terminal and Daemon settings tabs, the onboarding default directory) are hidden in the browser rather than shown as placeholders. `AgentTerminal` is loaded with `React.lazy`, so the browser build keeps xterm in a separate chunk.
 
 ### Task graph
 
-The task page's Graph tab (`components/tasks/graph/`) draws a task and its linked tasks with Cytoscape on a canvas. `TaskGraphCanvas` is loaded with `React.lazy`, so Cytoscape stays in its own chunk. The graph's tasks are ordinary `Task` entities in graphcache, so title and status edits reach it without a refetch. `graphql/task-graph-cache.ts` drops a cached graph only when a `taskChanged` event shows that its links no longer match what the graph shows (a link it shows is gone, a new link joins two of its tasks, or a task short of the graph's depth gains a link; links include sub-tasks, through the event's `parentId`, `archivedAt` and `subTasks`), or when a task in it is deleted. `graph-elements.ts` places tasks in bands by distance from the root, at most three across, and opens a big graph at a readable zoom with the root at the top. jsdom has no canvas, so tests run Cytoscape in headless mode: `TaskGraphCanvas.test.tsx` swaps the module for a headless instance.
+The task page's Graph tab (`components/tasks/graph/`) draws a task and its linked tasks with Cytoscape on a canvas. `TaskGraphCanvas` is loaded with `React.lazy`, so Cytoscape stays in its own chunk. The graph's tasks are ordinary `Task` entities in graphcache, so title and status edits reach it without a refetch. `graphql/task-graph-cache.ts` drops a cached graph only when a `taskChanged` event shows that its links no longer match what the graph shows (a link it shows is gone, a new link joins two of its tasks, or a task short of the graph's depth gains a link; links include sub-tasks, through the event's `parentId`, `archivedAt` and `subTasks`), or when a task in it is deleted. `graph-elements.ts` places tasks in bands by distance from the root, at most three across, and opens a big graph at a readable zoom with the root at the top. jsdom has no canvas, so unit tests run Cytoscape in headless mode: `TaskGraphCanvas.test.tsx` swaps the module for a headless instance. Only the browser test `e2e/task-graph.e2e.ts` checks that the graph is drawn, and that its links have 3:1 contrast against the pane in both themes (see "Library elements and Tailwind" for why it once drew nothing).
 
 ### Browser build
 
@@ -131,6 +136,7 @@ The daemon survives Electron quit and restarts. On quit, Electron disconnects bu
 - **Pattern**: `*.test.ts` / `*.test.tsx` co-located next to source files
 - **Run**: `bun run test`
 - **Config**: `vitest.config.ts` provides build-time constants (`__APP_VERSION__`, `__GIT_HASH__`)
+- **Browser tests**: jsdom draws nothing and applies no CSS, so check anything visual in a real browser. `e2e/*.e2e.ts` are Playwright tests in Chromium against pages under `e2e/` that render app components with fake data (no backend), served by `vite.e2e.config.ts`. Run them with `bun run test:e2e`, which first needs `bunx playwright install chromium`. Where Playwright can't download Chromium, start a browser with remote debugging on (for example Electron with `--remote-debugging-port=9333`) and set `ORCA_E2E_CDP_URL=http://localhost:9333`. Tests attach screenshots to the HTML report, which CI uploads as the `playwright-report` artifact
 
 ## Build Pipeline
 
@@ -154,6 +160,8 @@ The daemon survives Electron quit and restarts. On quit, Electron disconnects bu
 | `electron-builder.yml`       | App packaging config                    |
 | `drizzle.config.ts`          | Drizzle ORM migration config            |
 | `vitest.config.ts`           | Test runner config                      |
+| `playwright.config.ts`       | Browser test config                     |
+| `vite.e2e.config.ts`         | Serves the browser tests' pages         |
 | `codegen.ts`                 | GraphQL codegen config                  |
 | `scripts/rebuild-native.mjs` | Rebuild native modules for Electron     |
 | `scripts/build-daemon.mjs`   | Build daemon bundle with esbuild        |

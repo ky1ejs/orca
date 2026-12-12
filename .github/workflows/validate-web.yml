@@ -31,7 +31,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - run: bun install
         working-directory: backend
@@ -79,3 +79,38 @@ jobs:
       - name: Build web app
         run: bunx vite build --config vite.web.config.ts
         working-directory: web
+
+  # Real Chromium against pages under web/e2e/ with fake data. Needs no
+  # backend or database, so it runs beside the job above.
+  browser-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - run: bun install
+        working-directory: web
+
+      - run: bunx graphql-codegen
+        working-directory: web
+
+      - name: Install Chromium
+        run: bunx playwright install --with-deps --only-shell chromium
+        working-directory: web
+
+      - name: Browser tests
+        run: bunx playwright test
+        working-directory: web
+
+      # The report holds each test's screenshots, light and dark.
+      - name: Upload browser test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: web/playwright-report/
+          retention-days: 14
