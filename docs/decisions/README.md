@@ -1,0 +1,15 @@
+# Decision records
+
+One short file per settled choice: the context, the choice, the reason, the date and what would reopen it. Read this index, then open only the records that touch your task. A changed decision gets a new record that supersedes the old one; the old one stays, marked superseded.
+
+To add one, copy the shape of an existing record, give it the next number, and add a line here.
+
+| #                                               | Decision                                                                                        |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [0001](0001-split-state-architecture.md)        | Shared state lives on the server; agent and terminal state stays on the user's machine          |
+| [0002](0002-independent-packages.md)            | `backend/` and `web/` are independent packages with their own installs, not Bun workspaces      |
+| [0003](0003-schema-first-generated-code.md)     | The GraphQL schema is the source of truth, and generated code is never committed                |
+| [0004](0004-release-on-merge.md)                | Every merge to `main` that touches `web/` releases the desktop app, with notes from PR titles   |
+| [0005](0005-dependencies-pinned-by-lockfile.md) | Dependencies are pinned by `bun.lock` and frozen installs, not exact versions in `package.json` |
+| [0006](0006-agent-guidance-in-agents-md.md)     | Agent guidance lives in `AGENTS.md`, written for any agent; `CLAUDE.md` files only import it    |
+| [0007](0007-secrets-in-environments.md)         | Deploy and signing secrets live in GitHub environments that only `main` can use                 |

@@ -5,7 +5,7 @@ import { PHONE_BACKEND_ORIGIN } from '../origin.js';
 /**
  * Answers the web app's backend calls from recorded responses, so the phone
  * checks need no backend. The responses are recorded from a real backend
- * holding the data that `seed.ts` creates (see web/CLAUDE.md, "Phone checks").
+ * holding the data that `seed.ts` creates (see web/AGENTS.md, "Phone checks").
  *
  * With ORCA_E2E_RECORD_BACKEND set to a backend's origin, the calls go to that
  * backend instead, signed in with ORCA_E2E_RECORD_TOKEN, and `saveRecording`

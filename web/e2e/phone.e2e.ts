@@ -33,7 +33,7 @@ test.afterEach(async ({ page }) => {
   // test's routes before the next one adds its own.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   // A page that asked for something the recording lacks was tested half
-  // loaded. Record again (web/CLAUDE.md, "Phone checks").
+  // loaded. Record again (web/AGENTS.md, "Phone checks").
   expect(missingFixtures, 'operations missing from graphql-fixtures.json').toEqual([]);
 });
 

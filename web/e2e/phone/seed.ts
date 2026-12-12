@@ -1,6 +1,6 @@
 /**
  * Fills an empty local backend with the workspace the phone checks walk
- * through, then prints the session token to record with. See web/CLAUDE.md,
+ * through, then prints the session token to record with. See web/AGENTS.md,
  * "Phone checks".
  *
  *   ORCA_E2E_SEED_BACKEND=http://localhost:4000 INVITE_CODE=<backend's> bun e2e/phone/seed.ts
