@@ -393,6 +393,15 @@ export const RevokeApiKeyDocument = /* GraphQL */ `
   }
 `;
 
+export const UpdateNotificationSettingsDocument = /* GraphQL */ `
+  mutation UpdateNotificationSettings($input: UpdateNotificationSettingsInput!) {
+    updateNotificationSettings(input: $input) {
+      notifyByEmail
+      emailAvailable
+    }
+  }
+`;
+
 export const AnswerDecisionDocument = /* GraphQL */ `
   mutation AnswerDecision($id: ID!, $input: AnswerDecisionInput!) {
     answerDecision(id: $id, input: $input) {

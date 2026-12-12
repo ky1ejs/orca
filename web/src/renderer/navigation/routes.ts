@@ -31,6 +31,7 @@ export const SETTINGS_TABS = [
   'apiKeys',
   'terminal',
   'appearance',
+  'notifications',
   'daemon',
 ] as const;
 

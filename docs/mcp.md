@@ -103,7 +103,7 @@ Expired codes and refresh tokens, and registered clients that never completed a 
 
 The endpoint rejects JSON-RPC batch arrays (MCP 2025-06-18 removed batching) and bodies over 4 MiB.
 
-Tools do not call the backend over the network. They run through one shared in-process graphql-yoga instance, and each operation gets a fresh context bound to the caller's user ID. That gives them the same resolvers, validation and error masking as `/graphql`. Unexpected resolver errors are masked for the client and logged on the server. The instance has no `useAuth` plugin: the endpoint has already rejected unauthenticated requests before any tool runs.
+Tools do not call the backend over the network. They run through one shared in-process graphql-yoga instance, and each operation gets a fresh context bound to the caller's user ID. That gives them the same resolvers, validation and error masking as `/graphql`. The context also sets `viaAgent`, so assigning a task or filing a decision through `/mcp` emails the assignee or decider even when the agent is signed in as that person (see "Notification emails" in `backend/AGENTS.md`). The desktop app's local MCP server uses the app's own token, so the tasks it assigns and the decisions it files for the signed-in user send them no email. An agent loop that runs inside the desktop app reaches its decider by email only through `/mcp`. Unexpected resolver errors are masked for the client and logged on the server. The instance has no `useAuth` plugin: the endpoint has already rejected unauthenticated requests before any tool runs.
 
 ## Limitations
 

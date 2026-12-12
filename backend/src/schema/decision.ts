@@ -19,6 +19,8 @@ import { requireWorkspaceAccess, workspaceScopedSubscription } from '../auth/wor
 import { recordAuditEvent } from '../audit/record-event.js';
 import { invalidInput } from './errors.js';
 import { queryAuditEvents } from './audit-event.js';
+import { decisionDisplayId } from './decision-display-id.js';
+import { queueDecisionEmail } from '../notifications/notification-email.js';
 
 /** A choice as stored in `Decision.options`. */
 interface DecisionOption {
@@ -49,10 +51,6 @@ function listSize(first: number | null | undefined): number {
 const DISPLAY_ID = /^([a-z0-9][a-z0-9-]*[a-z0-9])-d(\d+)$/i;
 /** Decision numbers are a Postgres INT; a bigger number in a display ID names no decision. */
 const MAX_DECISION_NUMBER = 2_147_483_647;
-
-function decisionDisplayId(workspaceSlug: string, number: number): string {
-  return `${workspaceSlug.toUpperCase()}-D${number}`;
-}
 
 /** The stored options. Decisions only ever store what `toOptions` returns. */
 function readOptions(decision: Pick<Decision, 'options'>): DecisionOption[] {
@@ -332,6 +330,7 @@ export const decisionResolvers = {
         });
       });
       afterChange(context, decision, 'CREATED');
+      await queueDecisionEmail(context, decision.id, decision.deciderId);
       return decision;
     },
     updateDecision: async (_parent, args, context) => {
@@ -442,6 +441,9 @@ export const decisionResolvers = {
 
       const decision = await updateIfStatus(context.prisma, existing, data, blockedTasks);
       afterChange(context, decision, 'UPDATED', changes);
+      if (decision.deciderId !== existing.deciderId) {
+        await queueDecisionEmail(context, decision.id, decision.deciderId);
+      }
       return decision;
     },
     answerDecision: async (_parent, args, context) => {
@@ -520,6 +522,7 @@ export const decisionResolvers = {
         ...change('chosenOption', existing.chosenOption, null),
         ...change('answer', existing.answer, null),
       ]);
+      await queueDecisionEmail(context, decision.id, decision.deciderId);
       return decision;
     },
   } satisfies Pick<

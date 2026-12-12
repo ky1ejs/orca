@@ -17,6 +17,11 @@ import { createOAuthHandler, pruneOAuthGrants } from './oauth/index.js';
 import { assertPublicUrlConfigured } from './oauth/config.js';
 import { ATTACHMENT_PATH_PREFIX, createAttachmentHandler } from './attachments/route.js';
 import { attachmentStorageFromEnv, setAttachmentStorage } from './attachments/storage.js';
+import { mailerFromEnv, setMailer } from './notifications/mailer.js';
+import {
+  pruneNotificationEmails,
+  sendDueNotificationEmails,
+} from './notifications/notification-email.js';
 import {
   MAX_PUBLIC_API_BODY_BYTES,
   PUBLIC_API_PREFIX,
@@ -228,5 +233,37 @@ function sweepIdempotencyKeys() {
 }
 sweepIdempotencyKeys();
 setInterval(sweepIdempotencyKeys, IDEMPOTENCY_SWEEP_INTERVAL_MS).unref();
+
+const NOTIFICATION_EMAIL_INTERVAL_MS = 30 * 1000;
+
+const mailer = mailerFromEnv();
+setMailer(mailer);
+if (mailer) {
+  const appUrl = process.env.ORCA_APP_URL?.trim() || null;
+  // A round can outlast the interval when sends are slow; skip a tick rather than overlap.
+  let sendingNotificationEmails = false;
+  setInterval(() => {
+    if (sendingNotificationEmails) return;
+    sendingNotificationEmails = true;
+    sendDueNotificationEmails(prisma, mailer, { appUrl })
+      .then((count) => {
+        if (count > 0) console.log(`Sent ${count} notification emails`);
+      })
+      .catch((err) => console.error('notifications: email round failed', err))
+      .finally(() => {
+        sendingNotificationEmails = false;
+      });
+  }, NOTIFICATION_EMAIL_INTERVAL_MS).unref();
+  setInterval(() => {
+    pruneNotificationEmails(prisma)
+      .then((count) => {
+        if (count > 0) console.log(`Pruned ${count} old notification email rows`);
+      })
+      .catch((err) => console.error('notifications: email prune failed', err));
+  }, PRUNE_INTERVAL_MS).unref();
+  console.log('Notification emails: on');
+} else {
+  console.log('Notification emails are off; set RESEND_API_KEY and EMAIL_FROM to turn them on');
+}
 
 export { server };

@@ -14,3 +14,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0006](0006-agent-guidance-in-agents-md.md)     | Agent guidance lives in `AGENTS.md`, written for any agent; `CLAUDE.md` files only import it    |
 | [0007](0007-secrets-in-environments.md)         | Deploy and signing secrets live in GitHub environments that only `main` can use                 |
 | [0008](0008-decisions-are-their-own-entity.md)  | Decisions are their own entity, answered only by their decider                                  |
+| [0009](0009-notification-emails.md)             | Orca emails a person, at most once per batch, when a decision or task waits on them             |
