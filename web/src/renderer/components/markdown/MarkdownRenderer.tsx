@@ -3,6 +3,7 @@ import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { remarkTaskIds } from '../../utils/remarkTaskIds.js';
 import { TaskIdLink } from '../shared/TaskIdLink.js';
+import { TASK_LINK_PREFIX } from '../../../shared/task-links.js';
 
 interface MarkdownRendererProps {
   content: string;
@@ -14,14 +15,13 @@ interface MarkdownRendererProps {
   isUntrusted?: boolean;
 }
 
-const TASK_PATH_PREFIX = 'orca://task/';
 const UNTRUSTED_LINK_SCHEMES = ['http:', 'https:', 'mailto:'];
 const remarkPlugins = [remarkGfm, remarkTaskIds];
 
 // Only task links use the app's own scheme. Other orca:// URLs (such as the
 // GitHub callback) are handled by the app and must not be reachable from text.
 function urlTransform(url: string): string {
-  if (url.startsWith(TASK_PATH_PREFIX)) return url;
+  if (url.startsWith(TASK_LINK_PREFIX)) return url;
   return defaultUrlTransform(url);
 }
 
@@ -34,8 +34,8 @@ interface LinkProps {
 
 const components = {
   a: ({ href, node: _node, ...props }: LinkProps) => {
-    if (href?.startsWith(TASK_PATH_PREFIX)) {
-      const displayId = href.slice(TASK_PATH_PREFIX.length);
+    if (href?.startsWith(TASK_LINK_PREFIX)) {
+      const displayId = href.slice(TASK_LINK_PREFIX.length);
       return <TaskIdLink displayId={displayId} />;
     }
     return <a href={href} {...props} />;
@@ -53,8 +53,8 @@ function hasScheme(href: string, schemes: string[]): boolean {
 
 const untrustedComponents = {
   a: ({ href, node: _node, children, ...props }: LinkProps) => {
-    if (href?.startsWith(TASK_PATH_PREFIX)) {
-      return <TaskIdLink displayId={href.slice(TASK_PATH_PREFIX.length)} />;
+    if (href?.startsWith(TASK_LINK_PREFIX)) {
+      return <TaskIdLink displayId={href.slice(TASK_LINK_PREFIX.length)} />;
     }
     if (!href || !hasScheme(href, UNTRUSTED_LINK_SCHEMES)) {
       return <span data-testid="untrusted-link-text">{children}</span>;

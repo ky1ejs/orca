@@ -77,7 +77,7 @@ Responses:
 
 ### Delete a person's tasks: `DELETE /api/v1/external-tasks?externalUserRef=…`
 
-Scope `TASKS_DELETE_EXTERNAL`. Deletes every external task in the key's workspace with that `externalUserRef`, whichever API key created it. It removes their attachment files first, then the tasks with their attachments, relationships, pull request links and audit history. Text that people or agents copied out of these tasks elsewhere is not touched.
+Scope `TASKS_DELETE_EXTERNAL`. Deletes every external task in the key's workspace with that `externalUserRef`, whichever API key created it. It removes their attachment files first, then the tasks with their attachments, relationships, pull request links and audit history. Sub-tasks that people made under these tasks stay, as top-level tasks. Text that people or agents copied out of these tasks elsewhere is not touched.
 
 From then on, Orca refuses tasks for that `externalUserRef` with 410, including a create that was in flight during the purge, and a retry of a create that had already succeeded. The two endpoints take the same lock for a reference, so a create either commits before the purge and is deleted by it, or is refused.
 

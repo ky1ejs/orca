@@ -295,6 +295,11 @@ type Task {
   pullRequests: [PullRequest!]!
   pullRequestCount: Int!
   relationships: [TaskRelationship!]!
+  "The task this one is a sub-task of, if any."
+  parentId: ID
+  parent: Task
+  "This task's sub-tasks that are not archived, oldest first."
+  subTasks: [Task!]!
   activity(first: Int = 20, after: String): AuditEventConnection!
   archivedAt: DateTime
   createdAt: DateTime!
@@ -354,6 +359,8 @@ input CreateTaskInput {
   assigneeId: ID
   labelIds: [ID!]
   sourceTaskId: ID
+  "Makes the new task a sub-task of this task, which must be in the same workspace."
+  parentId: ID
 }
 
 input CreateTaskRelationshipInput {
@@ -370,6 +377,12 @@ input UpdateTaskInput {
   projectId: ID
   assigneeId: ID
   labelIds: [ID!]
+  """
+  Makes the task a sub-task of this task, or a top-level task when null. The
+  parent must be in the same workspace, not archived, and not the task itself or
+  one of its sub-tasks.
+  """
+  parentId: ID
 }
 
 input CreateLabelInput {
@@ -525,6 +538,7 @@ type Mutation {
   archiveProject(id: ID!): Project!
   createTask(input: CreateTaskInput!): Task!
   updateTask(id: ID!, input: UpdateTaskInput!): Task!
+  "Archives a task. Its sub-tasks stay, as top-level tasks."
   archiveTask(id: ID!): Task!
   addMember(input: AddMemberInput!): AddMemberResult!
   removeMember(workspaceId: ID!, userId: ID!): Boolean!

@@ -329,6 +329,20 @@ export const TaskQueryDocument = /* GraphQL */ `
         }
         createdAt
       }
+      parentId
+      parent {
+        id
+        displayId
+        title
+        status
+      }
+      subTasks {
+        id
+        displayId
+        title
+        status
+        parentId
+      }
       archivedAt
       createdAt
       updatedAt
@@ -366,6 +380,7 @@ export const TaskByDisplayIdQueryDocument = /* GraphQL */ `
       displayId
       title
       status
+      parentId
       projectId
       project {
         id

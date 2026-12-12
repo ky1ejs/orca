@@ -133,6 +133,10 @@
         "sourceTaskId": {
           "description": "UUID (not display ID) of a task in the same workspace that this task was created from. Adds a CREATED_FROM link.",
           "type": "string"
+        },
+        "parentId": {
+          "description": "UUID (not display ID) of a task in the same workspace to make this task a sub-task of",
+          "type": "string"
         }
       },
       "required": ["workspaceId", "title"],
@@ -418,6 +422,27 @@
         }
       },
       "required": ["workspaceSlug"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "list_sub_tasks",
+    "description": "List a task's sub-tasks, and its parent if it has one. Set depth to include sub-tasks of sub-tasks. Archived sub-tasks are left out. To create a sub-task, pass parentId to create_task; to move a task under another or make it top-level, pass parentId to update_task.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "description": "The task UUID",
+          "type": "string"
+        },
+        "depth": {
+          "description": "How many levels of sub-tasks to include (1 to 5, default 1). The deepest level lists only the IDs of its own sub-tasks.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "required": ["taskId"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -790,6 +815,17 @@
           "items": {
             "type": "string"
           }
+        },
+        "parentId": {
+          "description": "UUID of a task in the same workspace to make this task a sub-task of, or null to make it a top-level task. The parent cannot be the task itself or one of its sub-tasks.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": ["id"],

@@ -54,6 +54,14 @@ function describeChange(change: {
       return `added relationship: ${change.newValue}`;
     case 'relationshipRemoved':
       return `removed relationship: ${change.oldValue}`;
+    case 'parent':
+      if (!change.oldValue && change.newValue) return `made a sub-task of ${change.newValue}`;
+      if (change.oldValue && !change.newValue) return `removed from ${change.oldValue}`;
+      return `moved from ${change.oldValue} to ${change.newValue}`;
+    case 'subTaskAdded':
+      return `added sub-task ${change.newValue}`;
+    case 'subTaskRemoved':
+      return `removed sub-task ${change.oldValue}`;
     case 'defaultDirectory':
       return 'updated default directory';
     case 'name':

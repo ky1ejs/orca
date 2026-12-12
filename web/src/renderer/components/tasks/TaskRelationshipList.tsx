@@ -1,17 +1,17 @@
 import { useState, memo } from 'react';
 import { useClient } from 'urql';
-import { X, Plus, Link2, Loader2, ArrowUpRight } from 'lucide-react';
+import { Plus, Link2, Loader2 } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
   type TaskQuery,
   TaskRelationshipDisplayType,
   TaskRelationshipType,
-  TaskByDisplayIdDocument,
 } from '../../graphql/__generated__/generated.js';
-import { TaskStatusBadge } from './TaskStatusBadge.js';
 import { TaskSectionHeading } from './TaskSectionHeading.js';
+import { TaskLinkRow } from './TaskLinkRow.js';
 import { useCreateTaskRelationship, useRemoveTaskRelationship } from '../../hooks/useGraphQL.js';
-import { useNavigation } from '../../navigation/context.js';
+import { graphQLErrorMessage } from '../../utils/graphql-error.js';
+import { lookupTaskByDisplayId } from '../../utils/lookup-task.js';
 
 type RelationshipItem = NonNullable<TaskQuery['task']>['relationships'][number];
 
@@ -68,7 +68,6 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
   onMutate,
 }: TaskRelationshipListProps) {
   const client = useClient();
-  const { navigate } = useNavigation();
   const { createTaskRelationship, fetching: creating } = useCreateTaskRelationship();
   const { removeTaskRelationship, fetching: removing } = useRemoveTaskRelationship();
   const [showForm, setShowForm] = useState(false);
@@ -78,27 +77,18 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
 
   const handleAdd = async () => {
     setError(null);
-    const trimmed = targetDisplayId.trim().toUpperCase();
-    if (!trimmed) return;
+    if (!targetDisplayId.trim()) return;
     if (!workspaceId) {
       setError('No workspace selected');
       return;
     }
 
-    const lookupResult = await client
-      .query(TaskByDisplayIdDocument, { displayId: trimmed, workspaceId })
-      .toPromise();
-
-    if (lookupResult.error) {
-      setError(lookupResult.error.graphQLErrors[0]?.message ?? lookupResult.error.message);
+    const lookup = await lookupTaskByDisplayId(client, targetDisplayId, workspaceId);
+    if ('error' in lookup) {
+      setError(lookup.error);
       return;
     }
-
-    const targetTask = lookupResult.data?.taskByDisplayId;
-    if (!targetTask) {
-      setError(`Task "${trimmed}" not found in this workspace`);
-      return;
-    }
+    const targetTask = lookup.task;
 
     if (targetTask.id === taskId) {
       setError('Cannot create a relationship between a task and itself');
@@ -112,7 +102,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
     });
 
     if (result.error) {
-      setError(result.error.graphQLErrors[0]?.message ?? result.error.message);
+      setError(graphQLErrorMessage(result.error));
       return;
     }
 
@@ -124,7 +114,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
   const handleRemove = async (id: string) => {
     const result = await removeTaskRelationship(id);
     if (result.error) {
-      setError(result.error.graphQLErrors[0]?.message ?? result.error.message);
+      setError(graphQLErrorMessage(result.error));
       return;
     }
     onMutate?.();
@@ -166,42 +156,14 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
               </span>
               <div className="space-y-1">
                 {grouped.get(dt)!.map((rel) => (
-                  <div
+                  <TaskLinkRow
                     key={rel.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => navigate({ view: 'task', id: rel.relatedTask.id })}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        navigate({ view: 'task', id: rel.relatedTask.id });
-                      }
-                    }}
-                    className="group flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md cursor-pointer transition-colors hover:bg-surface-hover/40 hover:border-edge"
-                  >
-                    <span className="text-fg-muted font-mono text-code flex-shrink-0">
-                      {rel.relatedTask.displayId}
-                    </span>
-                    <span className="text-fg text-body-sm truncate">{rel.relatedTask.title}</span>
-                    <div className="flex-1" />
-                    <TaskStatusBadge status={rel.relatedTask.status} />
-                    <ArrowUpRight
-                      className={`${iconSize.xs} text-fg-faint opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0`}
-                    />
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleRemove(rel.id);
-                      }}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      disabled={removing}
-                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-fg-faint hover:text-error hover:bg-error-muted/40 rounded transition-all"
-                      title="Remove relationship"
-                      aria-label={`Remove relationship with ${rel.relatedTask.displayId}`}
-                    >
-                      <X className={iconSize.xs} />
-                    </button>
-                  </div>
+                    task={rel.relatedTask}
+                    onRemove={() => handleRemove(rel.id)}
+                    removeDisabled={removing}
+                    removeTitle="Remove relationship"
+                    removeLabel={`Remove relationship with ${rel.relatedTask.displayId}`}
+                  />
                 ))}
               </div>
             </div>

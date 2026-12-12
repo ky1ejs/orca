@@ -100,6 +100,10 @@ const mockOrca = {
   github: {
     onInstallationCallback: vi.fn().mockReturnValue(() => {}),
   },
+  taskLinks: {
+    takePending: vi.fn().mockResolvedValue(null),
+    onPending: vi.fn().mockReturnValue(() => {}),
+  },
   updates: {
     onUpdateReady: vi.fn().mockReturnValue(() => {}),
     onUpdateError: vi.fn().mockReturnValue(() => {}),

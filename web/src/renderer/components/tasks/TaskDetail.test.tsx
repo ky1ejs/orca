@@ -28,6 +28,8 @@ let mockTask: {
   labels: { id: string; name: string; color: string }[];
   isExternal: boolean;
   attachments: { id: string; filename: string; mimeType: string; byteSize: number }[];
+  parent?: { id: string; displayId: string; title: string; status: TaskStatus } | null;
+  subTasks?: { id: string; displayId: string; title: string; status: TaskStatus }[];
 } | null = null;
 let mockFetching = false;
 let mockError: { message: string } | null = null;
@@ -40,6 +42,7 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
     refetch: vi.fn(),
   }),
   useUpdateTask: () => ({ updateTask: mockUpdateTask }),
+  useCreateTask: () => ({ createTask: vi.fn().mockResolvedValue({}) }),
   useArchiveTask: () => ({ archiveTask: mockArchiveTask }),
   useWorkspaceMembers: () => ({
     data: {
@@ -168,6 +171,10 @@ vi.mock('./graph/TaskGraphView.js', () => ({
   ),
 }));
 
+vi.mock('./TaskSubTaskList.js', () => ({
+  TaskSubTaskList: () => <div data-testid="sub-task-list" />,
+}));
+
 // Mock window.orca
 (window as unknown as Record<string, unknown>).orca = {
   agent: {
@@ -207,6 +214,8 @@ beforeEach(() => {
     labels: [],
     isExternal: false,
     attachments: [],
+    parent: null,
+    subTasks: [],
   };
   mockSessions = [];
   mockFetching = false;
@@ -240,6 +249,44 @@ describe('TaskDetail', () => {
       expect(screen.getByText('TST-1')).toBeInTheDocument();
       expect(screen.getByText('A test description')).toBeInTheDocument();
       expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
+    });
+
+    it('shows the parent task above the title of a sub-task', async () => {
+      mockTask!.parent = {
+        id: 'parent-1',
+        displayId: 'TST-0',
+        title: 'Parent work',
+        status: TaskStatus.Todo,
+      };
+
+      await importAndRender();
+
+      expect(screen.getByTestId('parent-task-link')).toHaveTextContent(
+        'Sub-task ofTST-0Parent work',
+      );
+      fireEvent.click(screen.getByText('Parent work'));
+      expect(mockNavigate).toHaveBeenCalledWith({ view: 'task', id: 'parent-1' });
+    });
+
+    it('detaches a sub-task from its parent', async () => {
+      mockTask!.parent = {
+        id: 'parent-1',
+        displayId: 'TST-0',
+        title: 'Parent work',
+        status: TaskStatus.Todo,
+      };
+
+      await importAndRender();
+
+      fireEvent.click(screen.getByLabelText('Remove from TST-0'));
+      expect(mockUpdateTask).toHaveBeenCalledWith('task-1', { parentId: null });
+    });
+
+    it('shows no parent line for a top-level task', async () => {
+      await importAndRender();
+
+      expect(screen.queryByTestId('parent-task-link')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sub-task-list')).toBeInTheDocument();
     });
 
     it('shows skeleton when fetching with no prior data', async () => {
