@@ -497,7 +497,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
           <button
             onClick={() => navigate({ view: 'settings' })}
             className={`w-full text-left px-3 py-1.5 text-body-sm rounded transition-colors ${
-              current.view === 'settings' || current.view === 'members'
+              current.view === 'settings'
                 ? 'bg-surface-inset text-fg'
                 : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
             }`}

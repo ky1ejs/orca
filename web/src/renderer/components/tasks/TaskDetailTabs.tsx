@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from 'react';
+import type { TaskTab } from '../../navigation/routes.js';
 
-export type TaskDetailTab = 'details' | 'graph';
+export type TaskDetailTab = TaskTab;
 
 const TABS: { id: TaskDetailTab; label: string }[] = [
   { id: 'details', label: 'Details' },

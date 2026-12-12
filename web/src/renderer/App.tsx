@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { GraphQLProvider } from './graphql/provider.js';
 import { NavigationProvider } from './navigation/context.js';
-import { WorkspaceProvider } from './workspace/context.js';
+import { WorkspaceProvider, useWorkspace } from './workspace/context.js';
 import { WorkspaceDataProvider } from './workspace/workspace-data-context.js';
 import { PreferencesProvider } from './preferences/context.js';
 import { AppShell } from './components/layout/AppShell.js';
@@ -74,17 +74,38 @@ function App() {
       <PreferencesProvider>
         <WorkspaceProvider>
           <WorkspaceDataProvider>
-            <NavigationProvider>
+            <WorkspaceNavigationProvider>
               <SessionActivityProvider>
                 <ToastProvider>
                   <AuthenticatedApp onLogout={handleLogout} />
                 </ToastProvider>
               </SessionActivityProvider>
-            </NavigationProvider>
+            </WorkspaceNavigationProvider>
           </WorkspaceDataProvider>
         </WorkspaceProvider>
       </PreferencesProvider>
     </GraphQLProvider>
+  );
+}
+
+/** Navigation whose addresses start with the open workspace's slug. */
+function WorkspaceNavigationProvider({ children }: { children: ReactNode }) {
+  const { currentWorkspace, workspaces, switchWorkspace } = useWorkspace();
+  const openWorkspace = useCallback(
+    (slug: string) => {
+      if (!workspaces.some((w) => w.slug === slug)) return false;
+      switchWorkspace(slug);
+      return true;
+    },
+    [workspaces, switchWorkspace],
+  );
+  return (
+    <NavigationProvider
+      workspaceSlug={currentWorkspace?.slug ?? null}
+      onWorkspaceFromLocation={openWorkspace}
+    >
+      {children}
+    </NavigationProvider>
   );
 }
 

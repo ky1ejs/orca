@@ -83,9 +83,46 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
   }),
 }));
 
-vi.mock('../../navigation/context.js', () => ({
-  useNavigation: () => ({ goToParent: mockGoToParent, navigate: mockNavigate }),
-}));
+// The open page, kept outside React so the mock can update it like the real provider does.
+const navStore = vi.hoisted(() => {
+  const first = { view: 'task', id: 'task-1' } as Record<string, unknown>;
+  let current = first;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    set(next: Record<string, unknown>) {
+      current = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    reset() {
+      current = first;
+    },
+  };
+});
+
+vi.mock('../../navigation/context.js', async () => {
+  const { useEffect, useSyncExternalStore } = await import('react');
+  return {
+    useNameCurrentPage: (names: Record<string, unknown> | null) => {
+      useEffect(() => {
+        if (names) navStore.set({ ...navStore.get(), ...names });
+      }, [names]);
+    },
+    useNavigation: () => ({
+      current: useSyncExternalStore(navStore.subscribe, navStore.get),
+      goToParent: mockGoToParent,
+      navigate: (state: Record<string, unknown>) => {
+        mockNavigate(state);
+        navStore.set(state);
+      },
+      replace: navStore.set,
+    }),
+  };
+});
 
 vi.mock('../../workspace/context.js', () => ({
   useWorkspace: () => ({ currentWorkspace: { id: 'ws-1', slug: 'test-ws' } }),
@@ -201,6 +238,7 @@ vi.mock('./TaskSubTaskList.js', () => ({
 };
 
 beforeEach(() => {
+  navStore.reset();
   mockTask = {
     id: 'task-1',
     title: 'Test Task',
@@ -503,6 +541,20 @@ describe('TaskDetail', () => {
     });
   });
 
+  describe('address', () => {
+    it('names the page by display ID and the task title once the task loads', async () => {
+      await importAndRender();
+
+      expect(navStore.get()).toMatchObject({
+        view: 'task',
+        id: 'task-1',
+        displayId: mockTask.displayId,
+        taskName: mockTask.title,
+      });
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('tabs', () => {
     it('opens on details and switches to the graph', async () => {
       await importAndRender();
@@ -538,9 +590,26 @@ describe('TaskDetail', () => {
       expect(screen.queryByTestId('task-graph-stub')).not.toBeInTheDocument();
     });
 
+    it('puts the tab in the address', async () => {
+      await importAndRender();
+      await userEvent.click(screen.getByTestId('task-detail-tab-graph'));
+
+      expect(mockNavigate).toHaveBeenCalledWith(
+        expect.objectContaining({ view: 'task', id: 'task-1', tab: 'graph' }),
+      );
+    });
+
+    it('opens on the graph when the address names it', async () => {
+      navStore.set({ view: 'task', id: 'task-1', tab: 'graph' });
+      await importAndRender();
+
+      expect(screen.getByTestId('task-graph-stub')).toHaveTextContent('graph of task-1');
+    });
+
     it('stays on the graph when another task opens', async () => {
       const { rerender } = await importAndRender();
       await userEvent.click(screen.getByTestId('task-detail-tab-graph'));
+      navStore.set({ view: 'task', id: 'task-2', tab: 'graph' });
 
       const { TaskDetail } = await import('./TaskDetail.js');
       const { PreferencesProvider } = await import('../../preferences/context.js');
