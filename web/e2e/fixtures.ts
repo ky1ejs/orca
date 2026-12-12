@@ -1,8 +1,5 @@
 import { chromium, test as base, type Page } from '@playwright/test';
 
-/** Where vite.e2e.config.ts serves the pages under e2e/. */
-export const E2E_ORIGIN = 'http://localhost:5175';
-
 /**
  * Pages open in Playwright's own Chromium. With ORCA_E2E_CDP_URL set, they
  * open in a browser that is already running with remote debugging on (such

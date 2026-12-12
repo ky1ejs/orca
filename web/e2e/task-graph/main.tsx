@@ -4,6 +4,7 @@ import { fromValue } from 'wonka';
 import '../../src/renderer/index.css';
 import { NavigationProvider } from '../../src/renderer/navigation/context.js';
 import { TaskGraphView } from '../../src/renderer/components/tasks/graph/TaskGraphView.js';
+import type { TaskGraphData } from '../../src/renderer/components/tasks/graph/graph-elements.js';
 import {
   TaskGraphEdgeKind,
   TaskPriority,
@@ -27,8 +28,8 @@ const edge = (kind: TaskGraphEdgeKind, source: string, target: string) => ({
   targetTaskId: target,
 });
 
-const taskGraph = {
-  __typename: 'TaskGraph' as const,
+const taskGraph: TaskGraphData = {
+  __typename: 'TaskGraph',
   rootTaskId: '1',
   truncated: false,
   nodes: [
@@ -47,9 +48,6 @@ const taskGraph = {
 const client = {
   executeQuery: () => fromValue({ data: { taskGraph }, stale: false, hasNext: false }),
 } as unknown as Client;
-
-const theme = new URLSearchParams(location.search).get('theme');
-if (theme) document.documentElement.classList.add(theme);
 
 createRoot(document.getElementById('root')!).render(
   <Provider value={client}>

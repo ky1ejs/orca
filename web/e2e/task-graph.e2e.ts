@@ -1,8 +1,11 @@
-import { E2E_ORIGIN, expect, test } from './fixtures.js';
+import { expect, test } from './fixtures.js';
+import { E2E_ORIGIN } from './origin.js';
 
 for (const theme of ['light', 'dark'] as const) {
   test(`the graph tab draws its tasks and links in ${theme} mode`, async ({ page }, testInfo) => {
-    await page.goto(`${E2E_ORIGIN}/e2e/task-graph/?theme=${theme}`);
+    // Orca follows the system's light or dark mode unless set otherwise.
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto(`${E2E_ORIGIN}/e2e/task-graph/`);
     const canvas = page.getByTestId('task-graph-canvas');
     await expect(canvas.locator('canvas').first()).toBeAttached();
 
