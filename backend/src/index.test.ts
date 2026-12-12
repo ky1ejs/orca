@@ -1385,7 +1385,36 @@ describe('server integration', () => {
     expect(JSON.parse(fetched.result.content[0].text)).toMatchObject({
       id: task.id,
       title: 'Remote MCP task',
+      blockingDecisions: [],
     });
+
+    // get_task shows the decisions that hold the task up.
+    const me = await gql(`{ me { id } }`, authToken);
+    const myId = (me.body.data as { me: { id: string } }).me.id;
+    const decisionRes = await callTool('create_decision', {
+      workspaceId,
+      question: 'Ship the remote MCP task?',
+      askerName: 'integration test',
+      deciderId: myId,
+      blockedTaskIds: [task.id],
+    });
+    const decision = JSON.parse(
+      ((await decisionRes.json()) as { result: { content: Array<{ text: string }> } }).result
+        .content[0].text,
+    ) as { id: string; displayId: string };
+    const blocked = (await (await callTool('get_task', { id: task.id })).json()) as {
+      result: { content: Array<{ text: string }> };
+    };
+    expect(JSON.parse(blocked.result.content[0].text).blockingDecisions).toEqual([
+      {
+        id: decision.id,
+        displayId: decision.displayId,
+        question: 'Ship the remote MCP task?',
+        status: 'OPEN',
+        decider: { id: myId, name: expect.any(String) },
+      },
+    ]);
+    await callTool('cancel_decision', { id: decision.id });
 
     // A user outside the workspace must not be able to read the task
     const otherLogin = await gql(

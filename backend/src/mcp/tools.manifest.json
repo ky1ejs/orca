@@ -411,7 +411,7 @@
   },
   {
     "name": "get_task",
-    "description": "Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required.",
+    "description": "Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first.",
     "inputSchema": {
       "type": "object",
       "properties": {
