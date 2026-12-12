@@ -11,17 +11,17 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   version:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.bump.outputs.version }}
       tag: ${{ steps.bump.outputs.tag }}
       should_release: ${{ steps.bump.outputs.should_release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -63,9 +63,11 @@ jobs:
   create-release:
     needs: version
     if: needs.version.outputs.should_release == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -89,19 +91,33 @@ jobs:
   build:
     needs: [version, create-release]
     if: needs.version.outputs.should_release == 'true'
-    runs-on: macos-latest
+    runs-on: macos-26
+    # The signing certificate and Apple credentials belong in this
+    # environment, restricted to main.
+    environment: release
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
         arch: [arm64, x64]
+    env:
+      # Native modules are built for the architecture being packaged, not the
+      # runner's (web/scripts/rebuild-native.mjs).
+      ORCA_NATIVE_ARCH: ${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           lfs: true
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
 
       - name: Set version in package.json
         run: |
@@ -112,13 +128,8 @@ jobs:
             fs.writeFileSync('web/package.json', JSON.stringify(pkg, null, 2) + '\n');
           "
 
-      - name: Install web dependencies
-        run: bun install
-        working-directory: web
-
-      - name: Generate GraphQL types
-        run: bun run codegen
-        working-directory: web
+      - name: Set up
+        run: scripts/setup web
 
       - name: Build Electron app
         run: bun run build
@@ -153,6 +164,12 @@ jobs:
             --publish never
         working-directory: web
 
+      # Nothing is uploaded unless both the zip and the DMG hold an app that is
+      # signed, notarized, accepted by Gatekeeper and built for this
+      # architecture.
+      - name: Verify release artifacts
+        run: scripts/engineering/verify-mac-release.sh web/dist-electron ${{ matrix.arch }}
+
       - name: Upload assets to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -177,28 +194,32 @@ jobs:
   finalize-release:
     needs: [version, build]
     if: always() && needs.version.outputs.should_release == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
     steps:
       - name: Check build results
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_RESULT: ${{ needs.build.result }}
         run: |
           TAG="${{ needs.version.outputs.tag }}"
           REPO="${{ github.repository }}"
 
-          # Check if any assets were uploaded
           ASSET_COUNT=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets | length')
-          echo "Assets uploaded: $ASSET_COUNT"
+          echo "Build result: $BUILD_RESULT. Assets uploaded: $ASSET_COUNT"
 
-          if [ "$ASSET_COUNT" -gt 0 ]; then
-            echo "has_assets=true" >> "$GITHUB_OUTPUT"
+          # Publish only when every architecture built and verified. A release
+          # missing one architecture would leave those users without an update.
+          if [ "$BUILD_RESULT" = "success" ] && [ "$ASSET_COUNT" -gt 0 ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_assets=false" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Merge architecture manifests
-        if: steps.check.outputs.has_assets == 'true'
+        if: steps.check.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -280,7 +301,7 @@ jobs:
           gh release delete-asset "$TAG" latest-mac-x64.yml --repo "$REPO" --yes || true
 
       - name: Publish release
-        if: steps.check.outputs.has_assets == 'true'
+        if: steps.check.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -305,12 +326,12 @@ jobs:
             --draft=false
 
       - name: Clean up failed release
-        if: steps.check.outputs.has_assets == 'false'
+        if: steps.check.outputs.publish == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ needs.version.outputs.tag }}"
           REPO="${{ github.repository }}"
 
-          echo "No assets uploaded — deleting draft release and tag"
+          echo "A build failed or uploaded nothing — deleting draft release and tag"
           gh release delete "$TAG" --repo "$REPO" --yes --cleanup-tag
