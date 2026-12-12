@@ -19,6 +19,7 @@ jobs:
       web-changed: ${{ steps.diff.outputs.web || github.event_name == 'push' }}
       backend-changed: ${{ steps.diff.outputs.backend || github.event_name == 'push' }}
       schema-changed: ${{ steps.diff.outputs.schema || github.event_name == 'push' }}
+      native-changed: ${{ steps.diff.outputs.native || github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -27,7 +28,7 @@ jobs:
         id: diff
         uses: ky1ejs/check-diff-paths-action@2cfd4a2f672d71a5e1d34145a524d7189afb6acb # v0.3.0
         with:
-          paths: '{"web": "^web/|^backend/src/schema/schema\\.graphql$", "backend": "^backend/", "schema": "^backend/src/schema/schema\\.graphql$"}'
+          paths: '{"web": "^web/|^backend/src/schema/schema\\.graphql$", "backend": "^backend/", "schema": "^backend/src/schema/schema\\.graphql$", "native": "^web/scripts/rebuild-native\\.mjs$|^web/package\\.json$|^web/bun\\.lock$|^\\.github/workflows/(ci|release)\\.yml$|^scripts/engineering/check-native-arch\\.sh$"}'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   engineering-checks:
@@ -47,6 +48,35 @@ jobs:
     needs: checks
     if: needs.checks.outputs.backend-changed == 'true'
     uses: ./.github/workflows/docker-backend.yml
+
+  # The Intel app is built on an Apple silicon runner, so its native modules
+  # are cross-built. Do that here, with no signing, so a mistake fails the PR
+  # rather than the release.
+  native-x64:
+    needs: checks
+    if: needs.checks.outputs.native-changed == 'true'
+    runs-on: macos-26
+    env:
+      ORCA_NATIVE_ARCH: x64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Set up for Intel
+        run: scripts/setup web
+
+      - name: Check native module architecture
+        run: scripts/engineering/check-native-arch.sh x64 web/node_modules/better-sqlite3 web/node_modules/node-pty
 
   labels:
     needs: checks
@@ -74,13 +104,13 @@ jobs:
         run: gh pr edit ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --add-label "graphql-schema"
 
   status:
-    needs: [checks, engineering-checks, validate-web, validate-backend, docker-backend, labels]
+    needs: [checks, engineering-checks, validate-web, validate-backend, docker-backend, native-x64, labels]
     if: always()
     runs-on: ubuntu-26.04
     steps:
       - name: Check results
         run: |
-          if [[ "${{ needs.checks.result }}" == "failure" || "${{ needs.engineering-checks.result }}" != "success" || "${{ needs.validate-web.result }}" == "failure" || "${{ needs.validate-backend.result }}" == "failure" || "${{ needs.docker-backend.result }}" == "failure" || "${{ needs.labels.result }}" == "failure" ]]; then
+          if [[ "${{ needs.checks.result }}" == "failure" || "${{ needs.engineering-checks.result }}" != "success" || "${{ needs.validate-web.result }}" == "failure" || "${{ needs.validate-backend.result }}" == "failure" || "${{ needs.docker-backend.result }}" == "failure" || "${{ needs.native-x64.result }}" == "failure" || "${{ needs.labels.result }}" == "failure" ]]; then
             echo "One or more jobs failed"
             exit 1
           fi
