@@ -48,20 +48,11 @@ bash "$verify" "${apps[0]}"
 # An app whose native modules are built for the other architecture passes
 # every check above and then fails to load them on a user's Mac.
 app=${apps[0]}
-failed=0
-check_arch() {
-  local archs
-  archs=$(lipo -archs "$1" 2>/dev/null) || { echo "FAIL: ${1#"$app"/}: not a Mach-O file"; failed=1; return; }
-  case " $archs " in
-    *" $want "*) echo "ok: ${1#"$app"/}: $archs" ;;
-    *) echo "FAIL: ${1#"$app"/}: built for $archs, not $want"; failed=1 ;;
-  esac
-}
-check_arch "$app/Contents/MacOS/$(basename "$app" .app)"
-# Modules built for this app live in build/Release. Packages' prebuilds/
-# folders hold one binary per platform on purpose, so they're skipped.
-while IFS= read -r module; do
-  check_arch "$module"
-done < <(find "$app/Contents/Resources/app.asar.unpacked" -path '*/build/Release/*.node')
-[ "$failed" = 0 ] || exit 1
+exe="$app/Contents/MacOS/$(basename "$app" .app)"
+archs=$(lipo -archs "$exe")
+case " $archs " in
+  *" $want "*) echo "ok: Contents/MacOS/$(basename "$exe"): $archs" ;;
+  *) echo "FAIL: Contents/MacOS/$(basename "$exe"): built for $archs, not $want"; exit 1 ;;
+esac
+bash "$here/check-native-arch.sh" "$2" "$app/Contents/Resources/app.asar.unpacked"
 echo "ok: ${dmgs[0]} contains a verified app"

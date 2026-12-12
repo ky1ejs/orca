@@ -2,7 +2,7 @@
 // Rebuilds native modules (better-sqlite3, node-pty) for Electron's Node ABI.
 
 import { execSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, rmSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,6 +27,14 @@ for (const mod of modules) {
   if (!existsSync(mod.dir)) {
     console.log(`Skipping ${mod.name} (not installed).`);
     continue;
+  }
+
+  // `bun install` compiled the module for this machine. When building for
+  // another architecture, remove that output so no host binary is packaged:
+  // prebuild-install replaces only the main .node file and leaves the rest
+  // (better-sqlite3's test_extension.node) built for the host.
+  if (arch !== process.arch) {
+    rmSync(resolve(mod.dir, 'build'), { recursive: true, force: true });
   }
 
   console.log(`Rebuilding ${mod.name} for Electron ${electronVersion} (${arch})...`);
