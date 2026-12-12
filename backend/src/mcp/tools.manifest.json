@@ -1,5 +1,43 @@
 [
   {
+    "name": "answer_decision",
+    "description": "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The decision ID, or its display ID such as ORCA-D3",
+          "type": "string"
+        },
+        "chosenOption": {
+          "description": "The key of the chosen option, such as A",
+          "type": "string"
+        },
+        "answer": {
+          "description": "The answer in the decider's words. Required when no option is chosen.",
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "cancel_decision",
+    "description": "Withdraw an open decision that no longer needs an answer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The decision ID, or its display ID such as ORCA-D3",
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "cancel_workspace_invitation",
     "description": "Cancel a pending invitation. Owners only.",
     "inputSchema": {
@@ -11,6 +49,76 @@
         }
       },
       "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "create_decision",
+    "description": "Ask a workspace member to make a decision. Records what is asked, who asks (a person, an agent or a bot), the member who answers it (the decider), the options with an optional recommendation, and the tasks that wait on the answer. The decider sees it in Orca under Decisions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "description": "The workspace ID",
+          "type": "string"
+        },
+        "question": {
+          "description": "What is being asked, as one question",
+          "type": "string"
+        },
+        "background": {
+          "description": "Markdown the decider needs to answer: what happened and what was tried",
+          "type": "string"
+        },
+        "options": {
+          "description": "The choices, in order. They get the keys A, B, C and so on.",
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "description": "The choice, in a few words",
+                "type": "string"
+              },
+              "consequence": {
+                "description": "What choosing it sets off",
+                "type": "string"
+              }
+            },
+            "required": ["title"]
+          }
+        },
+        "recommendedOption": {
+          "description": "The key of the option you recommend, such as A",
+          "type": "string"
+        },
+        "recommendationReason": {
+          "description": "Why you recommend it",
+          "type": "string"
+        },
+        "askerType": {
+          "description": "Who asks: AGENT (default), BOT, or PERSON for the signed-in user",
+          "type": "string",
+          "enum": ["PERSON", "AGENT", "BOT"]
+        },
+        "askerName": {
+          "description": "The agent or bot asking, such as a loop or a CI job. Required for AGENT and BOT; leave out for PERSON.",
+          "type": "string"
+        },
+        "deciderId": {
+          "description": "The user ID of the member who answers it, from list_workspace_members",
+          "type": "string"
+        },
+        "blockedTaskIds": {
+          "description": "IDs of tasks in the same workspace that wait on the answer",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["workspaceId", "question", "deciderId"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -242,6 +350,21 @@
     }
   },
   {
+    "name": "get_decision",
+    "description": "Get a decision: its question, options, recommendation, decider, status, answer and blocked tasks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The decision ID, or its display ID such as ORCA-D3",
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "get_docs",
     "description": "Get Orca documentation for configuring worktrees, hook scripts, and environment variables. Use this when you need to set up or troubleshoot `.orca/pre-terminal`, `.orca/bootstrap`, and `.orca/teardown` hooks in a repository.",
     "inputSchema": {
@@ -288,7 +411,7 @@
   },
   {
     "name": "get_task",
-    "description": "Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required.",
+    "description": "Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -368,6 +491,31 @@
         }
       },
       "required": ["sourceTaskId", "targetTaskId", "type"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "list_decisions",
+    "description": "List decisions, newest first. With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "description": "The workspace ID",
+          "type": "string"
+        },
+        "status": {
+          "description": "Which decisions to list (default OPEN)",
+          "type": "string",
+          "enum": ["OPEN", "ANSWERED", "CANCELLED", "ALL"]
+        },
+        "first": {
+          "description": "At most this many, newest first (default 50)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -558,6 +706,21 @@
     }
   },
   {
+    "name": "reopen_decision",
+    "description": "Open an answered or cancelled decision again, for example when the answer was unclear. Its answer is cleared; the decision's activity keeps it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The decision ID, or its display ID such as ORCA-D3",
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "respond_to_invitation",
     "description": "Accept or decline an invitation addressed to you. Accepting adds you to the workspace with the invited role.",
     "inputSchema": {
@@ -662,6 +825,74 @@
         "id": {
           "description": "The relationship ID to remove",
           "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "update_decision",
+    "description": "Change an open decision. Answered and cancelled decisions cannot be changed; reopen one first. New options replace all the old ones and clear the recommendation unless you give recommendedOption too.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The decision ID, or its display ID such as ORCA-D3",
+          "type": "string"
+        },
+        "question": {
+          "description": "The new question",
+          "type": "string"
+        },
+        "background": {
+          "description": "The new background, in Markdown",
+          "type": "string"
+        },
+        "options": {
+          "description": "The choices, in order. They get the keys A, B, C and so on.",
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "description": "The choice, in a few words",
+                "type": "string"
+              },
+              "consequence": {
+                "description": "What choosing it sets off",
+                "type": "string"
+              }
+            },
+            "required": ["title"]
+          }
+        },
+        "recommendedOption": {
+          "description": "The key of the recommended option; an empty string clears it",
+          "type": "string"
+        },
+        "recommendationReason": {
+          "description": "Why it is recommended",
+          "type": "string"
+        },
+        "deciderId": {
+          "description": "The user ID of the new decider. Only the member who filed it or its decider can change this.",
+          "type": "string"
+        },
+        "addBlockedTaskIds": {
+          "description": "IDs of tasks that now wait on the answer",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "removeBlockedTaskIds": {
+          "description": "IDs of tasks that no longer wait on it",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": ["id"],

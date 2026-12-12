@@ -19,6 +19,7 @@ import { auditEventResolvers } from './audit-event.js';
 import { apiKeyResolvers } from './api-key.js';
 import { taskAttachmentResolvers } from './task-attachment.js';
 import { taskGraphQueryResolvers } from './task-graph.js';
+import { decisionResolvers } from './decision.js';
 import {
   taskRelationshipFieldResolvers,
   taskRelationshipMutationResolvers,
@@ -47,6 +48,7 @@ const resolvers: Resolvers = {
     ...taskGraphQueryResolvers,
     ...apiKeyResolvers.Query,
     ...taskAttachmentResolvers.Query,
+    ...decisionResolvers.Query,
   },
   Mutation: {
     ...authResolvers.Mutation,
@@ -61,11 +63,13 @@ const resolvers: Resolvers = {
     ...pullRequestMutationResolvers,
     ...taskRelationshipMutationResolvers,
     ...apiKeyResolvers.Mutation,
+    ...decisionResolvers.Mutation,
   },
   Subscription: {
     ...initiativeResolvers.Subscription,
     ...projectResolvers.Subscription,
     ...taskResolvers.Subscription,
+    ...decisionResolvers.Subscription,
   },
   Workspace: workspaceResolvers.Workspace,
   Initiative: {
@@ -82,7 +86,9 @@ const resolvers: Resolvers = {
     ...taskRelationshipFieldResolvers,
     ...auditEventResolvers.Task,
     ...taskAttachmentResolvers.Task,
+    ...decisionResolvers.Task,
   },
+  Decision: decisionResolvers.Decision,
   TaskRelationship: taskRelationshipTypeResolvers,
   AuditEvent: auditEventResolvers.AuditEvent,
   ApiKey: apiKeyResolvers.ApiKey,

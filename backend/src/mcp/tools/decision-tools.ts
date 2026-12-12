@@ -1,0 +1,250 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import * as z from 'zod/v4';
+import { type McpToolsDeps, flagExternalTasks, runGraphqlTool, toolError } from './helpers.js';
+
+// This file is the same in backend/src/mcp/tools/ and web/src/shared/hooks/mcp-tools/.
+
+const DECISION_FIELDS = `id displayId number question background status
+  options { key title consequence } recommendedOption recommendationReason
+  askedBy { type name user { id name } } decider { id name }
+  chosenOption answer answeredBy { id name } answeredAt
+  blockedTasks { id displayId title status isExternal }
+  workspace { id slug } createdAt updatedAt`;
+
+const DECISION_LIST_FIELDS = `id displayId question status askedBy { type name } decider { id name }
+  chosenOption answeredAt blockedTasks { id displayId } workspace { id slug } createdAt`;
+
+const DECISION_ID = z.string().describe('The decision ID, or its display ID such as ORCA-D3');
+
+const OPTIONS = z
+  .array(
+    z.object({
+      title: z.string().describe('The choice, in a few words'),
+      consequence: z.string().optional().describe('What choosing it sets off'),
+    }),
+  )
+  .max(10)
+  .describe('The choices, in order. They get the keys A, B, C and so on.');
+
+const presentDecision = (value: unknown) => flagExternalTasks(value);
+
+export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): void {
+  // ── create_decision ───────────────────────────────────────────────────
+  server.registerTool(
+    'create_decision',
+    {
+      description:
+        'Ask a workspace member to make a decision. Records what is asked, who asks (a person, an agent or a bot), the member who answers it (the decider), the options with an optional recommendation, and the tasks that wait on the answer. The decider sees it in Orca under Decisions.',
+      inputSchema: {
+        workspaceId: z.string().describe('The workspace ID'),
+        question: z.string().describe('What is being asked, as one question'),
+        background: z
+          .string()
+          .optional()
+          .describe('Markdown the decider needs to answer: what happened and what was tried'),
+        options: OPTIONS.optional(),
+        recommendedOption: z
+          .string()
+          .optional()
+          .describe('The key of the option you recommend, such as A'),
+        recommendationReason: z.string().optional().describe('Why you recommend it'),
+        askerType: z
+          .enum(['PERSON', 'AGENT', 'BOT'])
+          .optional()
+          .describe('Who asks: AGENT (default), BOT, or PERSON for the signed-in user'),
+        askerName: z
+          .string()
+          .optional()
+          .describe(
+            'The agent or bot asking, such as a loop or a CI job. Required for AGENT and BOT; leave out for PERSON.',
+          ),
+        deciderId: z
+          .string()
+          .describe('The user ID of the member who answers it, from list_workspace_members'),
+        blockedTaskIds: z
+          .array(z.string())
+          .optional()
+          .describe('IDs of tasks in the same workspace that wait on the answer'),
+      },
+    },
+    async ({ askerType, ...input }) =>
+      runGraphqlTool(
+        deps,
+        'create decision',
+        `mutation CreateDecision($input: CreateDecisionInput!) { createDecision(input: $input) { ${DECISION_FIELDS} } }`,
+        { input: { ...input, askerType: askerType ?? 'AGENT' } },
+        'createDecision',
+        presentDecision,
+      ),
+  );
+
+  // ── get_decision ──────────────────────────────────────────────────────
+  server.registerTool(
+    'get_decision',
+    {
+      description:
+        'Get a decision: its question, options, recommendation, decider, status, answer and blocked tasks.',
+      inputSchema: { id: DECISION_ID },
+    },
+    async ({ id }) =>
+      runGraphqlTool(
+        deps,
+        'get decision',
+        `query Decision($id: ID!) { decision(id: $id) { ${DECISION_FIELDS} } }`,
+        { id },
+        'decision',
+        presentDecision,
+      ),
+  );
+
+  // ── list_decisions ────────────────────────────────────────────────────
+  server.registerTool(
+    'list_decisions',
+    {
+      description:
+        "List decisions, newest first. With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace.",
+      inputSchema: {
+        workspaceId: z.string().optional().describe('The workspace ID'),
+        status: z
+          .enum(['OPEN', 'ANSWERED', 'CANCELLED', 'ALL'])
+          .optional()
+          .describe('Which decisions to list (default OPEN)'),
+        first: z
+          .number()
+          .int()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe('At most this many, newest first (default 50)'),
+      },
+    },
+    async ({ workspaceId, status, first }) => {
+      const filter = status === 'ALL' ? null : (status ?? 'OPEN');
+      return workspaceId
+        ? runGraphqlTool(
+            deps,
+            'list decisions',
+            `query Decisions($workspaceId: ID!, $status: DecisionStatus, $first: Int) { decisions(workspaceId: $workspaceId, status: $status, first: $first) { ${DECISION_LIST_FIELDS} } }`,
+            { workspaceId, status: filter, first },
+            'decisions',
+          )
+        : runGraphqlTool(
+            deps,
+            'list decisions',
+            `query MyDecisions($status: DecisionStatus, $first: Int) { myDecisions(status: $status, first: $first) { ${DECISION_LIST_FIELDS} } }`,
+            { status: filter, first },
+            'myDecisions',
+          );
+    },
+  );
+
+  // ── update_decision ───────────────────────────────────────────────────
+  server.registerTool(
+    'update_decision',
+    {
+      description:
+        'Change an open decision. Answered and cancelled decisions cannot be changed; reopen one first. New options replace all the old ones and clear the recommendation unless you give recommendedOption too.',
+      inputSchema: {
+        id: DECISION_ID,
+        question: z.string().optional().describe('The new question'),
+        background: z.string().optional().describe('The new background, in Markdown'),
+        options: OPTIONS.optional(),
+        recommendedOption: z
+          .string()
+          .optional()
+          .describe('The key of the recommended option; an empty string clears it'),
+        recommendationReason: z.string().optional().describe('Why it is recommended'),
+        deciderId: z
+          .string()
+          .optional()
+          .describe(
+            'The user ID of the new decider. Only the member who filed it or its decider can change this.',
+          ),
+        addBlockedTaskIds: z
+          .array(z.string())
+          .optional()
+          .describe('IDs of tasks that now wait on the answer'),
+        removeBlockedTaskIds: z
+          .array(z.string())
+          .optional()
+          .describe('IDs of tasks that no longer wait on it'),
+      },
+    },
+    async ({ id, ...input }) => {
+      if (Object.values(input).every((value) => value === undefined)) {
+        return toolError('Provide at least one field to change.');
+      }
+      return runGraphqlTool(
+        deps,
+        'update decision',
+        `mutation UpdateDecision($id: ID!, $input: UpdateDecisionInput!) { updateDecision(id: $id, input: $input) { ${DECISION_FIELDS} } }`,
+        { id, input },
+        'updateDecision',
+        presentDecision,
+      );
+    },
+  );
+
+  // ── answer_decision ───────────────────────────────────────────────────
+  server.registerTool(
+    'answer_decision',
+    {
+      description:
+        "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them.",
+      inputSchema: {
+        id: DECISION_ID,
+        chosenOption: z.string().optional().describe('The key of the chosen option, such as A'),
+        answer: z
+          .string()
+          .optional()
+          .describe("The answer in the decider's words. Required when no option is chosen."),
+      },
+    },
+    async ({ id, chosenOption, answer }) =>
+      runGraphqlTool(
+        deps,
+        'answer decision',
+        `mutation AnswerDecision($id: ID!, $input: AnswerDecisionInput!) { answerDecision(id: $id, input: $input) { ${DECISION_FIELDS} } }`,
+        { id, input: { chosenOption, answer } },
+        'answerDecision',
+        presentDecision,
+      ),
+  );
+
+  // ── cancel_decision ───────────────────────────────────────────────────
+  server.registerTool(
+    'cancel_decision',
+    {
+      description: 'Withdraw an open decision that no longer needs an answer.',
+      inputSchema: { id: DECISION_ID },
+    },
+    async ({ id }) =>
+      runGraphqlTool(
+        deps,
+        'cancel decision',
+        `mutation CancelDecision($id: ID!) { cancelDecision(id: $id) { ${DECISION_FIELDS} } }`,
+        { id },
+        'cancelDecision',
+        presentDecision,
+      ),
+  );
+
+  // ── reopen_decision ───────────────────────────────────────────────────
+  server.registerTool(
+    'reopen_decision',
+    {
+      description:
+        "Open an answered or cancelled decision again, for example when the answer was unclear. Its answer is cleared; the decision's activity keeps it.",
+      inputSchema: { id: DECISION_ID },
+    },
+    async ({ id }) =>
+      runGraphqlTool(
+        deps,
+        'reopen decision',
+        `mutation ReopenDecision($id: ID!) { reopenDecision(id: $id) { ${DECISION_FIELDS} } }`,
+        { id },
+        'reopenDecision',
+        presentDecision,
+      ),
+  );
+}

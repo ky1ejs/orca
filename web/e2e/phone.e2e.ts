@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
 import { expect, test } from './fixtures.js';
 import { PHONE_ORIGIN } from './origin.js';
 import { saveRecording, useFakeBackend } from './phone/fake-backend.js';
@@ -17,21 +17,27 @@ test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
 if (process.env.ORCA_E2E_RECORD_BACKEND) test.describe.configure({ mode: 'serial' });
 
 let missingFixtures: string[] = [];
+let cdp: CDPSession | undefined;
 
 test.beforeEach(async ({ page }) => {
   // A browser attached over CDP ignores test.use's viewport.
   await page.setViewportSize(PHONE);
   // Nor does it emulate a touch screen, which the app's (pointer: coarse)
   // rules need: 16px fields, bigger tap areas, controls shown without hover.
-  const cdp = await page.context().newCDPSession(page);
+  cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   missingFixtures = await useFakeBackend(page);
 });
 
 test.afterEach(async ({ page }) => {
   // A browser attached over CDP keeps one page for every test, so drop this
-  // test's routes before the next one adds its own.
+  // test's routes, phone size and touch screen before the next test, in any
+  // file, starts.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await cdp?.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await cdp?.send('Emulation.clearDeviceMetricsOverride');
+  await cdp?.detach();
+  cdp = undefined;
   // A page that asked for something the recording lacks was tested half
   // loaded. Record again (web/AGENTS.md, "Phone checks").
   expect(missingFixtures, 'operations missing from graphql-fixtures.json').toEqual([]);

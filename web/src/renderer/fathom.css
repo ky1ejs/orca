@@ -642,6 +642,20 @@
   --tw-prose-pre-code: var(--fg);
 }
 
+/* The typography plugin decorates text with characters the author never
+ * wrote: backticks around inline code and quote marks around blockquotes.
+ * Show what was written. */
+.prose code::before,
+.prose code::after,
+.prose blockquote p::before,
+.prose blockquote p::after {
+  content: none;
+}
+
+.prose blockquote {
+  font-style: normal;
+}
+
 /* -------------------------------------------------------------------
  * Spacing Reference (not CSS variables — uses Tailwind's default scale)
  *

@@ -1036,6 +1036,320 @@ describe('server integration', () => {
     );
   });
 
+  it('keeps decisions: asked by an agent, answered by the decider only, reopened and cancelled', async () => {
+    type Result<T> = {
+      data?: T;
+      errors?: Array<{ message: string; extensions?: { code?: string } }>;
+    };
+    const run = async <T>(token: string, query: string, variables: Record<string, unknown> = {}) =>
+      (await gql(query, token, { operationName: 'Op', variables })).body as Result<T>;
+    const fields = `id displayId number question status options { key title consequence }
+      recommendedOption recommendationReason chosenOption answer answeredAt
+      askedBy { type name user { id } } decider { id } answeredBy { id } blockedTasks { id }`;
+    type DecisionData = {
+      id: string;
+      displayId: string;
+      status: string;
+      options: Array<{ key: string; title: string; consequence: string | null }>;
+      recommendedOption: string | null;
+      chosenOption: string | null;
+      answer: string | null;
+      answeredAt: string | null;
+      askedBy: { type: string; name: string; user: { id: string } | null };
+      decider: { id: string };
+      answeredBy: { id: string } | null;
+      blockedTasks: Array<{ id: string }>;
+    };
+
+    // A separate workspace, so adding a member doesn't change the shared one.
+    const slug = 'decision-room';
+    const ws = await run<{ createWorkspace: { id: string } }>(
+      authToken,
+      `mutation Op($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }`,
+      { input: { name: 'Decision room', slug } },
+    );
+    const roomId = ws.data!.createWorkspace.id;
+    try {
+      const added = await run<{ addMember: { invitation?: { id: string } } }>(
+        authToken,
+        `mutation Op($input: AddMemberInput!) {
+          addMember(input: $input) {
+            ... on MemberAdded { member { id } }
+            ... on InvitationCreated { invitation { id } }
+          }
+        }`,
+        { input: { workspaceId: roomId, email: 'other@orca.local', role: 'MEMBER' } },
+      );
+      const otherToken = await loginAs('other@orca.local');
+      if (added.data!.addMember.invitation) {
+        await run(otherToken, `mutation Op($id: ID!) { acceptInvitation(id: $id) { id } }`, {
+          id: added.data!.addMember.invitation.id,
+        });
+      }
+      const meId = (await run<{ me: { id: string } }>(authToken, `query Op { me { id } }`)).data!.me
+        .id;
+      const otherId = (await run<{ me: { id: string } }>(otherToken, `query Op { me { id } }`))
+        .data!.me.id;
+      const task = (
+        await run<{ createTask: { id: string } }>(
+          authToken,
+          `mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id } }`,
+          { input: { workspaceId: roomId, title: 'Waits on a decision' } },
+        )
+      ).data!.createTask;
+
+      const create = (input: Record<string, unknown>) =>
+        run<{ createDecision: DecisionData }>(
+          authToken,
+          `mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { ${fields} } }`,
+          { input: { workspaceId: roomId, deciderId: otherId, ...input } },
+        );
+
+      const nameless = await create({ question: 'Which?', askerType: 'AGENT' });
+      expect(nameless.errors?.[0]?.message).toBe('An agent asker needs askerName');
+      const namedPerson = await create({ question: 'Which?', askerName: 'Someone else' });
+      expect(namedPerson.errors?.[0]?.message).toBe(
+        'askerName is only for an agent or bot; a person asker is the account filing it',
+      );
+      const outsiderDecider = await run(
+        authToken,
+        `mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { id } }`,
+        { input: { workspaceId, question: 'Which?', deciderId: otherId } },
+      );
+      expect(outsiderDecider.errors?.[0]?.message).toBe(
+        'The decider must be a member of the workspace',
+      );
+
+      const made = await create({
+        question: '  Ship the beta to everyone?  ',
+        options: [
+          { title: 'Ship now', consequence: 'Everyone gets it today' },
+          { title: 'Wait a week' },
+        ],
+        recommendedOption: 'b',
+        recommendationReason: 'Two crashes are still open',
+        askerType: 'AGENT',
+        askerName: 'Pillar loop',
+        blockedTaskIds: [task.id, task.id],
+      });
+      expect(made.errors).toBeUndefined();
+      const decision = made.data!.createDecision;
+      expect(decision).toMatchObject({
+        displayId: 'DECISION-ROOM-D1',
+        status: 'OPEN',
+        options: [
+          { key: 'A', title: 'Ship now', consequence: 'Everyone gets it today' },
+          { key: 'B', title: 'Wait a week', consequence: null },
+        ],
+        recommendedOption: 'B',
+        askedBy: { type: 'AGENT', name: 'Pillar loop', user: { id: meId } },
+        decider: { id: otherId },
+        answeredBy: null,
+        blockedTasks: [{ id: task.id }],
+      });
+      expect(made.data!.createDecision).toHaveProperty('question', 'Ship the beta to everyone?');
+
+      // Found by its display ID, in any case, and from the task it blocks.
+      const byDisplayId = await run<{ decision: { id: string } }>(
+        otherToken,
+        `query Op($id: ID!) { decision(id: $id) { id } }`,
+        { id: 'decision-room-d1' },
+      );
+      expect(byDisplayId.data!.decision.id).toBe(decision.id);
+      const blocking = await run<{ task: { blockingDecisions: Array<{ id: string }> } }>(
+        authToken,
+        `query Op($id: ID!) { task(id: $id) { blockingDecisions { id } } }`,
+        { id: task.id },
+      );
+      expect(blocking.data!.task.blockingDecisions).toEqual([{ id: decision.id }]);
+
+      // The MCP tools reach the same decision.
+      const mcp = await fetch(`http://127.0.0.1:${TEST_PORT}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${otherToken}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'list_decisions', arguments: {} },
+        }),
+      });
+      const listed = (await mcp.json()) as { result: { content: Array<{ text: string }> } };
+      expect(JSON.parse(listed.result.content[0].text)).toContainEqual(
+        expect.objectContaining({ displayId: 'DECISION-ROOM-D1', status: 'OPEN' }),
+      );
+
+      const mine = async (token: string, status?: string) =>
+        (
+          await run<{ myDecisions: Array<{ id: string }> }>(
+            token,
+            `query Op($status: DecisionStatus) { myDecisions(status: $status) { id } }`,
+            status === undefined ? {} : { status },
+          )
+        ).data!.myDecisions.map((d) => d.id);
+      expect(await mine(otherToken)).toContain(decision.id);
+      expect(await mine(authToken)).not.toContain(decision.id);
+
+      const update = (input: Record<string, unknown>) =>
+        run<{ updateDecision: DecisionData }>(
+          authToken,
+          `mutation Op($id: ID!, $input: UpdateDecisionInput!) { updateDecision(id: $id, input: $input) { ${fields} } }`,
+          { id: decision.id, input },
+        );
+      // The recommended option goes with the options that replace it.
+      const fewer = await update({
+        options: [{ title: 'Ship now' }],
+        removeBlockedTaskIds: [task.id],
+      });
+      expect(fewer.errors).toBeUndefined();
+      expect(fewer.data!.updateDecision).toMatchObject({
+        options: [{ key: 'A', title: 'Ship now' }],
+        recommendedOption: null,
+        blockedTasks: [],
+      });
+      expect((await update({ recommendedOption: 'C' })).errors?.[0]?.message).toBe(
+        'recommendedOption must be one of the option keys: A',
+      );
+      const again = await update({
+        options: [{ title: 'Ship now' }, { title: 'Wait a week' }],
+        recommendedOption: 'B',
+        addBlockedTaskIds: [task.id],
+      });
+      expect(again.data!.updateDecision).toMatchObject({
+        recommendedOption: 'B',
+        blockedTasks: [{ id: task.id }],
+      });
+      // New options clear the recommendation even when its key is still there,
+      // because B may now be another option.
+      const reordered = await update({
+        options: [{ title: 'Wait a week' }, { title: 'Ship now' }],
+      });
+      expect(reordered.data!.updateDecision).toMatchObject({
+        recommendedOption: null,
+        recommendationReason: null,
+      });
+
+      // Only the member who filed a decision or its decider can hand it on.
+      const theirs = (
+        await run<{ createDecision: DecisionData }>(
+          otherToken,
+          `mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { ${fields} } }`,
+          { input: { workspaceId: roomId, deciderId: otherId, question: 'Rename the room?' } },
+        )
+      ).data!.createDecision;
+      const takeover = await run(
+        authToken,
+        `mutation Op($id: ID!, $input: UpdateDecisionInput!) { updateDecision(id: $id, input: $input) { id } }`,
+        { id: theirs.id, input: { deciderId: meId } },
+      );
+      expect(takeover.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+      const theirsAnswered = await run(
+        otherToken,
+        `mutation Op($id: ID!, $input: AnswerDecisionInput!) { answerDecision(id: $id, input: $input) { id } }`,
+        { id: theirs.id, input: { answer: 'Not yet' } },
+      );
+      expect(theirsAnswered.errors).toBeUndefined();
+
+      const answer = (token: string, input: Record<string, unknown>) =>
+        run<{ answerDecision: DecisionData }>(
+          token,
+          `mutation Op($id: ID!, $input: AnswerDecisionInput!) { answerDecision(id: $id, input: $input) { ${fields} } }`,
+          { id: decision.id, input },
+        );
+      expect((await answer(authToken, { chosenOption: 'A' })).errors?.[0]?.extensions?.code).toBe(
+        'FORBIDDEN',
+      );
+      expect((await answer(otherToken, {})).errors?.[0]?.message).toBe(
+        'Choose an option or give an answer',
+      );
+      expect((await answer(otherToken, { chosenOption: 'C' })).errors?.[0]?.message).toBe(
+        'chosenOption must be one of the option keys: A, B',
+      );
+      const answered = await answer(otherToken, { chosenOption: 'a', answer: 'Ship it' });
+      expect(answered.data!.answerDecision).toMatchObject({
+        status: 'ANSWERED',
+        chosenOption: 'A',
+        answer: 'Ship it',
+        answeredBy: { id: otherId },
+      });
+      expect(answered.data!.answerDecision.answeredAt).not.toBeNull();
+      expect(await mine(otherToken)).not.toContain(decision.id);
+      // Answered decisions come newest answer first, though D1 was filed first.
+      const answeredIds = await mine(otherToken, 'ANSWERED');
+      expect(answeredIds.indexOf(decision.id)).toBe(0);
+      expect(answeredIds).toContain(theirs.id);
+      expect((await update({ question: 'Too late' })).errors?.[0]?.message).toBe(
+        'Only an open decision can be changed; this one is ANSWERED',
+      );
+      expect((await answer(otherToken, { chosenOption: 'B' })).errors?.[0]?.message).toBe(
+        'Only an open decision can be answered; this one is ANSWERED',
+      );
+
+      // Reopening clears the answer; the activity keeps it.
+      const reopened = await run<{ reopenDecision: DecisionData }>(
+        authToken,
+        `mutation Op($id: ID!) { reopenDecision(id: $id) { ${fields} } }`,
+        { id: decision.id },
+      );
+      expect(reopened.data!.reopenDecision).toMatchObject({
+        status: 'OPEN',
+        chosenOption: null,
+        answer: null,
+        answeredBy: null,
+        answeredAt: null,
+      });
+      // Audit events are written after the response, so wait for the last one.
+      await expect
+        .poll(async () => {
+          const res = await run<{
+            decision: {
+              activity: { edges: Array<{ node: { changes: Array<{ field: string }> } }> };
+            };
+          }>(
+            authToken,
+            `query Op($id: ID!) { decision(id: $id) { activity { edges { node { changes { field oldValue } } } } } }`,
+            { id: decision.id },
+          );
+          return res.data!.decision.activity.edges.flatMap((e) => e.node.changes);
+        })
+        .toContainEqual({ field: 'answer', oldValue: 'Ship it' });
+
+      const cancelled = await run<{ cancelDecision: DecisionData }>(
+        authToken,
+        `mutation Op($id: ID!) { cancelDecision(id: $id) { status } }`,
+        { id: decision.id },
+      );
+      expect(cancelled.data!.cancelDecision.status).toBe('CANCELLED');
+      expect(await mine(otherToken)).not.toContain(decision.id);
+
+      // Someone outside the workspace can't see it, by either ID.
+      const outsider = await run(
+        authToken,
+        `mutation Op($id: ID!, $userId: ID!) { removeMember(workspaceId: $id, userId: $userId) }`,
+        { id: roomId, userId: otherId },
+      );
+      expect(outsider.errors).toBeUndefined();
+      for (const id of [decision.id, 'DECISION-ROOM-D1']) {
+        const hidden = await run(otherToken, `query Op($id: ID!) { decision(id: $id) { id } }`, {
+          id,
+        });
+        expect(hidden.errors?.[0]?.message).toBe('Decision not found');
+      }
+      // A number too big for the column is simply not found.
+      const huge = await run(authToken, `query Op($id: ID!) { decision(id: $id) { id } }`, {
+        id: 'DECISION-ROOM-D99999999999',
+      });
+      expect(huge.errors?.[0]?.message).toBe('Decision not found');
+      expect(await mine(otherToken, 'CANCELLED')).not.toContain(decision.id);
+    } finally {
+      await run(authToken, `mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });
+    }
+  });
+
   it('serves MCP tools over /mcp as the authenticated user', async () => {
     const callTool = async (name: string, args: Record<string, unknown>, token = authToken) => {
       const res = await fetch(`http://127.0.0.1:${TEST_PORT}/mcp`, {
@@ -1071,7 +1385,36 @@ describe('server integration', () => {
     expect(JSON.parse(fetched.result.content[0].text)).toMatchObject({
       id: task.id,
       title: 'Remote MCP task',
+      blockingDecisions: [],
     });
+
+    // get_task shows the decisions that hold the task up.
+    const me = await gql(`{ me { id } }`, authToken);
+    const myId = (me.body.data as { me: { id: string } }).me.id;
+    const decisionRes = await callTool('create_decision', {
+      workspaceId,
+      question: 'Ship the remote MCP task?',
+      askerName: 'integration test',
+      deciderId: myId,
+      blockedTaskIds: [task.id],
+    });
+    const decision = JSON.parse(
+      ((await decisionRes.json()) as { result: { content: Array<{ text: string }> } }).result
+        .content[0].text,
+    ) as { id: string; displayId: string };
+    const blocked = (await (await callTool('get_task', { id: task.id })).json()) as {
+      result: { content: Array<{ text: string }> };
+    };
+    expect(JSON.parse(blocked.result.content[0].text).blockingDecisions).toEqual([
+      {
+        id: decision.id,
+        displayId: decision.displayId,
+        question: 'Ship the remote MCP task?',
+        status: 'OPEN',
+        decider: { id: myId, name: expect.any(String) },
+      },
+    ]);
+    await callTool('cancel_decision', { id: decision.id });
 
     // A user outside the workspace must not be able to read the task
     const otherLogin = await gql(

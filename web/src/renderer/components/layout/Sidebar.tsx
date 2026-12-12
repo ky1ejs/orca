@@ -10,12 +10,14 @@ import {
   Target,
   User,
   GitFork,
+  Scale,
   X,
 } from 'lucide-react';
 import { useNavigation } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { useMyTasks } from '../../hooks/useMyTasks.js';
+import { useMyOpenDecisions } from '../../hooks/useGraphQL.js';
 import { StatusIcon } from '../shared/StatusIcon.js';
 import { SidebarSkeleton } from './Skeleton.js';
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher.js';
@@ -194,6 +196,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
   const standaloneProjects = allProjects.filter((p) => !p.initiativeId);
   const activeTaskId = current.view === 'task' ? current.id : undefined;
   const { count: myTaskCount } = useMyTasks();
+  const myDecisionCount = useMyOpenDecisions().data?.myDecisions.length ?? 0;
 
   // Preserve last-known projects/inbox so active terminals don't disappear
   // while workspace data is being refetched after cache invalidation.
@@ -320,6 +323,28 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
             {myTaskCount > 0 && (
               <span className="text-label-xs text-fg-faint bg-surface-inset rounded-full px-1.5 py-0.5">
                 {myTaskCount}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => navigate({ view: 'decisions' })}
+            className={`w-full text-left px-3 py-1.5 text-body-sm rounded transition-colors flex items-center justify-between ${
+              current.view === 'decisions' || current.view === 'decision'
+                ? 'bg-surface-inset text-fg'
+                : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
+            }`}
+            data-testid="sidebar-decisions-btn"
+          >
+            <span className="flex items-center gap-1.5">
+              <Scale className={iconSize.sm} />
+              Decisions
+            </span>
+            {myDecisionCount > 0 && (
+              <span
+                className="text-label-xs text-fg-faint bg-surface-inset rounded-full px-1.5 py-0.5"
+                title="Decisions waiting on you"
+              >
+                {myDecisionCount}
               </span>
             )}
           </button>

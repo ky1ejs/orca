@@ -23,6 +23,7 @@ const TASK_DETAIL_FIELDS = `
   labels { id name color }
   pullRequests { id number title url status reviewStatus repository headBranch draft }
   relationships { id displayType relatedTask { id displayId title status isExternal } }
+  blockingDecisions { id displayId question status decider { id name } }
   parent { id displayId title status isExternal }
   subTasks { id displayId title status isExternal }
   isExternal
@@ -78,7 +79,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'get_task',
     {
       description:
-        'Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required.',
+        'Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first.',
       inputSchema: {
         id: z.string().optional().describe('Task UUID'),
         displayId: z.string().optional().describe('Task display ID (e.g. ORCA-123)'),

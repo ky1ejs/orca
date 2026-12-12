@@ -1,0 +1,590 @@
+import { GraphQLError } from 'graphql';
+import type {
+  Decision,
+  DecisionStatus,
+  Prisma,
+  PrismaClient,
+  Task,
+  Workspace,
+} from '@prisma/client';
+import type {
+  DecisionResolvers,
+  MutationResolvers,
+  QueryResolvers,
+  SubscriptionResolvers,
+  TaskResolvers,
+} from '../__generated__/graphql.js';
+import type { ServerContext } from '../context.js';
+import { requireWorkspaceAccess, workspaceScopedSubscription } from '../auth/workspace.js';
+import { recordAuditEvent } from '../audit/record-event.js';
+import { invalidInput } from './errors.js';
+import { queryAuditEvents } from './audit-event.js';
+
+/** A choice as stored in `Decision.options`. */
+interface DecisionOption {
+  key: string;
+  title: string;
+  consequence: string | null;
+}
+
+type AuditChange = { field: string; oldValue: string | null; newValue: string | null };
+
+const MAX_OPTIONS = 10;
+const MAX_QUESTION_LENGTH = 2_000;
+const MAX_BACKGROUND_LENGTH = 50_000;
+const MAX_OPTION_TITLE_LENGTH = 300;
+const MAX_OPTION_CONSEQUENCE_LENGTH = 2_000;
+const MAX_ASKER_NAME_LENGTH = 100;
+const MAX_REASON_LENGTH = 5_000;
+const MAX_ANSWER_LENGTH = 20_000;
+const MAX_BLOCKED_TASKS = 50;
+const MAX_LIST_SIZE = 200;
+
+/** How many decisions a list returns: `first`, kept between 1 and MAX_LIST_SIZE. */
+function listSize(first: number | null | undefined): number {
+  return Math.min(Math.max(first ?? 50, 1), MAX_LIST_SIZE);
+}
+
+/** A decision's display ID: the workspace slug, "-D" and its number, such as ORCA-D3. */
+const DISPLAY_ID = /^([a-z0-9][a-z0-9-]*[a-z0-9])-d(\d+)$/i;
+/** Decision numbers are a Postgres INT; a bigger number in a display ID names no decision. */
+const MAX_DECISION_NUMBER = 2_147_483_647;
+
+function decisionDisplayId(workspaceSlug: string, number: number): string {
+  return `${workspaceSlug.toUpperCase()}-D${number}`;
+}
+
+/** The stored options. Decisions only ever store what `toOptions` returns. */
+function readOptions(decision: Pick<Decision, 'options'>): DecisionOption[] {
+  return Array.isArray(decision.options) ? (decision.options as unknown as DecisionOption[]) : [];
+}
+
+function notFound(): GraphQLError {
+  return new GraphQLError('Decision not found', { extensions: { code: 'NOT_FOUND' } });
+}
+
+/** Trimmed text, or an error when it is empty or too long. */
+function requiredText(value: string, field: string, max: number): string {
+  const text = value.trim();
+  if (!text) throw invalidInput(`${field} can't be empty`);
+  if (text.length > max) throw invalidInput(`${field} is longer than ${max} characters`);
+  return text;
+}
+
+/** Trimmed text, null when blank, undefined when left out. */
+function optionalText(
+  value: string | null | undefined,
+  field: string,
+  max: number,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  const text = value?.trim() ?? '';
+  if (!text) return null;
+  if (text.length > max) throw invalidInput(`${field} is longer than ${max} characters`);
+  return text;
+}
+
+function toOptions(input: Array<{ title: string; consequence?: string | null }>): DecisionOption[] {
+  if (input.length > MAX_OPTIONS) {
+    throw invalidInput(`A decision can have at most ${MAX_OPTIONS} options`);
+  }
+  return input.map((option, index) => ({
+    key: String.fromCharCode(65 + index),
+    title: requiredText(option.title, 'An option title', MAX_OPTION_TITLE_LENGTH),
+    consequence:
+      optionalText(option.consequence, 'An option consequence', MAX_OPTION_CONSEQUENCE_LENGTH) ??
+      null,
+  }));
+}
+
+/** The option's key upper-cased, or an error when no option has it. */
+function optionKey(key: string, options: DecisionOption[], field: string): string {
+  const normalized = key.trim().toUpperCase();
+  if (!options.some((option) => option.key === normalized)) {
+    throw invalidInput(
+      options.length
+        ? `${field} must be one of the option keys: ${options.map((o) => o.key).join(', ')}`
+        : `${field} can't be set on a decision with no options`,
+    );
+  }
+  return normalized;
+}
+
+async function requireMember(
+  prisma: Prisma.TransactionClient | PrismaClient,
+  workspaceId: string,
+  userId: string,
+): Promise<void> {
+  const membership = await prisma.workspaceMembership.findUnique({
+    where: { workspaceId_userId: { workspaceId, userId } },
+  });
+  if (!membership) throw invalidInput('The decider must be a member of the workspace');
+}
+
+/** The tasks, all in the workspace, with duplicates dropped. */
+async function requireTasksInWorkspace(
+  prisma: PrismaClient,
+  workspaceId: string,
+  taskIds: readonly string[],
+): Promise<Task[]> {
+  const ids = [...new Set(taskIds)];
+  if (ids.length === 0) return [];
+  if (ids.length > MAX_BLOCKED_TASKS) {
+    throw invalidInput(`A decision can block at most ${MAX_BLOCKED_TASKS} tasks`);
+  }
+  const tasks = await prisma.task.findMany({ where: { id: { in: ids }, workspaceId } });
+  if (tasks.length !== ids.length) {
+    throw invalidInput('One or more blocked tasks are not in this workspace');
+  }
+  return tasks;
+}
+
+/**
+ * The decision for an ID or a display ID such as ORCA-D3, when the user is a
+ * member of its workspace. Missing decisions and decisions the user can't see
+ * give the same NOT_FOUND.
+ */
+async function requireDecisionAccess(
+  prisma: PrismaClient,
+  ref: string,
+  userId: string,
+): Promise<{ decision: Decision; workspace: Workspace }> {
+  const match = DISPLAY_ID.exec(ref.trim());
+  let decision: Decision | null;
+  if (match) {
+    const workspace = await prisma.workspace.findUnique({
+      where: { slug: match[1].toLowerCase() },
+    });
+    const number = Number(match[2]);
+    decision =
+      workspace && number <= MAX_DECISION_NUMBER
+        ? await prisma.decision.findUnique({
+            where: { workspaceId_number: { workspaceId: workspace.id, number } },
+          })
+        : null;
+  } else {
+    decision = await prisma.decision.findUnique({ where: { id: ref } });
+  }
+  if (!decision) throw notFound();
+  try {
+    const { workspace } = await requireWorkspaceAccess(prisma, decision.workspaceId, userId);
+    return { decision, workspace };
+  } catch {
+    throw notFound();
+  }
+}
+
+function requireOpen(decision: Decision, action: string): void {
+  if (decision.status !== 'OPEN') {
+    throw invalidInput(`Only an open decision can be ${action}; this one is ${decision.status}`);
+  }
+}
+
+/**
+ * Changes the decision only while it still has `status`, so two people
+ * answering or cancelling at once can't both succeed. The guarded update
+ * locks the row until the blocked tasks change with it.
+ */
+async function updateIfStatus(
+  prisma: PrismaClient,
+  decision: Decision,
+  data: Prisma.DecisionUncheckedUpdateManyInput,
+  blockedTasks?: Prisma.DecisionUpdateInput['blockedTasks'],
+  guard: Prisma.DecisionWhereInput = {},
+): Promise<Decision> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.decision.updateMany({
+      where: { ...guard, id: decision.id, status: decision.status },
+      data: { ...data, updatedAt: new Date() },
+    });
+    if (count === 0) throw invalidInput('The decision changed while you were acting on it');
+    if (blockedTasks) {
+      return tx.decision.update({ where: { id: decision.id }, data: { blockedTasks } });
+    }
+    return tx.decision.findUniqueOrThrow({ where: { id: decision.id } });
+  });
+}
+
+/** Publishes the change, and records it in the decision's activity. */
+function afterChange(
+  context: ServerContext,
+  decision: Decision,
+  action: 'CREATED' | 'UPDATED',
+  changes: AuditChange[] = [],
+): void {
+  context.pubsub.publish('decisionChanged', decision);
+  if (action === 'UPDATED' && changes.length === 0) return;
+  recordAuditEvent(context.prisma, {
+    entityType: 'DECISION',
+    entityId: decision.id,
+    action,
+    actorType: 'USER',
+    actorId: context.userId,
+    workspaceId: decision.workspaceId,
+    changes,
+  });
+}
+
+function change(field: string, oldValue: string | null, newValue: string | null): AuditChange[] {
+  return oldValue === newValue ? [] : [{ field, oldValue, newValue }];
+}
+
+async function userName(context: ServerContext, userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  return (await context.loaders.userById.load(userId))?.name ?? null;
+}
+
+/** Newest first: answered decisions by when they were answered, the rest by when they were filed. */
+function listOrder(
+  status: DecisionStatus | null | undefined,
+): Prisma.DecisionOrderByWithRelationInput[] {
+  return status === 'ANSWERED'
+    ? [{ answeredAt: 'desc' }, { createdAt: 'desc' }]
+    : [{ createdAt: 'desc' }];
+}
+
+function optionSummary(options: DecisionOption[]): string | null {
+  return options.length ? options.map((o) => `${o.key}: ${o.title}`).join('; ') : null;
+}
+
+export const decisionResolvers = {
+  Query: {
+    decision: async (_parent, args, context) => {
+      const { decision } = await requireDecisionAccess(context.prisma, args.id, context.userId);
+      return decision;
+    },
+    decisions: async (_parent, args, context) => {
+      await requireWorkspaceAccess(context.prisma, args.workspaceId, context.userId);
+      return context.prisma.decision.findMany({
+        where: { workspaceId: args.workspaceId, ...(args.status && { status: args.status }) },
+        orderBy: listOrder(args.status),
+        take: listSize(args.first),
+      });
+    },
+    myDecisions: async (_parent, args, context) => {
+      return context.prisma.decision.findMany({
+        where: {
+          deciderId: context.userId,
+          ...(args.status && { status: args.status }),
+          workspace: { deletedAt: null, memberships: { some: { userId: context.userId } } },
+        },
+        orderBy: listOrder(args.status),
+        take: listSize(args.first),
+      });
+    },
+  } satisfies Pick<QueryResolvers, 'decision' | 'decisions' | 'myDecisions'>,
+  Mutation: {
+    createDecision: async (_parent, args, context) => {
+      const { input } = args;
+      const { workspaceId } = input;
+      await requireWorkspaceAccess(context.prisma, workspaceId, context.userId);
+
+      const question = requiredText(input.question, 'The question', MAX_QUESTION_LENGTH);
+      const background = optionalText(input.background, 'The background', MAX_BACKGROUND_LENGTH);
+      const askerType = input.askerType ?? 'PERSON';
+      const askerName = optionalText(input.askerName, 'The asker name', MAX_ASKER_NAME_LENGTH);
+      if (askerType !== 'PERSON' && !askerName) {
+        throw invalidInput(`An ${askerType.toLowerCase()} asker needs askerName`);
+      }
+      if (askerType === 'PERSON' && askerName) {
+        throw invalidInput(
+          'askerName is only for an agent or bot; a person asker is the account filing it',
+        );
+      }
+      const options = toOptions(input.options ?? []);
+      const recommendedOption = input.recommendedOption
+        ? optionKey(input.recommendedOption, options, 'recommendedOption')
+        : null;
+      const recommendationReason = optionalText(
+        input.recommendationReason,
+        'The recommendation reason',
+        MAX_REASON_LENGTH,
+      );
+      await requireMember(context.prisma, workspaceId, input.deciderId);
+      const blockedTasks = await requireTasksInWorkspace(
+        context.prisma,
+        workspaceId,
+        input.blockedTaskIds ?? [],
+      );
+
+      const decision = await context.prisma.$transaction(async (tx) => {
+        // The atomic increment locks the workspace row, so concurrent creates
+        // get different numbers.
+        const { decisionCounter } = await tx.workspace.update({
+          where: { id: workspaceId },
+          data: { decisionCounter: { increment: 1 } },
+        });
+        return tx.decision.create({
+          data: {
+            workspaceId,
+            number: decisionCounter,
+            question,
+            background,
+            options: options as unknown as Prisma.InputJsonValue,
+            recommendedOption,
+            recommendationReason,
+            askerType,
+            askerName,
+            createdById: context.userId,
+            deciderId: input.deciderId,
+            blockedTasks: { connect: blockedTasks.map((task) => ({ id: task.id })) },
+          },
+        });
+      });
+      afterChange(context, decision, 'CREATED');
+      return decision;
+    },
+    updateDecision: async (_parent, args, context) => {
+      const { input } = args;
+      const { decision: existing } = await requireDecisionAccess(
+        context.prisma,
+        args.id,
+        context.userId,
+      );
+      requireOpen(existing, 'changed');
+
+      const data: Prisma.DecisionUncheckedUpdateManyInput = {};
+      let blockedTasks: Prisma.DecisionUpdateInput['blockedTasks'];
+      const changes: AuditChange[] = [];
+
+      if (input.question != null) {
+        data.question = requiredText(input.question, 'The question', MAX_QUESTION_LENGTH);
+        changes.push(...change('question', existing.question, data.question));
+      }
+      const background = optionalText(input.background, 'The background', MAX_BACKGROUND_LENGTH);
+      if (background !== undefined) {
+        data.background = background;
+        changes.push(...change('background', existing.background, background));
+      }
+
+      const oldOptions = readOptions(existing);
+      let options = oldOptions;
+      if (input.options != null) {
+        options = toOptions(input.options);
+        data.options = options as unknown as Prisma.InputJsonValue;
+        changes.push(...change('options', optionSummary(oldOptions), optionSummary(options)));
+      }
+
+      let recommendedOption = existing.recommendedOption;
+      if (input.recommendedOption !== undefined) {
+        recommendedOption = input.recommendedOption?.trim()
+          ? optionKey(input.recommendedOption, options, 'recommendedOption')
+          : null;
+      } else if (input.options != null) {
+        // Keys follow the new order, so the old key may now name another option.
+        recommendedOption = null;
+      }
+      if (recommendedOption !== existing.recommendedOption) {
+        data.recommendedOption = recommendedOption;
+        changes.push(...change('recommendedOption', existing.recommendedOption, recommendedOption));
+      }
+      const reason = optionalText(
+        input.recommendationReason,
+        'The recommendation reason',
+        MAX_REASON_LENGTH,
+      );
+      const newReason = reason !== undefined ? reason : recommendedOption ? undefined : null;
+      if (newReason !== undefined && newReason !== existing.recommendationReason) {
+        data.recommendationReason = newReason;
+        changes.push(...change('recommendationReason', existing.recommendationReason, newReason));
+      }
+
+      if (input.deciderId != null && input.deciderId !== existing.deciderId) {
+        if (context.userId !== existing.createdById && context.userId !== existing.deciderId) {
+          throw new GraphQLError(
+            'Only the member who filed this decision or its decider can hand it to someone else',
+            { extensions: { code: 'FORBIDDEN' } },
+          );
+        }
+        await requireMember(context.prisma, existing.workspaceId, input.deciderId);
+        data.deciderId = input.deciderId;
+        changes.push(
+          ...change(
+            'decider',
+            await userName(context, existing.deciderId),
+            await userName(context, input.deciderId),
+          ),
+        );
+      }
+
+      const added = await requireTasksInWorkspace(
+        context.prisma,
+        existing.workspaceId,
+        input.addBlockedTaskIds ?? [],
+      );
+      const removedIds = [...new Set(input.removeBlockedTaskIds ?? [])];
+      if (added.length || removedIds.length) {
+        const current = await context.prisma.decision
+          .findUniqueOrThrow({ where: { id: existing.id } })
+          .blockedTasks({ select: { id: true, displayId: true } });
+        const currentIds = new Set(current.map((task) => task.id));
+        const newlyAdded = added.filter((task) => !currentIds.has(task.id));
+        const removed = current.filter((task) => removedIds.includes(task.id));
+        blockedTasks = {
+          connect: newlyAdded.map((task) => ({ id: task.id })),
+          disconnect: removed.map((task) => ({ id: task.id })),
+        };
+        if (newlyAdded.length) {
+          changes.push({
+            field: 'blockedTasksAdded',
+            oldValue: null,
+            newValue: newlyAdded.map((task) => task.displayId).join(', '),
+          });
+        }
+        if (removed.length) {
+          changes.push({
+            field: 'blockedTasksRemoved',
+            oldValue: removed.map((task) => task.displayId).join(', '),
+            newValue: null,
+          });
+        }
+      }
+
+      const decision = await updateIfStatus(context.prisma, existing, data, blockedTasks);
+      afterChange(context, decision, 'UPDATED', changes);
+      return decision;
+    },
+    answerDecision: async (_parent, args, context) => {
+      const { decision: existing } = await requireDecisionAccess(
+        context.prisma,
+        args.id,
+        context.userId,
+      );
+      requireOpen(existing, 'answered');
+      if (existing.deciderId !== context.userId) {
+        throw new GraphQLError('Only the decider can answer this decision', {
+          extensions: { code: 'FORBIDDEN' },
+        });
+      }
+      const options = readOptions(existing);
+      const chosenOption = args.input.chosenOption?.trim()
+        ? optionKey(args.input.chosenOption, options, 'chosenOption')
+        : null;
+      const answer = optionalText(args.input.answer, 'The answer', MAX_ANSWER_LENGTH) ?? null;
+      if (!chosenOption && !answer) {
+        throw invalidInput(
+          options.length ? 'Choose an option or give an answer' : 'Give an answer',
+        );
+      }
+
+      // Guarded on the decider too, so an answer can't land after the
+      // decision was handed to someone else.
+      const decision = await updateIfStatus(
+        context.prisma,
+        existing,
+        {
+          status: 'ANSWERED',
+          chosenOption,
+          answer,
+          answeredById: context.userId,
+          answeredAt: new Date(),
+        },
+        undefined,
+        { deciderId: context.userId },
+      );
+      afterChange(context, decision, 'UPDATED', [
+        ...change('status', existing.status, decision.status),
+        ...change('chosenOption', null, chosenOption),
+        ...change('answer', null, answer),
+      ]);
+      return decision;
+    },
+    cancelDecision: async (_parent, args, context) => {
+      const { decision: existing } = await requireDecisionAccess(
+        context.prisma,
+        args.id,
+        context.userId,
+      );
+      requireOpen(existing, 'cancelled');
+      const decision = await updateIfStatus(context.prisma, existing, { status: 'CANCELLED' });
+      afterChange(context, decision, 'UPDATED', change('status', existing.status, decision.status));
+      return decision;
+    },
+    reopenDecision: async (_parent, args, context) => {
+      const { decision: existing } = await requireDecisionAccess(
+        context.prisma,
+        args.id,
+        context.userId,
+      );
+      if (existing.status === 'OPEN') throw invalidInput('This decision is already open');
+      const decision = await updateIfStatus(context.prisma, existing, {
+        status: 'OPEN',
+        chosenOption: null,
+        answer: null,
+        answeredById: null,
+        answeredAt: null,
+      });
+      // The old answer stays in the activity.
+      afterChange(context, decision, 'UPDATED', [
+        ...change('status', existing.status, decision.status),
+        ...change('chosenOption', existing.chosenOption, null),
+        ...change('answer', existing.answer, null),
+      ]);
+      return decision;
+    },
+  } satisfies Pick<
+    MutationResolvers,
+    'createDecision' | 'updateDecision' | 'answerDecision' | 'cancelDecision' | 'reopenDecision'
+  >,
+  Subscription: {
+    decisionChanged: {
+      subscribe: async (_parent: unknown, args: { workspaceId: string }, context) => {
+        await requireWorkspaceAccess(context.prisma, args.workspaceId, context.userId);
+        return workspaceScopedSubscription(
+          context.pubsub.subscribe('decisionChanged'),
+          context.prisma,
+          args.workspaceId,
+          context.userId,
+        );
+      },
+      resolve: (payload: Decision) => payload,
+    },
+  } satisfies Pick<SubscriptionResolvers, 'decisionChanged'>,
+  Decision: {
+    displayId: async (parent, _args, context) => {
+      const workspace = await context.loaders.workspaceById.load(parent.workspaceId);
+      if (!workspace) throw notFound();
+      return decisionDisplayId(workspace.slug, parent.number);
+    },
+    workspace: async (parent, _args, context) => {
+      const workspace = await context.loaders.workspaceById.load(parent.workspaceId);
+      if (!workspace) throw notFound();
+      return workspace;
+    },
+    options: (parent) => readOptions(parent),
+    askedBy: async (parent, _args, context) => {
+      const user = await context.loaders.userById.load(parent.createdById);
+      return {
+        type: parent.askerType,
+        name: parent.askerName ?? user?.name ?? 'Deleted user',
+        user,
+      };
+    },
+    decider: async (parent, _args, context) => {
+      const user = await context.loaders.userById.load(parent.deciderId);
+      if (!user) throw new GraphQLError(`User ${parent.deciderId} not found`);
+      return user;
+    },
+    answeredBy: (parent, _args, context) =>
+      parent.answeredById ? context.loaders.userById.load(parent.answeredById) : null,
+    blockedTasks: (parent, _args, context) =>
+      context.prisma.decision
+        .findUniqueOrThrow({ where: { id: parent.id } })
+        .blockedTasks({ orderBy: { sequenceNumber: 'asc' } }),
+    activity: (parent, args, context) =>
+      queryAuditEvents(
+        context.prisma,
+        { entityType: 'DECISION', entityId: parent.id },
+        args.first ?? 20,
+        args.after,
+      ),
+  } satisfies DecisionResolvers,
+  Task: {
+    blockingDecisions: (parent, _args, context) =>
+      context.prisma.decision.findMany({
+        where: { blockedTasks: { some: { id: parent.id } } },
+        // Postgres sorts the enum in its declared order: OPEN first.
+        orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+      }),
+  } satisfies Pick<TaskResolvers, 'blockingDecisions'>,
+};

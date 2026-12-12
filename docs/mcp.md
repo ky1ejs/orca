@@ -13,7 +13,7 @@ Use the local server for agents Orca launches on your machine. Use the remote se
 
 ## Tools
 
-Both servers expose the workspace, initiative, project, task, label, member, task-link and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).
+Both servers expose the workspace, initiative, project, task, label, member, task-link, decision and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).
 
 The local server also has tools that need the desktop app:
 
@@ -33,6 +33,15 @@ Sub-tasks:
 - A task has at most one parent, in the same workspace. `create_task` takes `parentId` to make the new task a sub-task. `update_task` moves a task under another with `parentId`, or makes it top-level again with `parentId: null`. A task can't be its own parent or move under one of its own sub-tasks, and an archived task can't be a parent.
 - `get_task` returns the task's `parent` and its `subTasks`, and `list_tasks` returns each task's `parentId`.
 - `list_sub_tasks` returns a task's parent and its sub-tasks, nested to `depth` levels (1 to 5, default 1).
+
+Decisions:
+
+- A decision is a question that waits on one workspace member, its decider. It records who asked it (`askerType` PERSON, AGENT or BOT, with `askerName` for an agent or bot), the options (keys A, B, C in order), an optional recommendation, and the tasks that wait on the answer. Its display ID is the workspace slug, `-D` and its number, such as `ORCA-D3`; every tool that takes a decision `id` also takes the display ID.
+- `create_decision` files one. On the MCP servers `askerType` defaults to AGENT; the GraphQL `createDecision` mutation defaults to PERSON.
+- `list_decisions` lists a workspace's decisions, or, without `workspaceId`, the decisions waiting on you in every workspace. `status` defaults to OPEN. It returns the newest 50, or `first` of them, up to 200; answered decisions come in the order they were answered.
+- `answer_decision` records the answer: a chosen option key, words, or both. Only the decider's account can answer.
+- `update_decision` changes an open decision. New options clear the recommendation unless `recommendedOption` is given too, since keys follow the new order. Only the member who filed it or its decider can hand it to another decider. `cancel_decision` withdraws an open one. `reopen_decision` opens an answered or cancelled one again and clears its answer; the decision's activity keeps the old answer.
+- `get_task` returns `blockingDecisions`: the decisions that hold the task up, open ones first, each with its display ID, question, status and decider. A task waits on a decision until the decision is answered or cancelled.
 
 The remote server has no session, so pass task IDs explicitly. On both servers, `create_task` takes an optional `sourceTaskId` (a task UUID in the same workspace) and adds a `CREATED_FROM` link to it. The tool returns an error if that task is missing or in another workspace. When `sourceTaskId` is omitted, the local server links to the session's task instead.
 

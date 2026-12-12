@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
+@plugin '@tailwindcss/typography';
 @import './fathom.css';
 
 /* Geist Mono — loaded via Fontsource CDN (not on Google Fonts) */
@@ -78,12 +79,8 @@
   }
 }
 
-/* Long lines in a description scroll inside their block instead of widening
- * the page. */
-.prose pre {
-  overflow-x: auto;
-  max-width: 100%;
-}
+/* A long word or address in a description wraps instead of widening the
+ * page. The typography plugin already scrolls code blocks sideways. */
 .prose {
   overflow-wrap: anywhere;
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Search, Folder, Target, Plus, Settings, Users, User, Keyboard } from 'lucide-react';
+import { Search, Folder, Target, Plus, Settings, Users, User, Keyboard, Scale } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { useNavigation } from '../../navigation/context.js';
 import {
@@ -90,6 +90,9 @@ export function CommandPalette({
               break;
             case 'my-tasks':
               navigate({ view: 'my-tasks' });
+              break;
+            case 'decisions':
+              navigate({ view: 'decisions' });
               break;
             case 'settings':
               navigate({ view: 'settings' });
@@ -269,6 +272,8 @@ function ActionIcon({ actionId }: { actionId: ActionId }) {
       return <Plus className={`${iconSize.sm} text-fg-muted`} />;
     case 'my-tasks':
       return <User className={`${iconSize.sm} text-fg-muted`} />;
+    case 'decisions':
+      return <Scale className={`${iconSize.sm} text-fg-muted`} />;
     case 'settings':
       return <Settings className={`${iconSize.sm} text-fg-muted`} />;
     case 'members':
