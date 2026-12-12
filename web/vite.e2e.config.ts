@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { backendUrl, buildCsp, buildDefines, cspInjectPlugin } from './build-config';
@@ -15,9 +15,26 @@ export default defineConfig({
     react(),
     tailwindcss(),
     cspInjectPlugin(buildCsp(backendUrl, { allowLocalhost: true })),
+    appAddresses(),
   ],
   define: buildDefines,
   // Pre-bundle only what the test pages import, not the whole app's.
   optimizeDeps: { entries: ['e2e/*/index.html'] },
   server: { port: E2E_PORT, strictPort: true },
 });
+
+/**
+ * Serves the navigation page at the app's own addresses under the `orca`
+ * workspace, as the Worker serves the app at any path.
+ */
+function appAddresses(): Plugin {
+  return {
+    name: 'e2e-app-addresses',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url && /^\/orca(\/|\?|$)/.test(req.url)) req.url = '/e2e/navigation/index.html';
+        next();
+      });
+    },
+  };
+}
