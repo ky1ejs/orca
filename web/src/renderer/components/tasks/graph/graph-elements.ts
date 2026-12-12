@@ -149,7 +149,7 @@ const THEME_VARIABLES = {
   surfaceRaised: ['--surface-raised', '#161616'],
   fg: ['--fg', '#f5f5f4'],
   fgMuted: ['--fg-muted', '#8d8d8b'],
-  edge: ['--surface-active', '#4f4f4d'],
+  edge: ['--fg-muted', '#8d8d8b'],
   accent: ['--accent', '#f3f3f2'],
 } as const satisfies Record<Exclude<keyof GraphTheme, 'status'>, readonly [string, string]>;
 

@@ -11,6 +11,8 @@ export default [
       '**/out/**',
       '**/.vite/**',
       '**/.wrangler/**',
+      '**/test-results/**',
+      '**/playwright-report/**',
       '**/__generated__/**',
     ],
   },
