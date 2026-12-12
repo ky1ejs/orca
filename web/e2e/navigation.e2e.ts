@@ -62,28 +62,39 @@ test('a link to a spot on the page keeps the page and Back', async ({ page }) =>
   await expect(page.getByText('Note 1', { exact: true })).toBeInViewport();
   await expect(pageText(page)).toHaveText(/^task t1/);
 
+  // The first Back undoes the jump to the note, the second leaves the task.
   await page.getByRole('button', { name: 'Back' }).click();
+  await expect.poll(() => hash(page)).toBe('');
+  await expect(pageText(page)).toHaveText(/^task t1/);
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(pageText(page)).toHaveText(/^project p1/);
 });
 
 test('the desktop app keeps the page after #', async ({ page }, testInfo) => {
-  await page.goto(`${E2E_ORIGIN}/e2e/navigation/#/orca/tasks/ORCA-1`);
-  await expect(pageText(page)).toHaveText(/^task ORCA-1/);
+  await page.goto(`${E2E_ORIGIN}/e2e/navigation/#/orca/settings/members`);
+  await expect(pageText(page)).toHaveText(/^settings\s+members/);
 
-  await page.getByRole('button', { name: 'Open members' }).click();
-  expect(await hash(page)).toBe('#/orca/settings/members');
-  await page.goBack();
-  await expect(pageText(page)).toHaveText(/^task ORCA-1/);
-
-  await page.getByRole('link', { name: 'See note 1' }).click();
-  await expect(pageText(page)).toHaveText(/^task ORCA-1/);
+  await page.getByRole('button', { name: 'Open task' }).click();
   expect(await hash(page)).toBe('#/orca/tasks/ORCA-1');
 
+  // A note link puts the page's address back after #, so a reload still opens it.
+  await page.getByRole('link', { name: 'See note 1' }).click();
+  await expect(pageText(page)).toHaveText(/^task t1/);
+  expect(await hash(page)).toBe('#/orca/tasks/ORCA-1');
+
+  // The reload restores the page from history, with the names the address doesn't carry.
   await page.reload();
-  await expect(pageText(page)).toHaveText(/^task ORCA-1/);
+  await expect(pageText(page)).toHaveText(/^task t1/);
+  await expect(page.getByText('Make links work')).toBeVisible();
   await testInfo.attach('desktop task', {
     body: await page.screenshot(),
     contentType: 'image/png',
   });
+
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(pageText(page)).toHaveText(/^task t1/);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(pageText(page)).toHaveText(/^settings\s+members/);
+  await page.goForward();
+  await expect(pageText(page)).toHaveText(/^task t1/);
 });
