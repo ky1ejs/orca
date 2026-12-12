@@ -436,7 +436,8 @@
   /* -----------------------------------------------------------
    * Z-Index Scale — semantic layering
    *
-   * Replaces inconsistent z-50 usage with named layers.
+   * Replaces inconsistent z-50 usage with named layers. Tailwind makes the
+   * z-* utilities from the --z-index-* namespace, so the names keep it.
    * Each layer has enough room for internal stacking.
    *
    *   dropdown       → menus, popovers, autocomplete
@@ -446,12 +447,12 @@
    *   tooltip        → tooltips, title attributes
    *   toast          → notifications, snackbars
    * ----------------------------------------------------------- */
-  --z-dropdown: 10;
-  --z-sticky: 20;
-  --z-modal-backdrop: 30;
-  --z-modal: 40;
-  --z-tooltip: 50;
-  --z-toast: 60;
+  --z-index-dropdown: 10;
+  --z-index-sticky: 20;
+  --z-index-modal-backdrop: 30;
+  --z-index-modal: 40;
+  --z-index-tooltip: 50;
+  --z-index-toast: 60;
 
   /* -----------------------------------------------------------
    * Shadows / Elevation — dark UI needs darker, diffuse shadows

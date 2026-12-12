@@ -5,7 +5,13 @@ interface BreadcrumbSegment {
   onClick?: () => void;
 }
 
-export function Breadcrumbs() {
+interface BreadcrumbsProps {
+  /** Show only the current page, on one line, for a narrow screen. The back
+   *  button still leads to the parent. */
+  compact?: boolean;
+}
+
+export function Breadcrumbs({ compact = false }: BreadcrumbsProps) {
   const { current, navigate, goToParent, canGoToParent } = useNavigation();
 
   const segments: BreadcrumbSegment[] = [];
@@ -67,28 +73,45 @@ export function Breadcrumbs() {
       break;
   }
 
+  const backButton = canGoToParent && (
+    <button
+      onClick={goToParent}
+      aria-label="Go to parent"
+      className={
+        compact
+          ? 'size-11 shrink-0 -ml-2 flex items-center justify-center text-fg-faint hover:text-fg transition-colors'
+          : 'text-fg-faint hover:text-fg transition-colors py-0.5'
+      }
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="w-4 h-4"
+      >
+        <path d="m15 18-6-6 6-6" />
+      </svg>
+    </button>
+  );
+
+  if (compact) {
+    return (
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1 min-w-0">
+        {backButton}
+        <span className="truncate text-body text-fg font-medium" aria-current="page">
+          {segments.at(-1)?.label}
+        </span>
+      </nav>
+    );
+  }
+
   return (
     <nav aria-label="Breadcrumb" className="flex items-center gap-2 px-6 py-3">
-      {canGoToParent && (
-        <button
-          onClick={goToParent}
-          aria-label="Go to parent"
-          className="text-fg-faint hover:text-fg transition-colors py-0.5"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="w-4 h-4"
-          >
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-        </button>
-      )}
+      {backButton}
       <ol className="flex items-center gap-1 text-xs">
         {segments.map((segment, index) => {
           const isLast = index === segments.length - 1;

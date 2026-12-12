@@ -51,8 +51,9 @@ jobs:
       - name: Build
         run: scripts/build web
 
-  # Real Chromium against pages under web/e2e/ with fake data. Needs no
-  # backend or database, so it runs beside the job above.
+  # Real Chromium against pages under web/e2e/ with fake data, and against the
+  # web app at phone size with recorded backend responses. Needs no backend or
+  # database, so it runs beside the job above.
   browser-tests:
     runs-on: ubuntu-26.04
 
@@ -86,7 +87,8 @@ jobs:
         run: bunx playwright test
         working-directory: web
 
-      # The report holds each test's screenshots, light and dark.
+      # The report holds each test's screenshots, light and dark, including
+      # every page at phone size.
       - name: Upload browser test report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

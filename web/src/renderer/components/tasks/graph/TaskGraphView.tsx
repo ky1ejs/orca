@@ -97,7 +97,7 @@ export function TaskGraphView({ taskId }: TaskGraphViewProps) {
         <div
           role="radiogroup"
           aria-label="How many links away"
-          className="inline-flex rounded-md border border-edge-subtle p-0.5"
+          className="inline-flex max-w-full overflow-x-auto scrollbar-none rounded-md border border-edge-subtle p-0.5"
         >
           {DEPTH_OPTIONS.map((option) => (
             <button
@@ -106,7 +106,7 @@ export function TaskGraphView({ taskId }: TaskGraphViewProps) {
               role="radio"
               aria-checked={depth === option}
               onClick={() => setDepth(option)}
-              className={`px-2.5 py-1 rounded text-label-sm transition-colors ${
+              className={`px-2.5 py-1 touch:py-2 whitespace-nowrap rounded text-label-sm transition-colors ${
                 depth === option
                   ? 'bg-surface-hover text-fg'
                   : 'text-fg-muted hover:text-fg hover:bg-surface-hover/40'

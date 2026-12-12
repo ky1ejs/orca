@@ -22,7 +22,7 @@ export function LabelBadge({ name, color, onRemove }: LabelBadgeProps) {
             e.stopPropagation();
             onRemove();
           }}
-          className="hover:opacity-80 ml-0.5"
+          className="tap-target hover:opacity-80 ml-0.5"
           data-testid="label-remove"
           aria-label={`Remove ${name}`}
         >

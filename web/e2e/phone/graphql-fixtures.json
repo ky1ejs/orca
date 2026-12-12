@@ -1,0 +1,1543 @@
+{
+  "ApiKeys {\"workspaceId\":\"cmxksxudm00067dp35yunsxa4\"}": {
+    "data": {
+      "apiKeys": []
+    }
+  },
+  "Initiative {\"id\":\"cmxksxue3000a7dp3m8sfn7uy\"}": {
+    "data": {
+      "initiative": {
+        "id": "cmxksxue3000a7dp3m8sfn7uy",
+        "name": "Relaunch the website",
+        "description": "A faster site with a new design before the spring sale.",
+        "workspaceId": "cmxksxudm00067dp35yunsxa4",
+        "archivedAt": null,
+        "createdAt": "2026-12-12T19:22:39.004Z",
+        "updatedAt": "2026-12-12T19:22:39.004Z",
+        "__typename": "Initiative",
+        "projects": [
+          {
+            "id": "cmxksxuf5000m7dp3i0z5tpt2",
+            "name": "A project with a long name that has to wrap on a phone",
+            "description": "Testing how names wrap.",
+            "defaultDirectory": null,
+            "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+            "archivedAt": null,
+            "createdAt": "2026-12-12T19:22:39.042Z",
+            "updatedAt": "2026-12-12T19:22:39.042Z",
+            "__typename": "Project",
+            "tasks": [
+              {
+                "id": "cmxksxuk4001o7dp34jwj3zys",
+                "displayId": "ACME-7",
+                "title": "Reply to refund requests",
+                "status": "IN_REVIEW",
+                "priority": "HIGH",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.220Z",
+                "updatedAt": "2026-12-12T19:22:39.220Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": [
+                  {
+                    "id": "cmxksxufo000u7dp38w4btuph",
+                    "name": "bug",
+                    "color": "#ef4444",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxukl001s7dp3serq6ih8",
+                "displayId": "ACME-8",
+                "title": "A task with a very long title that keeps going so we can see how it wraps on a narrow phone screen",
+                "status": "DONE",
+                "priority": "MEDIUM",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.238Z",
+                "updatedAt": "2026-12-12T19:22:39.238Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": [
+                  {
+                    "id": "cmxksxufz000w7dp3n7rsarus",
+                    "name": "customer",
+                    "color": "#3b82f6",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxul3001w7dp3rzbt4e5c",
+                "displayId": "ACME-9",
+                "title": "Tag messages by topic",
+                "status": "TODO",
+                "priority": "LOW",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.256Z",
+                "updatedAt": "2026-12-12T19:22:39.256Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": [
+                  {
+                    "id": "cmxksxug8000y7dp3ou2scyvk",
+                    "name": "design",
+                    "color": "#a855f7",
+                    "__typename": "Label"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "cmxksxueu000i7dp3eo9ho1vv",
+            "name": "Design system",
+            "description": "Shared components for every page.",
+            "defaultDirectory": null,
+            "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+            "archivedAt": null,
+            "createdAt": "2026-12-12T19:22:39.031Z",
+            "updatedAt": "2026-12-12T19:22:39.031Z",
+            "__typename": "Project",
+            "tasks": [
+              {
+                "id": "cmxksxuit001c7dp37t3urifo",
+                "displayId": "ACME-4",
+                "title": "Build the button component",
+                "status": "DONE",
+                "priority": "LOW",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.173Z",
+                "updatedAt": "2026-12-12T19:22:39.173Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": [
+                  {
+                    "id": "cmxksxufo000u7dp38w4btuph",
+                    "name": "bug",
+                    "color": "#ef4444",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxuj9001g7dp3l9ruecu0",
+                "displayId": "ACME-5",
+                "title": "Pick the type scale",
+                "status": "TODO",
+                "priority": "NONE",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.189Z",
+                "updatedAt": "2026-12-12T19:22:39.189Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": [
+                  {
+                    "id": "cmxksxufz000w7dp3n7rsarus",
+                    "name": "customer",
+                    "color": "#3b82f6",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxujo001k7dp32rdqfmi2",
+                "displayId": "ACME-6",
+                "title": "Write the colour tokens",
+                "status": "IN_PROGRESS",
+                "priority": "URGENT",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.204Z",
+                "updatedAt": "2026-12-12T19:22:39.204Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": [
+                  {
+                    "id": "cmxksxug8000y7dp3ou2scyvk",
+                    "name": "design",
+                    "color": "#a855f7",
+                    "__typename": "Label"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "cmxksxuej000e7dp3c8uc2nlv",
+            "name": "Checkout",
+            "description": "Fewer steps from cart to paid.",
+            "defaultDirectory": null,
+            "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+            "archivedAt": null,
+            "createdAt": "2026-12-12T19:22:39.020Z",
+            "updatedAt": "2026-12-12T19:22:39.020Z",
+            "__typename": "Project",
+            "tasks": [
+              {
+                "id": "cmxksxugr00107dp3djcokchl",
+                "displayId": "ACME-1",
+                "title": "Save the cart between visits",
+                "status": "TODO",
+                "priority": "URGENT",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.099Z",
+                "updatedAt": "2026-12-12T19:22:39.099Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": [
+                  {
+                    "id": "cmxksxufo000u7dp38w4btuph",
+                    "name": "bug",
+                    "color": "#ef4444",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxuhm00147dp3r66lb5w2",
+                "displayId": "ACME-2",
+                "title": "Pay with a saved card",
+                "status": "IN_PROGRESS",
+                "priority": "HIGH",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.130Z",
+                "updatedAt": "2026-12-12T19:22:39.130Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": [
+                  {
+                    "id": "cmxksxufz000w7dp3n7rsarus",
+                    "name": "customer",
+                    "color": "#3b82f6",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxui700187dp30f728x05",
+                "displayId": "ACME-3",
+                "title": "Show delivery dates before checkout",
+                "status": "IN_REVIEW",
+                "priority": "MEDIUM",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.151Z",
+                "updatedAt": "2026-12-12T19:22:39.151Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": [
+                  {
+                    "id": "cmxksxug8000y7dp3ou2scyvk",
+                    "name": "design",
+                    "color": "#a855f7",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxulq00207dp3ewsyzb9w",
+                "displayId": "ACME-10",
+                "title": "Add the cart table",
+                "status": "TODO",
+                "priority": "NONE",
+                "assignee": null,
+                "createdAt": "2026-12-12T19:22:39.279Z",
+                "updatedAt": "2026-12-12T19:22:39.279Z",
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "labels": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "InitiativeActivity {\"first\":20,\"initiativeId\":\"cmxksxue3000a7dp3m8sfn7uy\"}": {
+    "data": {
+      "initiative": {
+        "id": "cmxksxue3000a7dp3m8sfn7uy",
+        "__typename": "Initiative",
+        "activity": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "MjAyNi0xMi0xMlQxOToyMjozOS4wMDhafGNteGtzeHVlODAwMGM3ZHAzMjh6em5lNjI",
+            "__typename": "PageInfo"
+          },
+          "__typename": "AuditEventConnection",
+          "edges": [
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4wMDhafGNteGtzeHVlODAwMGM3ZHAzMjh6em5lNjI",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxue8000c7dp328zzne62",
+                "action": "CREATED",
+                "actorType": "USER",
+                "changes": [],
+                "createdAt": "2026-12-12T19:22:39.008Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Labels {\"workspaceId\":\"cmxksxudm00067dp35yunsxa4\"}": {
+    "data": {
+      "labels": [
+        {
+          "id": "cmxksxufo000u7dp38w4btuph",
+          "name": "bug",
+          "color": "#ef4444",
+          "workspaceId": "cmxksxudm00067dp35yunsxa4",
+          "createdAt": "2026-12-12T19:22:39.061Z",
+          "updatedAt": "2026-12-12T19:22:39.061Z",
+          "__typename": "Label"
+        },
+        {
+          "id": "cmxksxufz000w7dp3n7rsarus",
+          "name": "customer",
+          "color": "#3b82f6",
+          "workspaceId": "cmxksxudm00067dp35yunsxa4",
+          "createdAt": "2026-12-12T19:22:39.071Z",
+          "updatedAt": "2026-12-12T19:22:39.071Z",
+          "__typename": "Label"
+        },
+        {
+          "id": "cmxksxug8000y7dp3ou2scyvk",
+          "name": "design",
+          "color": "#a855f7",
+          "workspaceId": "cmxksxudm00067dp35yunsxa4",
+          "createdAt": "2026-12-12T19:22:39.080Z",
+          "updatedAt": "2026-12-12T19:22:39.080Z",
+          "__typename": "Label"
+        }
+      ]
+    }
+  },
+  "Me {}": {
+    "data": {
+      "me": {
+        "id": "cmxksxucg00007dp3fzsjcw65",
+        "email": "sam@example.com",
+        "name": "Sam Rivera",
+        "__typename": "User"
+      }
+    }
+  },
+  "MyDecisions {\"status\":\"OPEN\"}": {
+    "data": {
+      "myDecisions": []
+    }
+  },
+  "PendingInvitations {}": {
+    "data": {
+      "pendingInvitations": []
+    }
+  },
+  "Project {\"id\":\"cmxksxuej000e7dp3c8uc2nlv\"}": {
+    "data": {
+      "project": {
+        "id": "cmxksxuej000e7dp3c8uc2nlv",
+        "name": "Checkout",
+        "description": "Fewer steps from cart to paid.",
+        "defaultDirectory": null,
+        "workspaceId": "cmxksxudm00067dp35yunsxa4",
+        "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+        "archivedAt": null,
+        "createdAt": "2026-12-12T19:22:39.020Z",
+        "updatedAt": "2026-12-12T19:22:39.020Z",
+        "__typename": "Project",
+        "initiative": {
+          "id": "cmxksxue3000a7dp3m8sfn7uy",
+          "name": "Relaunch the website",
+          "__typename": "Initiative"
+        },
+        "tasks": [
+          {
+            "id": "cmxksxugr00107dp3djcokchl",
+            "displayId": "ACME-1",
+            "title": "Save the cart between visits",
+            "status": "TODO",
+            "priority": "URGENT",
+            "assignee": null,
+            "createdAt": "2026-12-12T19:22:39.099Z",
+            "updatedAt": "2026-12-12T19:22:39.099Z",
+            "__typename": "Task",
+            "labels": [
+              {
+                "id": "cmxksxufo000u7dp38w4btuph",
+                "name": "bug",
+                "color": "#ef4444",
+                "__typename": "Label"
+              }
+            ],
+            "pullRequestCount": 0
+          },
+          {
+            "id": "cmxksxuhm00147dp3r66lb5w2",
+            "displayId": "ACME-2",
+            "title": "Pay with a saved card",
+            "status": "IN_PROGRESS",
+            "priority": "HIGH",
+            "assignee": null,
+            "createdAt": "2026-12-12T19:22:39.130Z",
+            "updatedAt": "2026-12-12T19:22:39.130Z",
+            "__typename": "Task",
+            "labels": [
+              {
+                "id": "cmxksxufz000w7dp3n7rsarus",
+                "name": "customer",
+                "color": "#3b82f6",
+                "__typename": "Label"
+              }
+            ],
+            "pullRequestCount": 0
+          },
+          {
+            "id": "cmxksxui700187dp30f728x05",
+            "displayId": "ACME-3",
+            "title": "Show delivery dates before checkout",
+            "status": "IN_REVIEW",
+            "priority": "MEDIUM",
+            "assignee": null,
+            "createdAt": "2026-12-12T19:22:39.151Z",
+            "updatedAt": "2026-12-12T19:22:39.151Z",
+            "__typename": "Task",
+            "labels": [
+              {
+                "id": "cmxksxug8000y7dp3ou2scyvk",
+                "name": "design",
+                "color": "#a855f7",
+                "__typename": "Label"
+              }
+            ],
+            "pullRequestCount": 0
+          },
+          {
+            "id": "cmxksxulq00207dp3ewsyzb9w",
+            "displayId": "ACME-10",
+            "title": "Add the cart table",
+            "status": "TODO",
+            "priority": "NONE",
+            "assignee": null,
+            "createdAt": "2026-12-12T19:22:39.279Z",
+            "updatedAt": "2026-12-12T19:22:39.279Z",
+            "__typename": "Task",
+            "labels": [],
+            "pullRequestCount": 0
+          }
+        ]
+      }
+    }
+  },
+  "Project {\"id\":\"cmxksxufd000q7dp3u3nd5sc5\"}": {
+    "data": {
+      "project": {
+        "id": "cmxksxufd000q7dp3u3nd5sc5",
+        "name": "Support inbox",
+        "description": "Answer customers within a day.",
+        "defaultDirectory": null,
+        "workspaceId": "cmxksxudm00067dp35yunsxa4",
+        "initiativeId": null,
+        "initiative": null,
+        "archivedAt": null,
+        "createdAt": "2026-12-12T19:22:39.050Z",
+        "updatedAt": "2026-12-12T19:22:39.050Z",
+        "__typename": "Project",
+        "tasks": []
+      }
+    }
+  },
+  "ProjectActivity {\"first\":20,\"projectId\":\"cmxksxuej000e7dp3c8uc2nlv\"}": {
+    "data": {
+      "project": {
+        "id": "cmxksxuej000e7dp3c8uc2nlv",
+        "__typename": "Project",
+        "activity": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "MjAyNi0xMi0xMlQxOToyMjozOS4wMjJafGNteGtzeHVlbTAwMGc3ZHAzemVhbGcxOWw",
+            "__typename": "PageInfo"
+          },
+          "__typename": "AuditEventConnection",
+          "edges": [
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4wMjJafGNteGtzeHVlbTAwMGc3ZHAzemVhbGcxOWw",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxuem000g7dp3zealg19l",
+                "action": "CREATED",
+                "actorType": "USER",
+                "changes": [],
+                "createdAt": "2026-12-12T19:22:39.022Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "ProjectActivity {\"first\":20,\"projectId\":\"cmxksxufd000q7dp3u3nd5sc5\"}": {
+    "data": {
+      "project": {
+        "id": "cmxksxufd000q7dp3u3nd5sc5",
+        "__typename": "Project",
+        "activity": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "MjAyNi0xMi0xMlQxOToyMjozOS4wNTJafGNteGtzeHVmZzAwMHM3ZHAzMmR0MGNndzI",
+            "__typename": "PageInfo"
+          },
+          "__typename": "AuditEventConnection",
+          "edges": [
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4wNTJafGNteGtzeHVmZzAwMHM3ZHAzMmR0MGNndzI",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxufg000s7dp32dt0cgw2",
+                "action": "CREATED",
+                "actorType": "USER",
+                "changes": [],
+                "createdAt": "2026-12-12T19:22:39.052Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Task {\"id\":\"cmxksxugr00107dp3djcokchl\"}": {
+    "data": {
+      "task": {
+        "id": "cmxksxugr00107dp3djcokchl",
+        "displayId": "ACME-1",
+        "title": "Save the cart between visits",
+        "description": "## Why\nCustomers drop off at this step.\n\n- First point\n- Second point with `inline code` and a [link](https://example.com)\n\n```ts\nconst cart = await store.load(customerId, { includeSavedForLater: true, currency: \"GBP\" });\n```",
+        "isExternal": false,
+        "status": "TODO",
+        "priority": "URGENT",
+        "projectId": "cmxksxuej000e7dp3c8uc2nlv",
+        "assignee": null,
+        "parentId": null,
+        "archivedAt": null,
+        "createdAt": "2026-12-12T19:22:39.099Z",
+        "updatedAt": "2026-12-12T19:22:39.099Z",
+        "__typename": "Task",
+        "parent": null,
+        "blockingDecisions": [],
+        "attachments": [],
+        "project": {
+          "id": "cmxksxuej000e7dp3c8uc2nlv",
+          "name": "Checkout",
+          "defaultDirectory": null,
+          "__typename": "Project"
+        },
+        "pullRequests": [],
+        "subTasks": [
+          {
+            "id": "cmxksxulq00207dp3ewsyzb9w",
+            "displayId": "ACME-10",
+            "title": "Add the cart table",
+            "status": "TODO",
+            "parentId": "cmxksxugr00107dp3djcokchl",
+            "__typename": "Task"
+          }
+        ],
+        "relationships": [
+          {
+            "id": "cmxksxumt002e7dp3qkpxehfh",
+            "type": "RELATES_TO",
+            "displayType": "RELATES_TO",
+            "relatedTask": {
+              "id": "cmxksxuit001c7dp37t3urifo",
+              "displayId": "ACME-4",
+              "title": "Build the button component",
+              "status": "DONE",
+              "__typename": "Task"
+            },
+            "createdAt": "2026-12-12T19:22:39.317Z",
+            "__typename": "TaskRelationship"
+          },
+          {
+            "id": "cmxksxume00287dp35vipt8yk",
+            "type": "BLOCKS",
+            "displayType": "BLOCKED_BY",
+            "relatedTask": {
+              "id": "cmxksxuhm00147dp3r66lb5w2",
+              "displayId": "ACME-2",
+              "title": "Pay with a saved card",
+              "status": "IN_PROGRESS",
+              "__typename": "Task"
+            },
+            "createdAt": "2026-12-12T19:22:39.303Z",
+            "__typename": "TaskRelationship"
+          }
+        ],
+        "labels": [
+          {
+            "id": "cmxksxufo000u7dp38w4btuph",
+            "name": "bug",
+            "color": "#ef4444",
+            "__typename": "Label"
+          }
+        ]
+      }
+    }
+  },
+  "Task {\"id\":\"cmxksxukl001s7dp3serq6ih8\"}": {
+    "data": {
+      "task": {
+        "id": "cmxksxukl001s7dp3serq6ih8",
+        "displayId": "ACME-8",
+        "title": "A task with a very long title that keeps going so we can see how it wraps on a narrow phone screen",
+        "description": "## Why\nCustomers drop off at this step.\n\n- First point\n- Second point with `inline code` and a [link](https://example.com)\n\n```ts\nconst cart = await store.load(customerId, { includeSavedForLater: true, currency: \"GBP\" });\n```",
+        "isExternal": false,
+        "status": "DONE",
+        "priority": "MEDIUM",
+        "projectId": "cmxksxuf5000m7dp3i0z5tpt2",
+        "assignee": null,
+        "parentId": null,
+        "archivedAt": null,
+        "createdAt": "2026-12-12T19:22:39.238Z",
+        "updatedAt": "2026-12-12T19:22:39.238Z",
+        "__typename": "Task",
+        "parent": null,
+        "attachments": [],
+        "blockingDecisions": [],
+        "subTasks": [],
+        "relationships": [],
+        "project": {
+          "id": "cmxksxuf5000m7dp3i0z5tpt2",
+          "name": "A project with a long name that has to wrap on a phone",
+          "defaultDirectory": null,
+          "__typename": "Project"
+        },
+        "pullRequests": [],
+        "labels": [
+          {
+            "id": "cmxksxufz000w7dp3n7rsarus",
+            "name": "customer",
+            "color": "#3b82f6",
+            "__typename": "Label"
+          }
+        ]
+      }
+    }
+  },
+  "Task {\"id\":\"cmxksxulq00207dp3ewsyzb9w\"}": {
+    "data": {
+      "task": {
+        "id": "cmxksxulq00207dp3ewsyzb9w",
+        "displayId": "ACME-10",
+        "title": "Add the cart table",
+        "description": null,
+        "isExternal": false,
+        "status": "TODO",
+        "priority": "NONE",
+        "projectId": "cmxksxuej000e7dp3c8uc2nlv",
+        "assignee": null,
+        "parentId": "cmxksxugr00107dp3djcokchl",
+        "archivedAt": null,
+        "createdAt": "2026-12-12T19:22:39.279Z",
+        "updatedAt": "2026-12-12T19:22:39.279Z",
+        "__typename": "Task",
+        "parent": {
+          "id": "cmxksxugr00107dp3djcokchl",
+          "displayId": "ACME-1",
+          "title": "Save the cart between visits",
+          "status": "TODO",
+          "__typename": "Task"
+        },
+        "subTasks": [],
+        "attachments": [],
+        "pullRequests": [],
+        "project": {
+          "id": "cmxksxuej000e7dp3c8uc2nlv",
+          "name": "Checkout",
+          "defaultDirectory": null,
+          "__typename": "Project"
+        },
+        "blockingDecisions": [],
+        "relationships": [],
+        "labels": []
+      }
+    }
+  },
+  "TaskActivity {\"first\":20,\"taskId\":\"cmxksxugr00107dp3djcokchl\"}": {
+    "data": {
+      "task": {
+        "id": "cmxksxugr00107dp3djcokchl",
+        "__typename": "Task",
+        "activity": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "MjAyNi0xMi0xMlQxOToyMjozOS4xMDlafGNteGtzeHVoMTAwMTI3ZHAzNmcwajhxd2c",
+            "__typename": "PageInfo"
+          },
+          "__typename": "AuditEventConnection",
+          "edges": [
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4zMjFafGNteGtzeHVtdzAwMmc3ZHAzbnU0ZjhicDk",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxumw002g7dp3nu4f8bp9",
+                "action": "UPDATED",
+                "actorType": "USER",
+                "changes": [
+                  {
+                    "field": "relationshipAdded",
+                    "oldValue": null,
+                    "newValue": "relates to ACME-4",
+                    "__typename": "AuditEventChange"
+                  }
+                ],
+                "createdAt": "2026-12-12T19:22:39.321Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            },
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4zMDZafGNteGtzeHVtaTAwMmM3ZHAzdjIwcDdueXI",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxumi002c7dp3v20p7nyr",
+                "action": "UPDATED",
+                "actorType": "USER",
+                "changes": [
+                  {
+                    "field": "relationshipAdded",
+                    "oldValue": null,
+                    "newValue": "blocked by ACME-2",
+                    "__typename": "AuditEventChange"
+                  }
+                ],
+                "createdAt": "2026-12-12T19:22:39.306Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            },
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4yODRafGNteGtzeHVsdzAwMjY3ZHAzbXVsbnNub24",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxulw00267dp3mulnsnon",
+                "action": "UPDATED",
+                "actorType": "USER",
+                "changes": [
+                  {
+                    "field": "subTaskAdded",
+                    "oldValue": null,
+                    "newValue": "ACME-10",
+                    "__typename": "AuditEventChange"
+                  }
+                ],
+                "createdAt": "2026-12-12T19:22:39.284Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            },
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4xMDlafGNteGtzeHVoMTAwMTI3ZHAzNmcwajhxd2c",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxuh100127dp36g0j8qwg",
+                "action": "CREATED",
+                "actorType": "USER",
+                "changes": [],
+                "createdAt": "2026-12-12T19:22:39.109Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "TaskActivity {\"first\":20,\"taskId\":\"cmxksxukl001s7dp3serq6ih8\"}": {
+    "data": {
+      "task": {
+        "id": "cmxksxukl001s7dp3serq6ih8",
+        "__typename": "Task",
+        "activity": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "MjAyNi0xMi0xMlQxOToyMjozOS4yNDRafGNteGtzeHVrcjAwMXU3ZHAzb2Jia3hycGw",
+            "__typename": "PageInfo"
+          },
+          "__typename": "AuditEventConnection",
+          "edges": [
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4yNDRafGNteGtzeHVrcjAwMXU3ZHAzb2Jia3hycGw",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxukr001u7dp3obbkxrpl",
+                "action": "CREATED",
+                "actorType": "USER",
+                "changes": [],
+                "createdAt": "2026-12-12T19:22:39.244Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "TaskActivity {\"first\":20,\"taskId\":\"cmxksxulq00207dp3ewsyzb9w\"}": {
+    "data": {
+      "task": {
+        "id": "cmxksxulq00207dp3ewsyzb9w",
+        "__typename": "Task",
+        "activity": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "MjAyNi0xMi0xMlQxOToyMjozOS4yODRafGNteGtzeHVsdjAwMjI3ZHAzZDltNjNnamc",
+            "__typename": "PageInfo"
+          },
+          "__typename": "AuditEventConnection",
+          "edges": [
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4yODRafGNteGtzeHVsdzAwMjQ3ZHAzM21uaGUzNGU",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxulw00247dp33mnhe34e",
+                "action": "UPDATED",
+                "actorType": "USER",
+                "changes": [
+                  {
+                    "field": "parent",
+                    "oldValue": null,
+                    "newValue": "ACME-1",
+                    "__typename": "AuditEventChange"
+                  }
+                ],
+                "createdAt": "2026-12-12T19:22:39.284Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            },
+            {
+              "cursor": "MjAyNi0xMi0xMlQxOToyMjozOS4yODRafGNteGtzeHVsdjAwMjI3ZHAzZDltNjNnamc",
+              "__typename": "AuditEventEdge",
+              "node": {
+                "id": "cmxksxulv00227dp3d9m63gjg",
+                "action": "CREATED",
+                "actorType": "USER",
+                "changes": [],
+                "createdAt": "2026-12-12T19:22:39.284Z",
+                "__typename": "AuditEvent",
+                "actor": {
+                  "id": "cmxksxucg00007dp3fzsjcw65",
+                  "name": "Sam Rivera",
+                  "__typename": "User"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "TaskByDisplayId {\"displayId\":\"ACME-1\",\"workspaceId\":\"cmxksxudm00067dp35yunsxa4\"}": {
+    "data": {
+      "taskByDisplayId": {
+        "id": "cmxksxugr00107dp3djcokchl",
+        "displayId": "ACME-1",
+        "title": "Save the cart between visits",
+        "status": "TODO",
+        "parentId": null,
+        "projectId": "cmxksxuej000e7dp3c8uc2nlv",
+        "__typename": "Task",
+        "project": {
+          "id": "cmxksxuej000e7dp3c8uc2nlv",
+          "name": "Checkout",
+          "__typename": "Project"
+        }
+      }
+    }
+  },
+  "TaskByDisplayId {\"displayId\":\"ACME-10\",\"workspaceId\":\"cmxksxudm00067dp35yunsxa4\"}": {
+    "data": {
+      "taskByDisplayId": {
+        "id": "cmxksxulq00207dp3ewsyzb9w",
+        "displayId": "ACME-10",
+        "title": "Add the cart table",
+        "status": "TODO",
+        "parentId": "cmxksxugr00107dp3djcokchl",
+        "projectId": "cmxksxuej000e7dp3c8uc2nlv",
+        "__typename": "Task",
+        "project": {
+          "id": "cmxksxuej000e7dp3c8uc2nlv",
+          "name": "Checkout",
+          "__typename": "Project"
+        }
+      }
+    }
+  },
+  "TaskByDisplayId {\"displayId\":\"ACME-8\",\"workspaceId\":\"cmxksxudm00067dp35yunsxa4\"}": {
+    "data": {
+      "taskByDisplayId": {
+        "id": "cmxksxukl001s7dp3serq6ih8",
+        "displayId": "ACME-8",
+        "title": "A task with a very long title that keeps going so we can see how it wraps on a narrow phone screen",
+        "status": "DONE",
+        "parentId": null,
+        "projectId": "cmxksxuf5000m7dp3i0z5tpt2",
+        "__typename": "Task",
+        "project": {
+          "id": "cmxksxuf5000m7dp3i0z5tpt2",
+          "name": "A project with a long name that has to wrap on a phone",
+          "__typename": "Project"
+        }
+      }
+    }
+  },
+  "TaskGraph {\"depth\":2,\"taskId\":\"cmxksxugr00107dp3djcokchl\"}": {
+    "data": {
+      "taskGraph": {
+        "rootTaskId": "cmxksxugr00107dp3djcokchl",
+        "truncated": false,
+        "nodes": [
+          {
+            "id": "cmxksxugr00107dp3djcokchl",
+            "displayId": "ACME-1",
+            "title": "Save the cart between visits",
+            "status": "TODO",
+            "priority": "URGENT",
+            "archivedAt": null,
+            "__typename": "Task"
+          },
+          {
+            "id": "cmxksxulq00207dp3ewsyzb9w",
+            "displayId": "ACME-10",
+            "title": "Add the cart table",
+            "status": "TODO",
+            "priority": "NONE",
+            "archivedAt": null,
+            "__typename": "Task"
+          },
+          {
+            "id": "cmxksxuhm00147dp3r66lb5w2",
+            "displayId": "ACME-2",
+            "title": "Pay with a saved card",
+            "status": "IN_PROGRESS",
+            "priority": "HIGH",
+            "archivedAt": null,
+            "__typename": "Task"
+          },
+          {
+            "id": "cmxksxuit001c7dp37t3urifo",
+            "displayId": "ACME-4",
+            "title": "Build the button component",
+            "status": "DONE",
+            "priority": "LOW",
+            "archivedAt": null,
+            "__typename": "Task"
+          }
+        ],
+        "edges": [
+          {
+            "id": "BLOCKS:cmxksxume00287dp35vipt8yk",
+            "kind": "BLOCKS",
+            "sourceTaskId": "cmxksxuhm00147dp3r66lb5w2",
+            "targetTaskId": "cmxksxugr00107dp3djcokchl",
+            "__typename": "TaskGraphEdge"
+          },
+          {
+            "id": "RELATES_TO:cmxksxumt002e7dp3qkpxehfh",
+            "kind": "RELATES_TO",
+            "sourceTaskId": "cmxksxugr00107dp3djcokchl",
+            "targetTaskId": "cmxksxuit001c7dp37t3urifo",
+            "__typename": "TaskGraphEdge"
+          },
+          {
+            "id": "SUB_TASK:cmxksxulq00207dp3ewsyzb9w",
+            "kind": "SUB_TASK",
+            "sourceTaskId": "cmxksxugr00107dp3djcokchl",
+            "targetTaskId": "cmxksxulq00207dp3ewsyzb9w",
+            "__typename": "TaskGraphEdge"
+          }
+        ],
+        "__typename": "TaskGraph"
+      }
+    }
+  },
+  "Workspace {\"slug\":\"acme\"}": {
+    "data": {
+      "workspace": {
+        "id": "cmxksxudm00067dp35yunsxa4",
+        "name": "Acme",
+        "slug": "acme",
+        "createdAt": "2026-12-12T19:22:38.987Z",
+        "updatedAt": "2026-12-12T19:22:39.277Z",
+        "__typename": "Workspace",
+        "role": "OWNER",
+        "tasks": [],
+        "projects": [
+          {
+            "id": "cmxksxufd000q7dp3u3nd5sc5",
+            "name": "Support inbox",
+            "description": "Answer customers within a day.",
+            "defaultDirectory": null,
+            "initiativeId": null,
+            "archivedAt": null,
+            "createdAt": "2026-12-12T19:22:39.050Z",
+            "updatedAt": "2026-12-12T19:22:39.050Z",
+            "__typename": "Project",
+            "tasks": []
+          },
+          {
+            "id": "cmxksxuf5000m7dp3i0z5tpt2",
+            "name": "A project with a long name that has to wrap on a phone",
+            "description": "Testing how names wrap.",
+            "defaultDirectory": null,
+            "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+            "archivedAt": null,
+            "createdAt": "2026-12-12T19:22:39.042Z",
+            "updatedAt": "2026-12-12T19:22:39.042Z",
+            "__typename": "Project",
+            "tasks": [
+              {
+                "id": "cmxksxuk4001o7dp34jwj3zys",
+                "displayId": "ACME-7",
+                "title": "Reply to refund requests",
+                "status": "IN_REVIEW",
+                "priority": "HIGH",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": [
+                  {
+                    "id": "cmxksxufo000u7dp38w4btuph",
+                    "name": "bug",
+                    "color": "#ef4444",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxukl001s7dp3serq6ih8",
+                "displayId": "ACME-8",
+                "title": "A task with a very long title that keeps going so we can see how it wraps on a narrow phone screen",
+                "status": "DONE",
+                "priority": "MEDIUM",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": [
+                  {
+                    "id": "cmxksxufz000w7dp3n7rsarus",
+                    "name": "customer",
+                    "color": "#3b82f6",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxul3001w7dp3rzbt4e5c",
+                "displayId": "ACME-9",
+                "title": "Tag messages by topic",
+                "status": "TODO",
+                "priority": "LOW",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": [
+                  {
+                    "id": "cmxksxug8000y7dp3ou2scyvk",
+                    "name": "design",
+                    "color": "#a855f7",
+                    "__typename": "Label"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "cmxksxueu000i7dp3eo9ho1vv",
+            "name": "Design system",
+            "description": "Shared components for every page.",
+            "defaultDirectory": null,
+            "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+            "archivedAt": null,
+            "createdAt": "2026-12-12T19:22:39.031Z",
+            "updatedAt": "2026-12-12T19:22:39.031Z",
+            "__typename": "Project",
+            "tasks": [
+              {
+                "id": "cmxksxuit001c7dp37t3urifo",
+                "displayId": "ACME-4",
+                "title": "Build the button component",
+                "status": "DONE",
+                "priority": "LOW",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": [
+                  {
+                    "id": "cmxksxufo000u7dp38w4btuph",
+                    "name": "bug",
+                    "color": "#ef4444",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxuj9001g7dp3l9ruecu0",
+                "displayId": "ACME-5",
+                "title": "Pick the type scale",
+                "status": "TODO",
+                "priority": "NONE",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": [
+                  {
+                    "id": "cmxksxufz000w7dp3n7rsarus",
+                    "name": "customer",
+                    "color": "#3b82f6",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxujo001k7dp32rdqfmi2",
+                "displayId": "ACME-6",
+                "title": "Write the colour tokens",
+                "status": "IN_PROGRESS",
+                "priority": "URGENT",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": [
+                  {
+                    "id": "cmxksxug8000y7dp3ou2scyvk",
+                    "name": "design",
+                    "color": "#a855f7",
+                    "__typename": "Label"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "cmxksxuej000e7dp3c8uc2nlv",
+            "name": "Checkout",
+            "description": "Fewer steps from cart to paid.",
+            "defaultDirectory": null,
+            "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+            "archivedAt": null,
+            "createdAt": "2026-12-12T19:22:39.020Z",
+            "updatedAt": "2026-12-12T19:22:39.020Z",
+            "__typename": "Project",
+            "tasks": [
+              {
+                "id": "cmxksxugr00107dp3djcokchl",
+                "displayId": "ACME-1",
+                "title": "Save the cart between visits",
+                "status": "TODO",
+                "priority": "URGENT",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": [
+                  {
+                    "id": "cmxksxufo000u7dp38w4btuph",
+                    "name": "bug",
+                    "color": "#ef4444",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxuhm00147dp3r66lb5w2",
+                "displayId": "ACME-2",
+                "title": "Pay with a saved card",
+                "status": "IN_PROGRESS",
+                "priority": "HIGH",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": [
+                  {
+                    "id": "cmxksxufz000w7dp3n7rsarus",
+                    "name": "customer",
+                    "color": "#3b82f6",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxui700187dp30f728x05",
+                "displayId": "ACME-3",
+                "title": "Show delivery dates before checkout",
+                "status": "IN_REVIEW",
+                "priority": "MEDIUM",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": [
+                  {
+                    "id": "cmxksxug8000y7dp3ou2scyvk",
+                    "name": "design",
+                    "color": "#a855f7",
+                    "__typename": "Label"
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxulq00207dp3ewsyzb9w",
+                "displayId": "ACME-10",
+                "title": "Add the cart table",
+                "status": "TODO",
+                "priority": "NONE",
+                "assignee": null,
+                "__typename": "Task",
+                "pullRequestCount": 0,
+                "pullRequests": [],
+                "labels": []
+              }
+            ]
+          }
+        ],
+        "initiatives": [
+          {
+            "id": "cmxksxue3000a7dp3m8sfn7uy",
+            "name": "Relaunch the website",
+            "description": "A faster site with a new design before the spring sale.",
+            "archivedAt": null,
+            "createdAt": "2026-12-12T19:22:39.004Z",
+            "updatedAt": "2026-12-12T19:22:39.004Z",
+            "__typename": "Initiative",
+            "projects": [
+              {
+                "id": "cmxksxuf5000m7dp3i0z5tpt2",
+                "name": "A project with a long name that has to wrap on a phone",
+                "description": "Testing how names wrap.",
+                "defaultDirectory": null,
+                "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+                "archivedAt": null,
+                "createdAt": "2026-12-12T19:22:39.042Z",
+                "updatedAt": "2026-12-12T19:22:39.042Z",
+                "__typename": "Project",
+                "tasks": [
+                  {
+                    "id": "cmxksxuk4001o7dp34jwj3zys",
+                    "displayId": "ACME-7",
+                    "title": "Reply to refund requests",
+                    "status": "IN_REVIEW",
+                    "priority": "HIGH",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": [
+                      {
+                        "id": "cmxksxufo000u7dp38w4btuph",
+                        "name": "bug",
+                        "color": "#ef4444",
+                        "__typename": "Label"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cmxksxukl001s7dp3serq6ih8",
+                    "displayId": "ACME-8",
+                    "title": "A task with a very long title that keeps going so we can see how it wraps on a narrow phone screen",
+                    "status": "DONE",
+                    "priority": "MEDIUM",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": [
+                      {
+                        "id": "cmxksxufz000w7dp3n7rsarus",
+                        "name": "customer",
+                        "color": "#3b82f6",
+                        "__typename": "Label"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cmxksxul3001w7dp3rzbt4e5c",
+                    "displayId": "ACME-9",
+                    "title": "Tag messages by topic",
+                    "status": "TODO",
+                    "priority": "LOW",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": [
+                      {
+                        "id": "cmxksxug8000y7dp3ou2scyvk",
+                        "name": "design",
+                        "color": "#a855f7",
+                        "__typename": "Label"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxueu000i7dp3eo9ho1vv",
+                "name": "Design system",
+                "description": "Shared components for every page.",
+                "defaultDirectory": null,
+                "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+                "archivedAt": null,
+                "createdAt": "2026-12-12T19:22:39.031Z",
+                "updatedAt": "2026-12-12T19:22:39.031Z",
+                "__typename": "Project",
+                "tasks": [
+                  {
+                    "id": "cmxksxuit001c7dp37t3urifo",
+                    "displayId": "ACME-4",
+                    "title": "Build the button component",
+                    "status": "DONE",
+                    "priority": "LOW",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": [
+                      {
+                        "id": "cmxksxufo000u7dp38w4btuph",
+                        "name": "bug",
+                        "color": "#ef4444",
+                        "__typename": "Label"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cmxksxuj9001g7dp3l9ruecu0",
+                    "displayId": "ACME-5",
+                    "title": "Pick the type scale",
+                    "status": "TODO",
+                    "priority": "NONE",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": [
+                      {
+                        "id": "cmxksxufz000w7dp3n7rsarus",
+                        "name": "customer",
+                        "color": "#3b82f6",
+                        "__typename": "Label"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cmxksxujo001k7dp32rdqfmi2",
+                    "displayId": "ACME-6",
+                    "title": "Write the colour tokens",
+                    "status": "IN_PROGRESS",
+                    "priority": "URGENT",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": [
+                      {
+                        "id": "cmxksxug8000y7dp3ou2scyvk",
+                        "name": "design",
+                        "color": "#a855f7",
+                        "__typename": "Label"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "cmxksxuej000e7dp3c8uc2nlv",
+                "name": "Checkout",
+                "description": "Fewer steps from cart to paid.",
+                "defaultDirectory": null,
+                "initiativeId": "cmxksxue3000a7dp3m8sfn7uy",
+                "archivedAt": null,
+                "createdAt": "2026-12-12T19:22:39.020Z",
+                "updatedAt": "2026-12-12T19:22:39.020Z",
+                "__typename": "Project",
+                "tasks": [
+                  {
+                    "id": "cmxksxugr00107dp3djcokchl",
+                    "displayId": "ACME-1",
+                    "title": "Save the cart between visits",
+                    "status": "TODO",
+                    "priority": "URGENT",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": [
+                      {
+                        "id": "cmxksxufo000u7dp38w4btuph",
+                        "name": "bug",
+                        "color": "#ef4444",
+                        "__typename": "Label"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cmxksxuhm00147dp3r66lb5w2",
+                    "displayId": "ACME-2",
+                    "title": "Pay with a saved card",
+                    "status": "IN_PROGRESS",
+                    "priority": "HIGH",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": [
+                      {
+                        "id": "cmxksxufz000w7dp3n7rsarus",
+                        "name": "customer",
+                        "color": "#3b82f6",
+                        "__typename": "Label"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cmxksxui700187dp30f728x05",
+                    "displayId": "ACME-3",
+                    "title": "Show delivery dates before checkout",
+                    "status": "IN_REVIEW",
+                    "priority": "MEDIUM",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": [
+                      {
+                        "id": "cmxksxug8000y7dp3ou2scyvk",
+                        "name": "design",
+                        "color": "#a855f7",
+                        "__typename": "Label"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "cmxksxulq00207dp3ewsyzb9w",
+                    "displayId": "ACME-10",
+                    "title": "Add the cart table",
+                    "status": "TODO",
+                    "priority": "NONE",
+                    "assignee": null,
+                    "__typename": "Task",
+                    "pullRequests": [],
+                    "pullRequestCount": 0,
+                    "labels": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "WorkspaceMembers {\"slug\":\"acme\"}": {
+    "data": {
+      "workspace": {
+        "id": "cmxksxudm00067dp35yunsxa4",
+        "name": "Acme",
+        "__typename": "Workspace",
+        "members": [
+          {
+            "id": "cmxksxudm00087dp3xoaz915o",
+            "user": {
+              "id": "cmxksxucg00007dp3fzsjcw65",
+              "name": "Sam Rivera",
+              "email": "sam@example.com",
+              "__typename": "User"
+            },
+            "role": "OWNER",
+            "createdAt": "2026-12-12T19:22:38.987Z",
+            "__typename": "WorkspaceMember"
+          }
+        ],
+        "role": "OWNER",
+        "invitations": []
+      }
+    }
+  },
+  "Workspaces {}": {
+    "data": {
+      "workspaces": [
+        {
+          "id": "cmxksxuck00027dp32ry7gdkb",
+          "name": "Personal",
+          "slug": "sam-rivera",
+          "createdAt": "2026-12-12T19:22:38.949Z",
+          "updatedAt": "2026-12-12T19:22:38.949Z",
+          "__typename": "Workspace",
+          "role": "OWNER"
+        },
+        {
+          "id": "cmxksxudm00067dp35yunsxa4",
+          "name": "Acme",
+          "slug": "acme",
+          "createdAt": "2026-12-12T19:22:38.987Z",
+          "updatedAt": "2026-12-12T19:22:39.277Z",
+          "__typename": "Workspace",
+          "role": "OWNER"
+        }
+      ]
+    }
+  }
+}

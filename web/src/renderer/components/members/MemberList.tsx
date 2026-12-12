@@ -182,7 +182,7 @@ export function MemberList() {
   const ownerCount = members.filter((m) => m.role === 'OWNER').length;
 
   return (
-    <div className="max-w-2xl mx-auto p-8">
+    <div>
       <h2 className="text-heading-md font-semibold text-fg mb-1">Members</h2>
       <p className="text-body-sm text-fg-muted mb-6">
         {members.length} member{members.length !== 1 ? 's' : ''}
@@ -204,13 +204,13 @@ export function MemberList() {
       )}
 
       {isOwner && (
-        <form onSubmit={handleAddMember} className="mb-8 flex gap-2">
+        <form onSubmit={handleAddMember} className="mb-8 flex flex-wrap gap-2">
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email address"
-            className="flex-1 bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
+            className="flex-1 min-w-0 max-md:basis-full bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
             required
           />
           <select

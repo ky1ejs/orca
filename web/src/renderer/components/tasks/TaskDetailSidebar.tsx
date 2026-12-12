@@ -161,7 +161,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
             {safety && <WorktreeSafetyBadge safety={safety} />}
             <button
               onClick={() => setConfirmRemove(true)}
-              className="inline-flex items-center gap-1 text-error hover:bg-error-muted/60 text-label-sm px-2 py-1 -mx-2 rounded-md transition-colors"
+              className="tap-target inline-flex items-center gap-1 text-error hover:bg-error-muted/60 text-label-sm px-2 py-1 -mx-2 rounded-md transition-colors"
             >
               <Trash2 className={iconSize.xs} />
               Remove worktree
@@ -241,7 +241,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
                 setEditingDirectory('');
                 setIsEditingDir(true);
               }}
-              className="text-fg-muted hover:text-fg text-label-sm transition-colors inline-flex items-center gap-1"
+              className="tap-target text-fg-muted hover:text-fg text-label-sm transition-colors inline-flex items-center gap-1"
             >
               <FolderOpen className={iconSize.sm} />
               Set directory...
@@ -251,7 +251,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
 
         <button
           onClick={handleArchive}
-          className="inline-flex items-center gap-1 text-error hover:bg-error-muted/60 text-label-sm px-2 py-1 -mx-2 rounded-md transition-colors"
+          className="tap-target inline-flex items-center gap-1 text-error hover:bg-error-muted/60 text-label-sm px-2 py-1 -mx-2 rounded-md transition-colors"
         >
           <Trash2 className={iconSize.xs} />
           Delete Task

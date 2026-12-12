@@ -28,7 +28,7 @@ import { OnboardingFlow } from '../onboarding/OnboardingFlow.js';
 import { useOnboarding } from '../onboarding/use-onboarding.js';
 import { KeyboardShortcutHelp } from './KeyboardShortcutHelp.js';
 import { EmptyTerminalArea } from './EmptyState.js';
-import { PageHeader } from './PageHeader.js';
+import { PageHeader, type PhoneHeaderActions } from './PageHeader.js';
 import { TaskHeaderProvider, useTaskLaunching } from '../tasks/TaskHeaderContext.js';
 import { useKeyboardShortcuts, type ShortcutDefinition } from '../../hooks/useKeyboardShortcuts.js';
 import { QuickCreateTask } from '../tasks/QuickCreateTask.js';
@@ -217,6 +217,15 @@ export function AppShell({ onLogout }: AppShellProps) {
       setActiveSessionId(null);
     }
   }, [sessions, activeSessionId]);
+
+  const phoneHeaderActions = useMemo<PhoneHeaderActions>(
+    () => ({
+      onOpenMenu: () => setDrawerOpen(true),
+      onSearch: () => setShowCommandPalette(true),
+      onNewTask: () => setShowQuickCreate(true),
+    }),
+    [],
+  );
 
   // Picking a page in the drawer closes it.
   useEffect(() => {
@@ -443,7 +452,7 @@ export function AppShell({ onLogout }: AppShellProps) {
   }
 
   return (
-    <div className="flex h-dvh bg-surface text-fg">
+    <div className="flex h-dvh bg-surface text-fg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {narrowScreen && drawerOpen && (
         <div
           className="fixed inset-0 bg-surface-overlay z-modal-backdrop animate-fade-in"
@@ -457,7 +466,7 @@ export function AppShell({ onLogout }: AppShellProps) {
       <div
         className={
           narrowScreen
-            ? `fixed inset-y-0 left-0 z-modal flex max-w-[85vw] transition-transform ${drawerOpen ? '' : '-translate-x-full invisible'}`
+            ? `fixed inset-y-0 left-0 z-modal flex max-w-[85vw] bg-surface-raised pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] transition-transform ${drawerOpen ? '' : '-translate-x-full invisible'}`
             : 'contents'
         }
         data-testid={narrowScreen ? 'sidebar-drawer' : undefined}
@@ -485,8 +494,8 @@ export function AppShell({ onLogout }: AppShellProps) {
           </div>
         )}
         <TaskHeaderProvider>
-          <PageHeader onOpenMenu={narrowScreen ? () => setDrawerOpen(true) : undefined} />
-          <main className="flex-1 overflow-y-auto">
+          <PageHeader phone={narrowScreen ? phoneHeaderActions : undefined} />
+          <main className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
             <MainContent sessions={sessions} refreshSessions={refresh} />
           </main>
           {current.view === 'task' && taskId && platform.kind === 'electron' && (

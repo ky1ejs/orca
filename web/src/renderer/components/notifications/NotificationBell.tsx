@@ -28,7 +28,7 @@ export function NotificationBell() {
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="text-fg-muted hover:text-fg transition-colors p-1 relative"
+        className="text-fg-muted hover:text-fg transition-colors p-1 relative tap-target"
         aria-label="Notifications"
         data-testid="notification-bell"
       >
@@ -41,7 +41,7 @@ export function NotificationBell() {
       </button>
 
       {isOpen && (
-        <div className="absolute top-full mt-2 bg-surface-overlay border border-edge-subtle rounded-md shadow-lg z-10 w-72 left-0 animate-slide-up">
+        <div className="absolute top-full mt-2 bg-surface-overlay border border-edge-subtle rounded-md shadow-lg z-10 w-72 left-0 max-md:fixed max-md:inset-x-2 max-md:top-[calc(3.5rem+env(safe-area-inset-top))] max-md:w-auto animate-slide-up">
           <div className="px-3 py-2 border-b border-edge-subtle text-label-sm font-medium text-fg-muted uppercase tracking-wide">
             Invitations
           </div>

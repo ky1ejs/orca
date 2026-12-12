@@ -35,7 +35,7 @@ export function KeyboardShortcutHelp({ shortcuts, isOpen, onClose }: KeyboardSho
       }}
       data-testid="shortcut-help-modal"
     >
-      <div className="w-full max-w-md rounded-lg border border-edge-subtle bg-surface-raised shadow-2xl animate-scale-in">
+      <div className="w-full max-w-md mx-4 rounded-lg border border-edge-subtle bg-surface-raised shadow-2xl animate-scale-in">
         <div className="flex items-center justify-between border-b border-edge px-5 py-4">
           <h2 className="text-heading-sm font-semibold text-fg">Keyboard Shortcuts</h2>
           <button

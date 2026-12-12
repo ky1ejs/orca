@@ -228,7 +228,7 @@ export function ApiKeysSettings() {
                       <button
                         onClick={() => handleRevoke(apiKey.id)}
                         disabled={revokingId === apiKey.id}
-                        className="px-2 py-1 bg-error-muted hover:bg-error-strong text-error text-label-sm rounded transition-colors disabled:opacity-50"
+                        className="px-2 py-1 tap-target bg-error-muted hover:bg-error-strong text-error text-label-sm rounded transition-colors disabled:opacity-50"
                         data-testid={`api-key-confirm-revoke-${apiKey.id}`}
                       >
                         {revokingId === apiKey.id ? 'Revoking...' : 'Revoke'}
@@ -237,7 +237,7 @@ export function ApiKeysSettings() {
                         autoFocus
                         disabled={revokingId === apiKey.id}
                         onClick={() => setConfirmRevokeId(null)}
-                        className="px-2 py-1 text-label-sm text-fg-muted hover:text-fg transition-colors"
+                        className="px-2 py-1 tap-target text-label-sm text-fg-muted hover:text-fg transition-colors"
                       >
                         Cancel
                       </button>
@@ -245,7 +245,7 @@ export function ApiKeysSettings() {
                   ) : (
                     <button
                       onClick={() => setConfirmRevokeId(apiKey.id)}
-                      className="px-2 py-1 text-label-sm text-error hover:bg-error/10 rounded transition-colors"
+                      className="px-2 py-1 tap-target text-label-sm text-error hover:bg-error/10 rounded transition-colors"
                       data-testid={`api-key-revoke-${apiKey.id}`}
                     >
                       Revoke
