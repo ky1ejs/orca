@@ -566,3 +566,16 @@ export const ApiKeysQueryDocument = /* GraphQL */ `
     }
   }
 `;
+
+export const NotificationSettingsQueryDocument = /* GraphQL */ `
+  query NotificationSettings {
+    me {
+      id
+      email
+    }
+    notificationSettings {
+      notifyByEmail
+      emailAvailable
+    }
+  }
+`;

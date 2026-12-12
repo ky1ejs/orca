@@ -6,6 +6,18 @@ type User {
   name: String!
 }
 
+"The signed-in user's notification settings."
+type NotificationSettings {
+  "Email the user when someone else, or an agent signed in as them, assigns them a task."
+  notifyByEmail: Boolean!
+  "Whether this server is set up to send email. Without it, notifyByEmail has no effect."
+  emailAvailable: Boolean!
+}
+
+input UpdateNotificationSettingsInput {
+  notifyByEmail: Boolean!
+}
+
 type AuthPayload {
   token: String!
   user: User!
@@ -490,6 +502,7 @@ type AuditEventConnection {
 
 type Query {
   me: User!
+  notificationSettings: NotificationSettings!
   workspace(slug: String!): Workspace
   workspaces: [Workspace!]!
   initiative(id: ID!): Initiative
@@ -524,6 +537,8 @@ type Query {
 
 type Mutation {
   login(email: String!, password: String!): AuthPayload!
+  "Changes the signed-in user's own notification settings."
+  updateNotificationSettings(input: UpdateNotificationSettingsInput!): NotificationSettings!
   register(input: RegisterInput!): AuthPayload!
   createWorkspace(input: CreateWorkspaceInput!): Workspace!
   updateWorkspace(id: ID!, input: UpdateWorkspaceInput!): Workspace!

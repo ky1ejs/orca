@@ -89,6 +89,9 @@ model User {
   oauthCodes         OAuthAuthorizationCode[]
   oauthRefreshTokens OAuthRefreshToken[]
   createdApiKeys     ApiKey[]
+  /// Email this user when a task is assigned to them (src/notifications).
+  notifyByEmail           Boolean                      @default(true)
+  assignmentNotifications TaskAssignmentNotification[]
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 }
@@ -219,6 +222,7 @@ model Task {
   externalUserRef       String?
   attachments           TaskAttachment[]
   idempotencyKeys       ApiIdempotencyKey[]
+  assignmentNotifications TaskAssignmentNotification[]
   archivedAt            DateTime?
   createdAt             DateTime     @default(now())
   updatedAt             DateTime     @updatedAt
@@ -469,4 +473,24 @@ model DeletedExternalUser {
   deletedAt       DateTime  @default(now())
 
   @@id([workspaceId, externalUserRef])
+}
+
+/// A task assignment Orca may email its assignee about. The sender in
+/// src/notifications batches each user's pending rows into one email. It sets
+/// processedAt when it takes the rows, and clears it again if the send fails.
+model TaskAssignmentNotification {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId      String
+  task        Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  /// Failed sends so far. The sender gives up after a few.
+  attempts    Int       @default(0)
+  /// After a failed send, the sender leaves the row until this time.
+  retryAfter  DateTime?
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([processedAt, userId])
+  @@index([taskId])
 }

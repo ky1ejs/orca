@@ -2,6 +2,8 @@ import { useQuery, useMutation, useSubscription, useClient } from 'urql';
 import { useCallback, useEffect, useState } from 'react';
 import {
   MeDocument,
+  NotificationSettingsDocument,
+  UpdateNotificationSettingsDocument,
   WorkspaceDocument,
   InitiativeDocument,
   ProjectDocument,
@@ -76,6 +78,11 @@ import type {
 
 export function useMe() {
   const [result, reexecute] = useQuery({ query: MeDocument });
+  return { ...result, refetch: reexecute };
+}
+
+export function useNotificationSettings() {
+  const [result, reexecute] = useQuery({ query: NotificationSettingsDocument });
   return { ...result, refetch: reexecute };
 }
 
@@ -452,6 +459,15 @@ export function useUpdateWorkspaceSettings() {
     [executeMutation],
   );
   return { ...result, updateWorkspaceSettings };
+}
+
+export function useUpdateNotificationSettings() {
+  const [result, executeMutation] = useMutation(UpdateNotificationSettingsDocument);
+  const updateNotificationSettings = useCallback(
+    (notifyByEmail: boolean) => executeMutation({ input: { notifyByEmail } }),
+    [executeMutation],
+  );
+  return { ...result, updateNotificationSettings };
 }
 
 export function useLinkPullRequest() {

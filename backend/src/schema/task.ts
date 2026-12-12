@@ -17,6 +17,7 @@ import { recordAuditEvent } from '../audit/record-event.js';
 import { diffFields } from '../audit/diff.js';
 import { computeDisplayType, DISPLAY_LABELS } from './task-relationship.js';
 import { allocateTaskNumber } from '../db/task-number.js';
+import { queueAssignmentEmail } from '../notifications/assignment-email.js';
 import {
   archiveTaskDetachingSubTasks,
   lockWorkspaceForParentChange,
@@ -182,6 +183,9 @@ export const taskResolvers = {
         });
         recordMoveOnParents(context, { task, oldParent: null, newParent: parent }, actor);
       }
+      if (task.assigneeId) {
+        await queueAssignmentEmail(context, task.id, task.assigneeId);
+      }
       return task;
     },
     updateTask: async (_parent, args, context) => {
@@ -271,10 +275,9 @@ export const taskResolvers = {
       );
       auditChanges.push(...scalarDiff);
 
-      if (
-        args.input.assigneeId !== undefined &&
-        args.input.assigneeId !== existingTask.assigneeId
-      ) {
+      const assigneeChanged =
+        args.input.assigneeId !== undefined && args.input.assigneeId !== existingTask.assigneeId;
+      if (assigneeChanged) {
         const [oldUser, newUser] = await Promise.all([
           existingTask.assigneeId
             ? context.prisma.user.findUnique({ where: { id: existingTask.assigneeId } })
@@ -376,6 +379,10 @@ export const taskResolvers = {
           workspaceId: task.workspaceId,
           changes: auditChanges,
         });
+      }
+
+      if (assigneeChanged && task.assigneeId) {
+        await queueAssignmentEmail(context, task.id, task.assigneeId);
       }
 
       return task;
