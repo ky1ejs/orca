@@ -34,6 +34,15 @@ describe('task link block', () => {
     );
   });
 
+  it('keeps an indented code example of the block', () => {
+    const example = BLOCK.split('\n')
+      .map((line) => `    ${line}`)
+      .join('\n');
+    expect(applyTaskLinkBlock(`Example:\n\n${example}`, BLOCK)).toBe(
+      `${BLOCK}\n\nExample:\n\n${example}`,
+    );
+  });
+
   it('puts the block on top of an empty or missing body', () => {
     expect(applyTaskLinkBlock(null, BLOCK)).toBe(BLOCK);
     expect(applyTaskLinkBlock('', BLOCK)).toBe(BLOCK);

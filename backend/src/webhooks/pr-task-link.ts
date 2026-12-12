@@ -37,6 +37,8 @@ function normalizeNewlines(body: string): string {
 }
 
 function isOwnLine(line: string): boolean {
+  // Four spaces or a tab make an indented code block, which is an example.
+  if (/^(?: {4}|\t)/.test(line)) return false;
   const trimmed = line.trim();
   if (trimmed === TASK_LINK_START || trimmed === TASK_LINK_END) return true;
   // The link line on its own, left behind when someone deleted only the markers.
