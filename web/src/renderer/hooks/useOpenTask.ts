@@ -25,6 +25,8 @@ export function useOpenTaskByDisplayId(): (
       navigate({
         view: 'task',
         id: task.id,
+        displayId: task.displayId,
+        taskName: task.title,
         projectId: task.projectId ?? undefined,
         projectName: task.project?.name,
       });

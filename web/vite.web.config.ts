@@ -14,6 +14,12 @@ import { backendUrl, buildCsp, buildDefines, cspInjectPlugin } from './build-con
 const OUT_DIR = resolve(__dirname, 'dist/web');
 
 /**
+ * Page addresses start with a workspace slug, and a slug can't start with `_`,
+ * so no page's address can fall under the scripts' folder.
+ */
+const ASSETS_DIR = '_assets';
+
+/**
  * Response headers for Cloudflare's static assets (the `_headers` file).
  * frame-ancestors only works as a header, not in the page's meta CSP.
  */
@@ -25,7 +31,7 @@ function securityHeadersPlugin(csp: string): Plugin {
     '  X-Content-Type-Options: nosniff',
     '  Referrer-Policy: no-referrer',
     '  Permissions-Policy: camera=(), microphone=(), geolocation=()',
-    '/assets/*',
+    `/${ASSETS_DIR}/*`,
     '  Cache-Control: public, max-age=31536000, immutable',
     '',
   ].join('\n');
@@ -59,6 +65,7 @@ export default defineConfig(({ command }) => {
     define: buildDefines,
     build: {
       outDir: OUT_DIR,
+      assetsDir: ASSETS_DIR,
       emptyOutDir: true,
     },
     server: { port: 5174 },

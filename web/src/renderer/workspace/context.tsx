@@ -10,6 +10,7 @@ import {
 import { useQuery } from 'urql';
 import type { WorkspaceRole } from '../graphql/__generated__/generated.js';
 import { WorkspacesQueryDocument } from '../graphql/queries.js';
+import { readWorkspaceSlugFromAddress } from '../navigation/routes.js';
 
 const STORAGE_KEY = 'orca:activeWorkspaceSlug';
 
@@ -34,7 +35,10 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [result] = useQuery({ query: WorkspacesQueryDocument });
+  // A link to a page names its workspace; otherwise open the one used last.
   const [activeSlug, setActiveSlug] = useState<string | null>(() => {
+    const fromAddress = readWorkspaceSlugFromAddress();
+    if (fromAddress) return fromAddress;
     try {
       return localStorage.getItem(STORAGE_KEY);
     } catch {

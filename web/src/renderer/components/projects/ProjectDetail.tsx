@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { useProject, useUpdateProject, useArchiveProject } from '../../hooks/useGraphQL.js';
-import { useNavigation } from '../../navigation/context.js';
+import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { TaskTable } from '../tasks/TaskTable.js';
 import { ProjectDetailSkeleton } from '../layout/Skeleton.js';
@@ -23,6 +23,12 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
   const [description, setDescription] = useState('');
   const [defaultDirectory, setDefaultDirectory] = useState('');
   const [initiativeId, setInitiativeId] = useState('');
+
+  // A project opened from its address has no name for the breadcrumbs until it loads.
+  const loadedName = data?.project?.name;
+  useNameCurrentPage(
+    useMemo(() => (loadedName ? { projectName: loadedName } : null), [loadedName]),
+  );
 
   if (fetching && !data) {
     return <ProjectDetailSkeleton />;
