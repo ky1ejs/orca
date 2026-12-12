@@ -28,7 +28,8 @@ const edge = (kind: TaskGraphEdgeKind, source: string, target: string) => ({
   targetTaskId: target,
 });
 
-const taskGraph: TaskGraphData = {
+/** One link of each kind. */
+const kinds: TaskGraphData = {
   __typename: 'TaskGraph',
   rootTaskId: '1',
   truncated: false,
@@ -37,13 +38,43 @@ const taskGraph: TaskGraphData = {
     node('2', 'Sub-tasks', TaskStatus.Done),
     node('3', 'Draw sub-task links', TaskStatus.InReview),
     node('4', 'Related idea', TaskStatus.Todo),
+    node('5', 'Graph tab, filed twice', TaskStatus.Cancelled),
+    node('6', 'Follow-up from review', TaskStatus.Todo),
   ],
   edges: [
     edge(TaskGraphEdgeKind.SubTask, '1', '3'),
     edge(TaskGraphEdgeKind.Blocks, '2', '1'),
     edge(TaskGraphEdgeKind.RelatesTo, '1', '4'),
+    edge(TaskGraphEdgeKind.Duplicates, '5', '1'),
+    edge(TaskGraphEdgeKind.CreatedFrom, '6', '1'),
   ],
 };
+
+/**
+ * Tasks on several rows with links running every way: up, down, along a row
+ * and across rows, with several links ending at one task.
+ */
+function crowded(): TaskGraphData {
+  const allKinds = Object.values(TaskGraphEdgeKind);
+  const nodes = [node('1', 'Root task', TaskStatus.InProgress)];
+  const edges = [];
+  for (let i = 2; i <= 9; i++) {
+    nodes.push(node(String(i), `Task ${i} with a title`, TaskStatus.Todo));
+    const [source, target] = i % 2 ? ['1', String(i)] : [String(i), '1'];
+    edges.push(edge(allKinds[i % allKinds.length], source, target));
+  }
+  for (let i = 10; i <= 16; i++) {
+    nodes.push(node(String(i), `Deeper task ${i}`, TaskStatus.Done));
+    edges.push(edge(allKinds[i % allKinds.length], String(2 + (i % 8)), String(i)));
+    edges.push(edge(allKinds[(i + 2) % allKinds.length], String(i), String(2 + ((i + 3) % 8))));
+  }
+  edges.push(edge(TaskGraphEdgeKind.Blocks, '2', '3'), edge(TaskGraphEdgeKind.RelatesTo, '3', '4'));
+  return { __typename: 'TaskGraph', rootTaskId: '1', truncated: false, nodes, edges };
+}
+
+// ?graph=crowded picks the crowded graph.
+const taskGraph =
+  new URLSearchParams(location.search).get('graph') === 'crowded' ? crowded() : kinds;
 
 const client = {
   executeQuery: () => fromValue({ data: { taskGraph }, stale: false, hasNext: false }),

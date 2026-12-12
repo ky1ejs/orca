@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import cytoscape, { type Core } from 'cytoscape';
 import { onColorSchemeChange } from '../../../utils/color-scheme.js';
 import {
+  bandPositions,
   depthsFrom,
   frameGraph,
   graphStylesheet,
@@ -105,7 +106,8 @@ export function TaskGraphCanvas({ graph, onOpenTask }: TaskGraphCanvasProps) {
     const cy = cyRef.current;
     if (!cy) return;
     const depths = depthsFrom(graph);
-    const elements = toElements(graph, depths);
+    const positions = bandPositions(graph, depths);
+    const elements = toElements(graph, depths, positions);
     const structure = structureKey(graph);
 
     if (structure === structureRef.current) {
@@ -129,7 +131,7 @@ export function TaskGraphCanvas({ graph, onOpenTask }: TaskGraphCanvasProps) {
       cy.elements().remove();
       cy.add(elements);
     });
-    cy.layout(layoutFor(graph, depths)).run();
+    cy.layout(layoutFor(positions)).run();
     frameGraph(cy, cy.getElementById(graph.rootTaskId));
   }, [graph, large]);
 

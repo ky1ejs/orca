@@ -69,15 +69,79 @@ describe('toElements', () => {
       edges: [edge('r1', TaskGraphEdgeKind.Blocks, 'x', 'root')],
     };
 
-    const elements = toElements(graph, depthsFrom(graph));
+    const depths = depthsFrom(graph);
+    const elements = toElements(graph, depths, bandPositions(graph, depths));
 
     expect(elements[0].data).toMatchObject({ id: 'root', root: true, archived: false, depth: 0 });
     expect(elements[1].data).toMatchObject({ id: 'x', root: false, archived: true, depth: 1 });
     expect(elements[1].data.label).toBe(`ORCA-x\n${'x'.repeat(29)}…`);
     expect(elements[2]).toEqual({
       group: 'edges',
-      data: { id: 'BLOCKS:r1', source: 'x', target: 'root', kind: 'BLOCKS' },
+      data: {
+        id: 'BLOCKS:r1',
+        source: 'x',
+        target: 'root',
+        kind: 'BLOCKS',
+        label: 'Blocks',
+        labelAt: 'source',
+        labelShift: 0,
+      },
     });
+  });
+
+  it('labels a link between rows by its lower task, and a link along a row at its midpoint', () => {
+    const graph: TaskGraphData = {
+      __typename: 'TaskGraph',
+      rootTaskId: 'root',
+      truncated: false,
+      nodes: [node('root'), node('a'), node('b')],
+      edges: [
+        edge('down', TaskGraphEdgeKind.SubTask, 'root', 'a'),
+        edge('up', TaskGraphEdgeKind.Duplicates, 'b', 'root'),
+        edge('along', TaskGraphEdgeKind.Blocks, 'a', 'b'),
+      ],
+    };
+    const depths = depthsFrom(graph);
+
+    const labelAt = Object.fromEntries(
+      toElements(graph, depths, bandPositions(graph, depths))
+        .filter((e) => e.group === 'edges')
+        .map((e) => [e.data.id, e.data.labelAt]),
+    );
+
+    expect(labelAt).toEqual({
+      'SUB_TASK:down': 'target',
+      'DUPLICATES:up': 'source',
+      'BLOCKS:along': 'middle',
+    });
+  });
+
+  it('spreads apart the labels of links that reach one task from the same direction', () => {
+    // Two links between the same pair of tasks would put their labels in one place.
+    const graph: TaskGraphData = {
+      __typename: 'TaskGraph',
+      rootTaskId: 'root',
+      truncated: false,
+      nodes: [node('root'), node('low')],
+      edges: [
+        edge('a', TaskGraphEdgeKind.Blocks, 'root', 'low'),
+        edge('b', TaskGraphEdgeKind.Duplicates, 'low', 'root'),
+        edge('c', TaskGraphEdgeKind.SubTask, 'root', 'low'),
+      ],
+    };
+    const depths = depthsFrom(graph);
+
+    const shifts = toElements(graph, depths, bandPositions(graph, depths))
+      .filter((e) => e.group === 'edges')
+      .map((e) => e.data.labelShift as number);
+
+    // Left to right in the links' order, centred where they would have been,
+    // and each far enough from the next to clear it.
+    expect(shifts[0]).toBeLessThan(shifts[1]);
+    expect(shifts[1]).toBeLessThan(shifts[2]);
+    expect(Math.abs(shifts[0] + shifts[1] + shifts[2])).toBeLessThanOrEqual(2);
+    expect(shifts[1] - shifts[0]).toBeGreaterThan(40);
+    expect(shifts[2] - shifts[1]).toBeGreaterThan(40);
   });
 });
 
@@ -119,6 +183,14 @@ describe('EDGE_KIND_STYLES', () => {
   it('styles every kind of link', () => {
     expect(Object.keys(EDGE_KIND_STYLES).sort()).toEqual(Object.values(TaskGraphEdgeKind).sort());
   });
+
+  it('gives no two kinds the same line or label', () => {
+    const styles = Object.values(EDGE_KIND_STYLES);
+    const lines = new Set(styles.map((s) => `${s.dash.join(',')}|${s.width}`));
+    const labels = new Set(styles.map((s) => s.label));
+    expect(lines.size).toBe(styles.length);
+    expect(labels.size).toBe(styles.length);
+  });
 });
 
 describe('bandPositions', () => {
@@ -159,14 +231,14 @@ describe('bandPositions', () => {
   it('runs as a Cytoscape layout', () => {
     const graph = fan(3);
     const depths = depthsFrom(graph);
+    const expected = bandPositions(graph, depths);
     const cy = cytoscape({
       headless: true,
       styleEnabled: true,
-      elements: toElements(graph, depths),
+      elements: toElements(graph, depths, expected),
     });
-    cy.layout(layoutFor(graph, depths)).run();
+    cy.layout(layoutFor(expected)).run();
 
-    const expected = bandPositions(graph, depths);
     for (const id of ['root', 'a1', 'b2']) {
       expect(cy.getElementById(id).position()).toEqual(expected.get(id));
     }

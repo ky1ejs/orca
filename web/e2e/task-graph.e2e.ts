@@ -1,24 +1,41 @@
-import type { Core } from 'cytoscape';
+import type { Core, EdgeSingular } from 'cytoscape';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.js';
 import { E2E_ORIGIN } from './origin.js';
 
 /** Links are graphics the reader needs, so 3:1 against the pane (WCAG 1.4.11). */
 const MIN_LINK_CONTRAST = 3;
+/** Link labels are text, so 4.5:1 against their chip (WCAG 1.4.3). */
+const MIN_LABEL_CONTRAST = 4.5;
+
+interface Box {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+async function openGraph(page: Page, theme: 'light' | 'dark', graph = '') {
+  // Orca follows the system's light or dark mode unless set otherwise.
+  await page.emulateMedia({ colorScheme: theme });
+  await page.goto(`${E2E_ORIGIN}/e2e/task-graph/${graph && `?graph=${graph}`}`);
+  const canvas = page.getByTestId('task-graph-canvas');
+  await expect(canvas.locator('canvas').first()).toBeAttached();
+  return canvas;
+}
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`the graph tab draws its tasks and links in ${theme} mode`, async ({ page }, testInfo) => {
-    // Orca follows the system's light or dark mode unless set otherwise.
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto(`${E2E_ORIGIN}/e2e/task-graph/`);
-    const canvas = page.getByTestId('task-graph-canvas');
-    await expect(canvas.locator('canvas').first()).toBeAttached();
+  test(`the graph tab draws its tasks and labelled links in ${theme} mode`, async ({
+    page,
+  }, testInfo) => {
+    const canvas = await openGraph(page, theme);
 
     // Cytoscape draws into canvases sized to its container, so a container
     // that collapses leaves a blank pane.
     const box = await canvas.boundingBox();
     expect(box?.height).toBeGreaterThan(300);
 
-    // Count the drawn pixels on Cytoscape's canvases: the 4 tasks alone cover
+    // Count the drawn pixels on Cytoscape's canvases: the 6 tasks alone cover
     // far more than this.
     await expect
       .poll(() =>
@@ -32,20 +49,60 @@ for (const theme of ['light', 'dark'] as const) {
       )
       .toBeGreaterThan(20_000);
 
-    // Each link must be drawn where Cytoscape puts it, and stand out from the
-    // pane: the strongest contrast near its midpoint, against the pane's
-    // commonest colour, which is its background.
-    const midpoints = await canvas.evaluate((container) => {
+    const links = await canvas.evaluate((container) => {
       const { cy } = (container as HTMLElement & { _cyreg: { cy: Core } })._cyreg;
-      return cy.edges().map((edge) => edge.renderedMidpoint());
+      return cy.edges().map((edge: EdgeSingular) => {
+        const labelAt = edge.data('labelAt') as 'source' | 'target' | 'middle';
+        // Away from the label, which sits by one end or on the midpoint.
+        const from = edge.renderedSourceEndpoint();
+        const to = edge.renderedTargetEndpoint();
+        const t = labelAt === 'middle' ? 0.25 : 0.5;
+        return {
+          kind: edge.data('kind') as string,
+          label: edge.data('label') as string,
+          drawnLabel: edge.pstyle(labelAt === 'middle' ? 'label' : (`${labelAt}-label` as 'label'))
+            .strValue as string,
+          lineAt: { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t },
+          labelBox: edge.renderedBoundingBox({
+            includeNodes: false,
+            includeEdges: false,
+            includeLabels: true,
+            includeOverlays: false,
+            includeUnderlays: false,
+          }) as Box,
+        };
+      });
     });
-    expect(midpoints).toHaveLength(3);
-    const screenshot = await canvas.screenshot({ scale: 'css' });
-    const contrasts = await page.evaluate(linkContrasts, {
-      png: screenshot.toString('base64'),
-      midpoints,
+
+    // One link of each kind, each labelled with its kind on the canvas.
+    expect(links.map((l) => l.label).sort()).toEqual(
+      ['Blocks', 'Created from', 'Duplicates', 'Relates to', 'Sub-task'].sort(),
+    );
+    for (const link of links) expect(link.drawnLabel).toBe(link.label);
+
+    // Each link must be drawn where Cytoscape puts it and stand out from the
+    // pane, and each label must be readable on its chip.
+    const screenshot = (await canvas.screenshot({ scale: 'css' })).toString('base64');
+    const lineContrasts = await page.evaluate(contrasts, {
+      png: screenshot,
+      regions: links.map(({ lineAt: { x, y } }) => ({
+        x1: x - REACH_PX,
+        y1: y - REACH_PX,
+        x2: x + REACH_PX,
+        y2: y + REACH_PX,
+      })),
+      against: 'pane',
     });
-    for (const contrast of contrasts) expect(contrast).toBeGreaterThanOrEqual(MIN_LINK_CONTRAST);
+    for (const c of lineContrasts) expect(c).toBeGreaterThanOrEqual(MIN_LINK_CONTRAST);
+    const labelContrasts = await page.evaluate(contrasts, {
+      png: screenshot,
+      regions: links.map((l) => l.labelBox),
+      against: 'region',
+    });
+    for (const c of labelContrasts) expect(c).toBeGreaterThanOrEqual(MIN_LABEL_CONTRAST);
+
+    // The legend shows each kind once.
+    await expect(page.getByTestId(/^task-graph-legend-/)).toHaveCount(5);
 
     await testInfo.attach(`graph-${theme}`, {
       body: await page.screenshot(),
@@ -54,13 +111,77 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-/** Runs in the page, which decodes the screenshot. */
-async function linkContrasts({
+test('link labels on a crowded graph keep clear of each other and of the tasks', async ({
+  page,
+}, testInfo) => {
+  const canvas = await openGraph(page, 'dark', 'crowded');
+  const { labels, nodes } = await placedBoxes(canvas);
+  expect(labels.length).toBeGreaterThan(20);
+
+  const overlaps = (a: Box, b: Box) =>
+    Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)) *
+    Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+  for (const [i, a] of labels.entries()) {
+    for (const b of labels.slice(i + 1)) {
+      expect(overlaps(a.box, b.box), `${a.id} and ${b.id}`).toBe(0);
+    }
+    // A label along a row sits in the gap between two tasks, which is a
+    // little narrower than the longest label; any other label clears every
+    // task.
+    const allowed = a.labelAt === 'middle' ? 2 * NARROW_GAP_PX * (a.box.y2 - a.box.y1) : 0;
+    for (const node of nodes) {
+      expect(overlaps(a.box, node.box), `${a.id} on ${node.id}`).toBeLessThanOrEqual(allowed);
+    }
+  }
+
+  await testInfo.attach('graph-crowded', {
+    body: await page.screenshot(),
+    contentType: 'image/png',
+  });
+});
+
+/** How far a label along a row may reach over the task on each side, in pixels. */
+const NARROW_GAP_PX = 10;
+
+/** A window wide enough to reach a dash of a dashed link. */
+const REACH_PX = 6;
+
+async function placedBoxes(canvas: Locator) {
+  return canvas.evaluate((container) => {
+    const { cy } = (container as HTMLElement & { _cyreg: { cy: Core } })._cyreg;
+    return {
+      labels: cy.edges().map((edge: EdgeSingular) => ({
+        id: edge.id(),
+        labelAt: edge.data('labelAt') as string,
+        box: edge.renderedBoundingBox({
+          includeNodes: false,
+          includeEdges: false,
+          includeLabels: true,
+          includeOverlays: false,
+          includeUnderlays: false,
+        }) as Box,
+      })),
+      nodes: cy.nodes().map((node) => ({
+        id: node.id(),
+        box: node.renderedBoundingBox({ includeLabels: false, includeOverlays: false }) as Box,
+      })),
+    };
+  });
+}
+
+/**
+ * Runs in the page, which decodes the screenshot. For each region, the
+ * strongest contrast between a pixel in it and a background: the pane's
+ * commonest colour, or the region's own commonest colour (a label's chip).
+ */
+async function contrasts({
   png,
-  midpoints,
+  regions,
+  against,
 }: {
   png: string;
-  midpoints: { x: number; y: number }[];
+  regions: Box[];
+  against: 'pane' | 'region';
 }): Promise<number[]> {
   const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
   const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -76,26 +197,32 @@ async function linkContrasts({
     });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-
-  const counts = new Map<number, number>();
-  for (let i = 0; i < data.length; i += 4) counts.set(rgbAt(i), (counts.get(rgbAt(i)) ?? 0) + 1);
-  const background = luminance([...counts].reduce((a, b) => (b[1] > a[1] ? b : a))[0]);
-
-  // A window wide enough to reach a dash of a dashed link.
-  const REACH_PX = 6;
-  return midpoints.map(({ x, y }) => {
-    let strongest = 1;
-    for (let dy = -REACH_PX; dy <= REACH_PX; dy++) {
-      for (let dx = -REACH_PX; dx <= REACH_PX; dx++) {
-        const px = Math.round(x) + dx;
-        const py = Math.round(y) + dy;
-        if (px < 0 || py < 0 || px >= width || py >= height) continue;
-        const l = luminance(rgbAt((py * width + px) * 4));
-        strongest = Math.max(
-          strongest,
-          (Math.max(l, background) + 0.05) / (Math.min(l, background) + 0.05),
-        );
+  const pixels = ({ x1, y1, x2, y2 }: Box) => {
+    const out: number[] = [];
+    for (let y = Math.max(0, Math.round(y1)); y <= Math.min(height - 1, Math.round(y2)); y++) {
+      for (let x = Math.max(0, Math.round(x1)); x <= Math.min(width - 1, Math.round(x2)); x++) {
+        out.push(rgbAt((y * width + x) * 4));
       }
+    }
+    return out;
+  };
+  const commonest = (colours: number[]) => {
+    const counts = new Map<number, number>();
+    for (const c of colours) counts.set(c, (counts.get(c) ?? 0) + 1);
+    return [...counts].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+  };
+
+  const pane = luminance(commonest(pixels({ x1: 0, y1: 0, x2: width - 1, y2: height - 1 })));
+  return regions.map((region) => {
+    const colours = pixels(region);
+    const background = against === 'pane' ? pane : luminance(commonest(colours));
+    let strongest = 1;
+    for (const colour of colours) {
+      const l = luminance(colour);
+      strongest = Math.max(
+        strongest,
+        (Math.max(l, background) + 0.05) / (Math.min(l, background) + 0.05),
+      );
     }
     return strongest;
   });
