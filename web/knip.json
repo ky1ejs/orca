@@ -13,5 +13,9 @@
     "vite.e2e.config.ts"
   ],
   "project": ["src/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx}"],
-  "ignoreDependencies": ["@graphql-typed-document-node/core", "tailwindcss"]
+  "ignoreDependencies": [
+    "@graphql-typed-document-node/core",
+    "tailwindcss",
+    "@tailwindcss/typography"
+  ]
 }
