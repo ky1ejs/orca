@@ -11,6 +11,15 @@
     "frontend-design@claude-plugins-official": true,
     "code-simplifier@claude-plugins-official": true,
     "claude-md-management@claude-plugins-official": true,
-    "feature-dev@claude-plugins-official": true
+    "feature-dev@claude-plugins-official": true,
+    "engineering@ky1ejs-plugins": true
+  },
+  "extraKnownMarketplaces": {
+    "ky1ejs-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "ky1ejs/kstack"
+      }
+    }
   }
 }
