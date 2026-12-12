@@ -21,7 +21,7 @@ function Legend() {
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm text-fg-muted">
       {Object.entries(EDGE_KIND_STYLES).map(([kind, style]) => (
         <li key={kind} className="flex items-center gap-1.5">
-          <svg width="22" height="8" aria-hidden="true" className="text-fg-faint">
+          <svg width="22" height="8" aria-hidden="true" className="text-fg-muted">
             <line
               x1="1"
               y1="4"
@@ -77,7 +77,10 @@ export function TaskGraphView({ taskId }: TaskGraphViewProps) {
   const [depth, setDepth] = useState<Depth>(2);
   const { data, fetching, error } = useTaskGraph(taskId, depth);
   const { navigate } = useNavigation();
-  const openTask = useCallback((id: string) => navigate({ view: 'task', id }), [navigate]);
+  const openTask = useCallback(
+    (id: string) => navigate({ view: 'task', id, tab: 'graph' }),
+    [navigate],
+  );
 
   const graph = data?.taskGraph;
   // Until the new root's graph arrives, the cache can still hold the previous

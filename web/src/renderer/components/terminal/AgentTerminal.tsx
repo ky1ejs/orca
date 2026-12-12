@@ -617,6 +617,9 @@ export const AgentTerminal = memo(function AgentTerminal({
           Drop files to paste path
         </div>
       )}
+      {/* xterm.css sets position: relative on its element, unlayered, so it
+          fills this wrapper by size; see "Library elements and Tailwind" in
+          web/CLAUDE.md. */}
       <div
         ref={containerRef}
         className="h-full w-full"
