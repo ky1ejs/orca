@@ -6,6 +6,7 @@ import { MemberList } from '../members/MemberList.js';
 import { TerminalSettings } from './TerminalSettings.js';
 import { LabelManager } from '../labels/LabelManager.js';
 import { AppearanceSettings } from './AppearanceSettings.js';
+import { NotificationSettings } from './NotificationSettings.js';
 import { IntegrationsSettings } from './IntegrationsSettings.js';
 import { DaemonSettings } from './DaemonSettings.js';
 import { ApiKeysSettings } from './ApiKeysSettings.js';
@@ -19,6 +20,7 @@ type Tab =
   | 'apiKeys'
   | 'terminal'
   | 'appearance'
+  | 'notifications'
   | 'daemon';
 
 export function WorkspaceSettings() {
@@ -102,6 +104,7 @@ export function WorkspaceSettings() {
     ...(isOwner ? [{ key: 'apiKeys' as const, label: 'API Keys' }] : []),
     ...(isDesktop ? [{ key: 'terminal' as const, label: 'Terminal' }] : []),
     { key: 'appearance', label: 'Appearance' },
+    { key: 'notifications', label: 'Notifications' },
     ...(isDesktop ? [{ key: 'daemon' as const, label: 'Daemon' }] : []),
   ];
   const selectedTab: Tab = tabs.some((t) => t.key === activeTab) ? activeTab : 'general';
@@ -212,6 +215,8 @@ export function WorkspaceSettings() {
       {selectedTab === 'terminal' && <TerminalSettings />}
 
       {selectedTab === 'appearance' && <AppearanceSettings />}
+
+      {selectedTab === 'notifications' && <NotificationSettings />}
 
       {selectedTab === 'daemon' && <DaemonSettings />}
     </div>

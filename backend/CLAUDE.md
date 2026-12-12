@@ -16,6 +16,7 @@ cp .env.example .env
 # Requires: DATABASE_URL, JWT_SECRET, INVITE_CODE, PORT (default 4000)
 # PUBLIC_URL: origin used in OAuth metadata. Required when NODE_ENV=production;
 # optional locally (defaults to the request's host)
+# RESEND_API_KEY, EMAIL_FROM, ORCA_APP_URL: assignment emails (optional, see below)
 
 # 4. Generate Prisma client
 bun run db:generate
@@ -74,6 +75,7 @@ src/
 ├── attachments/               — Task attachment storage (S3 or a local folder) and GET /attachments/:id
 ├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
 ├── db/                        — Prisma client init; task number allocation (task-number.ts)
+├── notifications/           — Assignment emails: queue and batching sender (assignment-email.ts), Resend client (mailer.ts)
 ├── mcp/
 │   ├── server.ts              — Remote MCP endpoint (`/mcp`, Streamable HTTP, OAuth or JWT auth)
 │   ├── tools/                 — MCP tools; mirror web/src/shared/hooks/mcp-tools/ (see docs/mcp.md)
@@ -92,6 +94,7 @@ src/
 │   ├── label.ts               — Label CRUD
 │   ├── pull-request.ts        — PR resolvers
 │   ├── membership.ts          — Workspace membership
+│   ├── notification-settings.ts — The signed-in user's notification settings
 │   └── workspace.ts           — Workspace resolvers
 ├── scripts/                   — Seed and backfill scripts
 └── webhooks/                  — GitHub webhook handlers
@@ -107,6 +110,14 @@ src/
 ## Sign-in attempt limits
 
 `auth/sign-in-limiter.ts` counts failed sign-ins in memory over a 15-minute window: 10 per email and 30 per client IP (per /64 for IPv6). Once either limit is reached, `login`, `register` (wrong invite code, per IP) and the OAuth authorize form refuse further attempts with code `RATE_LIMITED` until the window ends. A successful sign-in clears that email's count. Password sign-ins go through `signInWithPassword`, which checks, counts and clears in one place; a new password sign-in path should call it too. It counts each attempt before the password check and takes the count back on success, so concurrent requests can't all slip past the limit. The client IP comes from Fly's `Fly-Client-IP` header, so the per-IP limit applies only behind Fly. Counts live in process memory: they reset on restart and are kept per machine.
+
+## Assignment emails
+
+When a task is assigned to someone, `createTask` and `updateTask` queue a `TaskAssignmentNotification` row. A person assigning themselves in the app queues none. A write through the remote MCP server (`context.viaAgent`) does, even when the agent is signed in as the assignee, because that person didn't see it happen. The local MCP server in the desktop app signs in with the app's own token, so its writes count as the person's.
+
+A sender in `index.ts` runs every 30 seconds. Once a user's oldest pending row is two minutes old, it takes all their pending rows in a short transaction (a Postgres advisory lock keeps two machines from taking the same rows) and marks them processed. After the transaction it sends one plain-text email listing every task still assigned to them and not done, cancelled or archived. A failed send puts the rows back for the next round, up to 5 tries. If the process stops mid-send, that email is lost rather than sent twice. Users turn emails off with `Query.notificationSettings` / `updateNotificationSettings` (web settings, Notifications tab).
+
+Emails go through Resend. They're on only when `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified in Resend, such as `Orca <orca@mail.example.com>`) are both set. `ORCA_APP_URL` adds an "Open Orca" link. Without them the server runs as before, queues nothing, and `notificationSettings.emailAvailable` is false.
 
 ## Schema Workflow
 

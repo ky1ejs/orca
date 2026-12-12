@@ -160,6 +160,7 @@ export function createMcpHandler({ schema, baseContext }: McpHandlerDeps) {
     context: ({ mcpUserId }) => ({
       ...baseContext,
       userId: mcpUserId,
+      viaAgent: true,
       loaders: createLoaders(baseContext.prisma),
     }),
   });

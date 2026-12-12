@@ -186,6 +186,11 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
     exchanges: [
       authErrorExchange,
       cacheExchange({
+        keys: {
+          // One per signed-in user, with no id: a fixed key lets the
+          // updateNotificationSettings result replace the cached query's copy.
+          NotificationSettings: () => 'viewer',
+        },
         updates: {
           Mutation: {
             createWorkspace(_result, _args, cache) {

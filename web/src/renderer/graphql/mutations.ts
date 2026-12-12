@@ -390,3 +390,12 @@ export const RevokeApiKeyDocument = /* GraphQL */ `
     }
   }
 `;
+
+export const UpdateNotificationSettingsDocument = /* GraphQL */ `
+  mutation UpdateNotificationSettings($input: UpdateNotificationSettingsInput!) {
+    updateNotificationSettings(input: $input) {
+      notifyByEmail
+      emailAvailable
+    }
+  }
+`;

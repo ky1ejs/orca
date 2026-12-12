@@ -18,6 +18,7 @@ import { githubInstallationResolvers } from './github-installation.js';
 import { auditEventResolvers } from './audit-event.js';
 import { apiKeyResolvers } from './api-key.js';
 import { taskAttachmentResolvers } from './task-attachment.js';
+import { notificationSettingsResolvers } from './notification-settings.js';
 import {
   taskRelationshipFieldResolvers,
   taskRelationshipMutationResolvers,
@@ -45,6 +46,7 @@ const resolvers: Resolvers = {
     ...taskRelationshipQueryResolvers,
     ...apiKeyResolvers.Query,
     ...taskAttachmentResolvers.Query,
+    ...notificationSettingsResolvers.Query,
   },
   Mutation: {
     ...authResolvers.Mutation,
@@ -59,6 +61,7 @@ const resolvers: Resolvers = {
     ...pullRequestMutationResolvers,
     ...taskRelationshipMutationResolvers,
     ...apiKeyResolvers.Mutation,
+    ...notificationSettingsResolvers.Mutation,
   },
   Subscription: {
     ...initiativeResolvers.Subscription,

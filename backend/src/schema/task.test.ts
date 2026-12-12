@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TaskStatus } from '../__generated__/graphql.js';
 import { taskResolvers } from './task.js';
+import { setMailer } from '../notifications/mailer.js';
 
 const WORKSPACE = {
   id: 'ws1',
@@ -408,6 +409,59 @@ describe('task resolvers', () => {
       expect(ctx.prisma.task.update).toHaveBeenCalledWith({
         where: { id: '1' },
         data: { assigneeId: 'user1' },
+      });
+    });
+
+    describe('assignment emails', () => {
+      afterEach(() => setMailer(null));
+
+      async function assign(options: {
+        viaAgent?: boolean;
+        before: string | null;
+        input: Record<string, unknown>;
+      }) {
+        setMailer({ send: vi.fn() });
+        const ctx = { ...createMockContext(), viaAgent: options.viaAgent };
+        const create = vi.fn().mockResolvedValue({});
+        Object.assign(ctx.prisma, { taskAssignmentNotification: { create } });
+        const task = {
+          id: '1',
+          title: 'Task',
+          projectId: 'p1',
+          workspaceId: 'ws1',
+          assigneeId: options.before,
+        };
+        ctx.prisma.task.findUnique.mockResolvedValue(task);
+        ctx.prisma.task.update.mockResolvedValue({ ...task, ...options.input });
+
+        await taskResolvers.Mutation.updateTask(
+          {} as never,
+          { id: '1', input: options.input },
+          ctx as never,
+        );
+        return create;
+      }
+
+      it('updateTask queues an email when an agent assigns the task', async () => {
+        const create = await assign({
+          viaAgent: true,
+          before: null,
+          input: { assigneeId: 'user1' },
+        });
+        expect(create).toHaveBeenCalledWith({ data: { userId: 'user1', taskId: '1' } });
+      });
+
+      it.each([
+        [
+          'the assignee is unchanged',
+          { viaAgent: true, before: 'user1', input: { title: 'Renamed' } },
+        ],
+        [
+          'a person assigns themselves in the app',
+          { before: null, input: { assigneeId: 'user1' } },
+        ],
+      ])('updateTask queues nothing when %s', async (_name, options) => {
+        expect(await assign(options)).not.toHaveBeenCalled();
       });
     });
 
