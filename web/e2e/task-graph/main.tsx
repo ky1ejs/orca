@@ -68,13 +68,71 @@ function crowded(): TaskGraphData {
     edges.push(edge(allKinds[i % allKinds.length], String(2 + (i % 8)), String(i)));
     edges.push(edge(allKinds[(i + 2) % allKinds.length], String(i), String(2 + ((i + 3) % 8))));
   }
-  edges.push(edge(TaskGraphEdgeKind.Blocks, '2', '3'), edge(TaskGraphEdgeKind.RelatesTo, '3', '4'));
+  edges.push(
+    edge(TaskGraphEdgeKind.Blocks, '2', '3'),
+    // Two links between the same tasks.
+    edge(TaskGraphEdgeKind.RelatesTo, '3', '2'),
+    edge(TaskGraphEdgeKind.RelatesTo, '3', '4'),
+  );
   return { __typename: 'TaskGraph', rootTaskId: '1', truncated: false, nodes, edges };
 }
 
-// ?graph=crowded picks the crowded graph.
-const taskGraph =
-  new URLSearchParams(location.search).get('graph') === 'crowded' ? crowded() : kinds;
+/** A graph from a list of links; the first link's source is the root. */
+function linked(links: [TaskGraphEdgeKind, string, string][]): TaskGraphData {
+  const ids = [...new Set(links.flatMap(([, a, b]) => [a, b]))];
+  return {
+    __typename: 'TaskGraph',
+    rootTaskId: links[0][1],
+    truncated: false,
+    nodes: ids.map((id) => node(id, `Task ${id} with a title`, TaskStatus.Todo)),
+    edges: links.map(([kind, a, b]) => edge(kind, a, b)),
+  };
+}
+
+const { SubTask, Blocks, RelatesTo, Duplicates, CreatedFrom } = TaskGraphEdgeKind;
+const graphs: Record<string, () => TaskGraphData> = {
+  kinds: () => kinds,
+  crowded,
+  // A link along a row between the first and last task, past the middle one.
+  'skip-in-row': () =>
+    linked([
+      [SubTask, '1', '2'],
+      [SubTask, '1', '3'],
+      [SubTask, '1', '4'],
+      [RelatesTo, '2', '4'],
+    ]),
+  // Three tasks, each linked to the same three tasks above them.
+  'fan-in-3': () =>
+    linked([
+      [SubTask, '1', '2'],
+      [SubTask, '1', '3'],
+      [SubTask, '1', '4'],
+      ...['5', '6', '7'].flatMap((t): [TaskGraphEdgeKind, string, string][] => [
+        [Blocks, '2', t],
+        [CreatedFrom, t, '3'],
+        [Duplicates, t, '4'],
+      ]),
+    ]),
+  // Two tasks next to each other, each linked to the same four above them.
+  'fan-in-4': () =>
+    linked([
+      [SubTask, '1', '2'],
+      [SubTask, '1', '3'],
+      [SubTask, '1', '4'],
+      [SubTask, '1', '5'],
+      ...['6', '7'].flatMap((t): [TaskGraphEdgeKind, string, string][] => [
+        [CreatedFrom, t, '2'],
+        [CreatedFrom, t, '3'],
+        [RelatesTo, '4', t],
+        [Duplicates, t, '5'],
+      ]),
+    ]),
+};
+
+// ?graph=<name> picks one of the graphs above.
+const taskGraph = (
+  graphs[new URLSearchParams(location.search).get('graph') ?? ''] ?? graphs.kinds
+)();
 
 const client = {
   executeQuery: () => fromValue({ data: { taskGraph }, stale: false, hasNext: false }),

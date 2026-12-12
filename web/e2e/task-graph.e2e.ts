@@ -49,30 +49,53 @@ for (const theme of ['light', 'dark'] as const) {
       )
       .toBeGreaterThan(20_000);
 
-    const links = await canvas.evaluate((container) => {
+    const links = await canvas.evaluate((container, reach) => {
       const { cy } = (container as HTMLElement & { _cyreg: { cy: Core } })._cyreg;
-      return cy.edges().map((edge: EdgeSingular) => {
-        const labelAt = edge.data('labelAt') as 'source' | 'target' | 'middle';
-        // Away from the label, which sits by one end or on the midpoint.
+      const labelBoxOptions = {
+        includeNodes: false,
+        includeEdges: false,
+        includeLabels: true,
+        includeOverlays: false,
+        includeUnderlays: false,
+      };
+      const labelBoxes = cy
+        .edges()
+        .map((e: EdgeSingular) => e.renderedBoundingBox(labelBoxOptions));
+      const blocked = [
+        ...cy.nodes().map((n) => n.renderedBoundingBox({ includeLabels: false })),
+        ...labelBoxes,
+      ];
+      return cy.edges().map((edge: EdgeSingular, i) => {
+        // The first point along the link whose window holds only the line and
+        // the pane: clear of every task and every label.
         const from = edge.renderedSourceEndpoint();
         const to = edge.renderedTargetEndpoint();
-        const t = labelAt === 'middle' ? 0.25 : 0.5;
+        // A curved link has one control point; a straight one has none.
+        const pan = cy.pan();
+        const zoom = cy.zoom();
+        const curve = (edge.controlPoints() as { x: number; y: number }[] | undefined)?.[0];
+        const control = curve
+          ? { x: curve.x * zoom + pan.x, y: curve.y * zoom + pan.y }
+          : { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+        let lineAt: { x: number; y: number } | null = null;
+        for (let t = 0.1; t <= 0.9 && !lineAt; t += 0.02) {
+          const u = 1 - t;
+          const x = u * u * from.x + 2 * u * t * control.x + t * t * to.x;
+          const y = u * u * from.y + 2 * u * t * control.y + t * t * to.y;
+          const clear = blocked.every(
+            (b) => x + reach < b.x1 || x - reach > b.x2 || y + reach < b.y1 || y - reach > b.y2,
+          );
+          if (clear) lineAt = { x, y };
+        }
         return {
-          kind: edge.data('kind') as string,
+          id: edge.id(),
           label: edge.data('label') as string,
-          drawnLabel: edge.pstyle(labelAt === 'middle' ? 'label' : (`${labelAt}-label` as 'label'))
-            .strValue as string,
-          lineAt: { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t },
-          labelBox: edge.renderedBoundingBox({
-            includeNodes: false,
-            includeEdges: false,
-            includeLabels: true,
-            includeOverlays: false,
-            includeUnderlays: false,
-          }) as Box,
+          drawnLabel: edge.pstyle('source-label').strValue as string,
+          lineAt,
+          labelBox: labelBoxes[i] as Box,
         };
       });
-    });
+    }, REACH_PX);
 
     // One link of each kind, each labelled with its kind on the canvas.
     expect(links.map((l) => l.label).sort()).toEqual(
@@ -83,14 +106,17 @@ for (const theme of ['light', 'dark'] as const) {
     // Each link must be drawn where Cytoscape puts it and stand out from the
     // pane, and each label must be readable on its chip.
     const screenshot = (await canvas.screenshot({ scale: 'css' })).toString('base64');
+    for (const link of links) expect(link.lineAt, `${link.id} runs clear of tasks`).not.toBeNull();
     const lineContrasts = await page.evaluate(contrasts, {
       png: screenshot,
-      regions: links.map(({ lineAt: { x, y } }) => ({
-        x1: x - REACH_PX,
-        y1: y - REACH_PX,
-        x2: x + REACH_PX,
-        y2: y + REACH_PX,
-      })),
+      regions: links
+        .map(({ lineAt }) => lineAt!)
+        .map(({ x, y }) => ({
+          x1: x - REACH_PX,
+          y1: y - REACH_PX,
+          x2: x + REACH_PX,
+          y2: y + REACH_PX,
+        })),
       against: 'pane',
     });
     for (const c of lineContrasts) expect(c).toBeGreaterThanOrEqual(MIN_LINK_CONTRAST);
@@ -111,37 +137,31 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('link labels on a crowded graph keep clear of each other and of the tasks', async ({
-  page,
-}, testInfo) => {
-  const canvas = await openGraph(page, 'dark', 'crowded');
-  const { labels, nodes } = await placedBoxes(canvas);
-  expect(labels.length).toBeGreaterThan(20);
+for (const graph of ['crowded', 'skip-in-row', 'fan-in-3', 'fan-in-4']) {
+  test(`link labels on the ${graph} graph keep clear of each other and of the tasks`, async ({
+    page,
+  }, testInfo) => {
+    const canvas = await openGraph(page, 'dark', graph);
+    const { labels, nodes } = await placedBoxes(canvas);
 
-  const overlaps = (a: Box, b: Box) =>
-    Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)) *
-    Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
-  for (const [i, a] of labels.entries()) {
-    for (const b of labels.slice(i + 1)) {
-      expect(overlaps(a.box, b.box), `${a.id} and ${b.id}`).toBe(0);
+    const overlaps = (a: Box, b: Box) =>
+      Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)) *
+      Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+    for (const [i, a] of labels.entries()) {
+      for (const b of labels.slice(i + 1)) {
+        expect(overlaps(a.box, b.box), `${a.id} and ${b.id}`).toBe(0);
+      }
+      for (const node of nodes) {
+        expect(overlaps(a.box, node.box), `${a.id} on ${node.id}`).toBe(0);
+      }
     }
-    // A label along a row sits in the gap between two tasks, which is a
-    // little narrower than the longest label; any other label clears every
-    // task.
-    const allowed = a.labelAt === 'middle' ? 2 * NARROW_GAP_PX * (a.box.y2 - a.box.y1) : 0;
-    for (const node of nodes) {
-      expect(overlaps(a.box, node.box), `${a.id} on ${node.id}`).toBeLessThanOrEqual(allowed);
-    }
-  }
 
-  await testInfo.attach('graph-crowded', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
+    await testInfo.attach(`graph-${graph}`, {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
   });
-});
-
-/** How far a label along a row may reach over the task on each side, in pixels. */
-const NARROW_GAP_PX = 10;
+}
 
 /** A window wide enough to reach a dash of a dashed link. */
 const REACH_PX = 6;
@@ -152,7 +172,6 @@ async function placedBoxes(canvas: Locator) {
     return {
       labels: cy.edges().map((edge: EdgeSingular) => ({
         id: edge.id(),
-        labelAt: edge.data('labelAt') as string,
         box: edge.renderedBoundingBox({
           includeNodes: false,
           includeEdges: false,

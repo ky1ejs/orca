@@ -56,26 +56,40 @@ const NODE_WIDTH = 200;
 const NODE_HEIGHT = 44;
 const FONT_SIZE = 11;
 const EDGE_FONT_SIZE = 10;
+/** A label is drawn on a chip this tall: the text plus the chip's padding. */
+const LABEL_HEIGHT = EDGE_FONT_SIZE + 8;
+/** The widest task border, which is drawn outside the task's size. */
+const NODE_BORDER = 3;
+/** Space kept between a label and anything else it might cover, in pixels. */
+const LABEL_GAP = 4;
+/** A label keeps this far from each end of its link, clear of the arrowhead. */
+const LABEL_END_CLEARANCE = 20;
+/** Places tried along a link for its label are this far apart. */
+const LABEL_STEP = 6;
 /**
- * How far along a link from the task its label sits beside, in pixels: far
- * enough to clear an arrowhead, near enough to stay in the gap between rows.
- * The label is also raised a little, since it always sits above its task (or
- * level with it), so a slanting link's label doesn't touch the task.
+ * A label on a sloping line sits on it, and its chip hides the line beneath.
+ * A label on a near-flat line sits just above it, so the line stays visible.
  */
-const EDGE_LABEL_OFFSET = 20;
-const EDGE_LABEL_RAISE = 4;
-/** Lifts a midpoint label so its bottom sits just above the line. */
-const EDGE_MIDDLE_LABEL_RAISE = EDGE_FONT_SIZE;
+const SLOPED_LABEL_RAISE = 4;
+const FLAT_LABEL_RAISE = EDGE_FONT_SIZE;
+/** Two links between the same tasks are drawn as curves this far apart. */
+const PARALLEL_SPACING = 28;
 /** Labels are drawn from this zoom up; see min-zoomed-font-size. */
 export const READABLE_ZOOM = 0.7;
 const MIN_ZOOM = 0.1;
 
 /** Tasks per row. Three across fit the task page's graph pane at a readable zoom. */
 const COLUMNS = 3;
-/** The gap between tasks in a row fits most link labels, for links along a row. */
-const CELL_WIDTH = NODE_WIDTH + 56;
+/** The gap between tasks in a row fits any link label, for links along a row. */
+const CELL_WIDTH = NODE_WIDTH + 88;
 /** The gap between rows fits a link label and an arrowhead above a task. */
 const CELL_HEIGHT = NODE_HEIGHT + 40;
+/**
+ * A link along a row that would pass behind the tasks between its ends
+ * curves over them instead, peaking in the middle of the gap above the row.
+ * A curve's control point sits twice as far out as its peak.
+ */
+const ROW_ARC = 2 * (NODE_HEIGHT / 2 + (CELL_HEIGHT - NODE_HEIGHT) / 2);
 /** Extra space between the rows of one distance and the next. */
 const BAND_GAP = 48;
 
@@ -112,7 +126,14 @@ export function depthsFrom(graph: TaskGraphData): Map<string, number> {
   return depths;
 }
 
-type Positions = Map<string, { x: number; y: number }>;
+type Point = { x: number; y: number };
+type Positions = Map<string, Point>;
+export interface Box {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
 
 /** What an edge element carries for the stylesheet. */
 interface EdgeData {
@@ -121,17 +142,16 @@ interface EdgeData {
   target: string;
   kind: TaskGraphEdgeKind;
   label: string;
-  /** Which end the label sits by, or the midpoint. */
-  labelAt: 'source' | 'target' | 'middle';
-  /** How far the label moves across to clear the others at its task, in pixels. */
-  labelShift: number;
-}
-
-/** A label to be spread, with where it sits across the page and its width. */
-interface PlacedLabel {
-  data: EdgeData;
-  x: number;
-  width: number;
+  /**
+   * How far the link curves to one side of a straight line, as Cytoscape's
+   * control-point-distances: positive is to the right of the source-to-target
+   * direction as seen on screen, and 0 is straight.
+   */
+  bend: number;
+  /** How far along the link from its source the label sits, in pixels. */
+  labelOffset: number;
+  /** How far the label moves down from that point (negative is up). */
+  labelMarginY: number;
 }
 
 /**
@@ -143,7 +163,7 @@ export function toElements(
   depths: Map<string, number>,
   positions: Positions,
 ): ElementDefinition[] {
-  const elements: ElementDefinition[] = graph.nodes.map((node) => ({
+  const nodes: ElementDefinition[] = graph.nodes.map((node) => ({
     group: 'nodes',
     data: {
       id: node.id,
@@ -154,83 +174,264 @@ export function toElements(
       archived: node.archivedAt != null,
     },
   }));
-  // Labels that sit above the same task, by that task's id.
-  const labelsAt = new Map<string, PlacedLabel[]>();
-  for (const edge of graph.edges) {
-    const source = positions.get(edge.sourceTaskId) ?? { x: 0, y: 0 };
-    const target = positions.get(edge.targetTaskId) ?? { x: 0, y: 0 };
-    const label = EDGE_KIND_STYLES[edge.kind].label;
-    // A link between rows is labelled just above its lower task. Such a link
-    // can pass behind the tasks on the rows between, hiding its midpoint, but
-    // the space above the lower task is free. A link along a row is labelled
-    // at its midpoint, just above the line.
-    const labelAt = source.y === target.y ? 'middle' : source.y > target.y ? 'source' : 'target';
+  const placed = placeLabels(graph, positions);
+  const edges: ElementDefinition[] = graph.edges.map((edge) => {
+    const { bend, offset, marginY } = placed.get(edge.id)!;
     const data: EdgeData = {
       // Starts with the kind and a colon, so it can never equal a task id.
       id: edge.id,
       source: edge.sourceTaskId,
       target: edge.targetTaskId,
       kind: edge.kind,
-      label,
-      labelAt,
-      labelShift: 0,
+      label: EDGE_KIND_STYLES[edge.kind].label,
+      bend,
+      labelOffset: offset,
+      labelMarginY: marginY,
     };
-    elements.push({ group: 'edges', data });
-    if (labelAt === 'middle') continue;
-    const [near, far] = labelAt === 'source' ? [source, target] : [target, source];
-    const at = labelAt === 'source' ? edge.sourceTaskId : edge.targetTaskId;
-    const list = labelsAt.get(at) ?? [];
-    list.push({ data, x: labelX(near, far), width: labelWidth(label) });
-    labelsAt.set(at, list);
-  }
-  // Links that reach a task from nearly the same direction would put their
-  // labels on top of each other, so labels above one task are spread apart.
-  for (const labels of labelsAt.values()) {
-    if (labels.length > 1) spreadLabels(labels);
-  }
-  return elements;
+    return { group: 'edges', data };
+  });
+  return [...nodes, ...edges];
+}
+
+/** Where a link is drawn and where its label goes. */
+interface PlacedLink {
+  bend: number;
+  /** Distance along the link from its source to the label's centre. */
+  offset: number;
+  marginY: number;
+  /** Where the label's chip is drawn, roughly. */
+  box: Box;
 }
 
 /** Roughly how wide an edge label is drawn, chip included. */
 function labelWidth(text: string): number {
-  return text.length * EDGE_FONT_SIZE * 0.56 + 4;
+  return text.length * EDGE_FONT_SIZE * 0.6 + 6;
 }
 
 /**
- * Where a link's label sits across the page, before any spreading: the link
- * leaves the near task's border towards the far task, and the label is
- * EDGE_LABEL_OFFSET along it.
+ * Chooses how each link is drawn and where its label goes, without drawing
+ * anything: the geometry follows how Cytoscape draws a straight or
+ * unbundled-bezier edge between same-sized tasks.
+ *
+ * - A link along a row between tasks that aren't next to each other curves
+ *   over the tasks between, so it isn't hidden behind them.
+ * - Two or more links between the same tasks curve apart.
+ * - Each label slides along its own link to the first place that covers no
+ *   task and no label placed before it, so it always stays on its line. A
+ *   link between rows starts from its lower end, where links into a task
+ *   fan out; a link along a row starts from its middle. The links with the
+ *   fewest free places choose first.
  */
-function labelX(near: { x: number; y: number }, far: { x: number; y: number }): number {
-  const dx = far.x - near.x;
-  const dy = far.y - near.y;
+export function placeLabels(graph: TaskGraphData, positions: Positions): Map<string, PlacedLink> {
+  const at = (id: string) => positions.get(id) ?? { x: 0, y: 0 };
+  const taskBoxes = [...positions.values()].map((p) =>
+    grow(
+      {
+        x1: p.x - NODE_WIDTH / 2,
+        y1: p.y - NODE_HEIGHT / 2,
+        x2: p.x + NODE_WIDTH / 2,
+        y2: p.y + NODE_HEIGHT / 2,
+      },
+      NODE_BORDER + LABEL_GAP / 2,
+    ),
+  );
+  const tasks = new BoxGrid(taskBoxes);
+  const bends = linkBends(graph, positions);
+
+  const links = graph.edges.map((edge, order) => {
+    const source = at(edge.sourceTaskId);
+    const target = at(edge.targetTaskId);
+    const bend = bends.get(edge.id) ?? 0;
+    const path = linkPath(source, target, bend);
+    const width = labelWidth(EDGE_KIND_STYLES[edge.kind].label);
+    const ends = { first: LABEL_END_CLEARANCE, last: path.length - LABEL_END_CLEARANCE };
+    const offsets: number[] = [];
+    if (ends.last <= ends.first) offsets.push(path.length / 2);
+    else {
+      for (let d = ends.first; d < ends.last; d += LABEL_STEP) offsets.push(d);
+      offsets.push(ends.last, path.length / 2);
+    }
+    // Lower end first for a link between rows, the middle first along a row.
+    const rank =
+      source.y === target.y
+        ? (d: number) => Math.abs(d - path.length / 2)
+        : source.y > target.y
+          ? (d: number) => d
+          : (d: number) => path.length - d;
+    offsets.sort((a, b) => rank(a) - rank(b));
+    const candidates = offsets.map((offset) => {
+      const { point, flat } = path.at(offset);
+      const marginY = -(flat ? FLAT_LABEL_RAISE : SLOPED_LABEL_RAISE);
+      const cy = point.y + marginY;
+      const box = {
+        x1: point.x - width / 2,
+        y1: cy - LABEL_HEIGHT / 2,
+        x2: point.x + width / 2,
+        y2: cy + LABEL_HEIGHT / 2,
+      };
+      return { offset, marginY, box, onTasks: tasks.overlap(box) };
+    });
+    const clear = candidates.filter((c) => c.onTasks === 0);
+    return { id: edge.id, bend, order, candidates, clear };
+  });
+
+  const labels = new BoxGrid([]);
+  const placed = new Map<string, PlacedLink>();
+  links.sort((a, b) => a.clear.length - b.clear.length || a.order - b.order);
+  for (const link of links) {
+    const pool = link.clear.length ? link.clear : link.candidates;
+    let best = pool[0];
+    let bestCost = Infinity;
+    for (const candidate of pool) {
+      const cost = candidate.onTasks + labels.overlap(candidate.box);
+      if (cost < bestCost) [best, bestCost] = [candidate, cost];
+      if (cost === 0) break;
+    }
+    labels.add(grow(best.box, LABEL_GAP / 2));
+    placed.set(link.id, {
+      bend: link.bend,
+      offset: Math.round(best.offset),
+      marginY: best.marginY,
+      box: best.box,
+    });
+  }
+  return placed;
+}
+
+/**
+ * How far each link curves. Links between the same two tasks spread out
+ * either side of the straight line, and a link along a row that skips a task
+ * curves up over it.
+ */
+function linkBends(graph: TaskGraphData, positions: Positions): Map<string, number> {
+  const pairs = new Map<string, TaskGraphData['edges']>();
+  for (const edge of graph.edges) {
+    const key = [edge.sourceTaskId, edge.targetTaskId].sort().join('\n');
+    pairs.set(key, [...(pairs.get(key) ?? []), edge]);
+  }
+  const bends = new Map<string, number>();
+  for (const [key, edges] of pairs) {
+    const [a, b] = key.split('\n').map((id) => positions.get(id) ?? { x: 0, y: 0 });
+    const skipsATask = a.y === b.y && Math.abs(a.x - b.x) > CELL_WIDTH * 1.5;
+    // Bends in the a-to-b direction; for a pair along a row, positive is up.
+    const up = a.y === b.y ? Math.sign(b.x - a.x) * -1 : 1;
+    edges.forEach((edge, i) => {
+      const along = skipsATask
+        ? up * (ROW_ARC + i * PARALLEL_SPACING)
+        : (i - (edges.length - 1) / 2) * PARALLEL_SPACING;
+      const forwards = edge.sourceTaskId === key.split('\n')[0];
+      bends.set(edge.id, (forwards ? along : -along) || 0);
+    });
+  }
+  return bends;
+}
+
+/**
+ * The path Cytoscape draws for a link: a quadratic curve from the source
+ * task's border to the target's, through a control point `bend` to the right
+ * of the midpoint (straight when 0). `at` finds the point a distance along it.
+ */
+function linkPath(source: Point, target: Point, bend: number) {
+  const dx = target.x - source.x;
+  const dy = target.y - source.y;
   const length = Math.hypot(dx, dy) || 1;
-  const toBorder = Math.min(
+  const control = {
+    x: (source.x + target.x) / 2 - (dy / length) * bend,
+    y: (source.y + target.y) / 2 + (dx / length) * bend,
+  };
+  const start = toBorder(source, control);
+  const end = toBorder(target, control);
+  const SAMPLES = 48;
+  const points: Point[] = [];
+  for (let i = 0; i <= SAMPLES; i++) {
+    const t = i / SAMPLES;
+    const u = 1 - t;
+    points.push({
+      x: u * u * start.x + 2 * u * t * control.x + t * t * end.x,
+      y: u * u * start.y + 2 * u * t * control.y + t * t * end.y,
+    });
+  }
+  const distances = [0];
+  for (let i = 1; i < points.length; i++) {
+    distances.push(
+      distances[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y),
+    );
+  }
+  return {
+    length: distances[SAMPLES],
+    at(distance: number) {
+      let i = 1;
+      while (i < SAMPLES && distances[i] < distance) i++;
+      const [p, q] = [points[i - 1], points[i]];
+      const span = distances[i] - distances[i - 1] || 1;
+      const f = Math.min(1, Math.max(0, (distance - distances[i - 1]) / span));
+      const point = { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f };
+      // Near-flat: under about 20 degrees from horizontal.
+      const flat = Math.abs(q.y - p.y) < 0.36 * Math.abs(q.x - p.x);
+      return { point, flat };
+    },
+  };
+}
+
+/** Where a line from a task's centre towards `towards` leaves the task. */
+function toBorder(centre: Point, towards: Point): Point {
+  const dx = towards.x - centre.x;
+  const dy = towards.y - centre.y;
+  const scale = Math.min(
     dx ? NODE_WIDTH / 2 / Math.abs(dx) : Infinity,
     dy ? NODE_HEIGHT / 2 / Math.abs(dy) : Infinity,
   );
-  const border = Number.isFinite(toBorder) ? dx * toBorder : 0;
-  return near.x + border + (dx / length) * EDGE_LABEL_OFFSET;
+  if (!Number.isFinite(scale)) return centre;
+  return { x: centre.x + dx * scale, y: centre.y + dy * scale };
 }
 
-/**
- * Lays one task's labels out left to right in the order of their links,
- * with a gap between each, centred on where they would have been. Sets each
- * label's `labelShift`, the distance it moves across.
- */
-function spreadLabels(labels: PlacedLabel[]) {
-  const GAP = 4;
-  labels.sort((a, b) => a.x - b.x);
-  const placed: number[] = [];
-  for (const [i, { x, width }] of labels.entries()) {
-    const previous = labels[i - 1];
-    const minX = i ? placed[i - 1] + previous.width / 2 + GAP + width / 2 : -Infinity;
-    placed.push(Math.max(x, minX));
+function grow(box: Box, by: number): Box {
+  return { x1: box.x1 - by, y1: box.y1 - by, x2: box.x2 + by, y2: box.y2 + by };
+}
+
+function overlapArea(a: Box, b: Box): number {
+  const w = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1);
+  const h = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/** Boxes filed by grid cell, so finding what a box covers stays cheap on big graphs. */
+class BoxGrid {
+  private static readonly CELL = 128;
+  private readonly cells = new Map<string, Box[]>();
+
+  constructor(boxes: Box[]) {
+    for (const box of boxes) this.add(box);
   }
-  const drift = placed.reduce((sum, x, i) => sum + x - labels[i].x, 0) / labels.length;
-  labels.forEach((label, i) => {
-    label.data.labelShift = Math.round(placed[i] - drift - label.x);
-  });
+
+  add(box: Box) {
+    for (const key of this.keys(box)) {
+      const cell = this.cells.get(key);
+      if (cell) cell.push(box);
+      else this.cells.set(key, [box]);
+    }
+  }
+
+  /** The area of `box` covered by the boxes filed, counting each box once. */
+  overlap(box: Box): number {
+    const seen = new Set<Box>();
+    let area = 0;
+    for (const key of this.keys(box)) {
+      for (const other of this.cells.get(key) ?? []) {
+        if (seen.has(other)) continue;
+        seen.add(other);
+        area += overlapArea(box, other);
+      }
+    }
+    return area;
+  }
+
+  private *keys(box: Box) {
+    const c = BoxGrid.CELL;
+    for (let x = Math.floor(box.x1 / c); x <= Math.floor(box.x2 / c); x++) {
+      for (let y = Math.floor(box.y1 / c); y <= Math.floor(box.y2 / c); y++) yield `${x},${y}`;
+    }
+  }
 }
 
 /** A string that changes only when tasks or links are added or removed. */
@@ -343,10 +544,14 @@ export function graphStylesheet(theme: GraphTheme): StylesheetJson {
       style: {
         'line-color': theme.edge,
         'target-arrow-color': theme.edge,
-        // Bezier keeps two links between the same tasks apart.
-        'curve-style': 'bezier',
+        // placeLabels models this geometry: straight, or curved where `bend`
+        // says (below).
+        'curve-style': 'straight',
         'arrow-scale': 0.9,
         'line-cap': 'round',
+        'source-label': 'data(label)',
+        'source-text-offset': 'data(labelOffset)',
+        'source-text-margin-y': 'data(labelMarginY)',
         color: theme.fgMuted,
         'font-size': EDGE_FONT_SIZE,
         // Each label sits on a chip that hides the line under it.
@@ -354,21 +559,17 @@ export function graphStylesheet(theme: GraphTheme): StylesheetJson {
         'text-background-opacity': 1,
         'text-background-shape': 'round-rectangle',
         'text-background-padding': '2px',
-        'source-text-offset': EDGE_LABEL_OFFSET,
-        'target-text-offset': EDGE_LABEL_OFFSET,
-        'source-text-margin-y': -EDGE_LABEL_RAISE,
-        'target-text-margin-y': -EDGE_LABEL_RAISE,
-        'source-text-margin-x': 'data(labelShift)',
-        'target-text-margin-x': 'data(labelShift)',
         'min-zoomed-font-size': Math.floor(EDGE_FONT_SIZE * READABLE_ZOOM),
       },
     },
     ...edgeStyles,
-    { selector: 'edge[labelAt = "source"]', style: { 'source-label': 'data(label)' } },
-    { selector: 'edge[labelAt = "target"]', style: { 'target-label': 'data(label)' } },
     {
-      selector: 'edge[labelAt = "middle"]',
-      style: { label: 'data(label)', 'text-margin-y': -EDGE_MIDDLE_LABEL_RAISE },
+      selector: 'edge[bend != 0]',
+      style: {
+        'curve-style': 'unbundled-bezier',
+        'control-point-distances': 'data(bend)',
+        'control-point-weights': 0.5,
+      },
     },
     { selector: 'node.hover', style: { 'border-color': theme.accent } },
     {
@@ -377,6 +578,8 @@ export function graphStylesheet(theme: GraphTheme): StylesheetJson {
         'line-color': theme.accent,
         'target-arrow-color': theme.accent,
         color: theme.accent,
+        // In front of the other links, so its label shows whole.
+        'z-index': 1,
       },
     },
   ];

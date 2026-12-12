@@ -7,10 +7,12 @@ import {
   EDGE_KIND_STYLES,
   frameGraph,
   layoutFor,
+  placeLabels,
   READABLE_ZOOM,
   readGraphTheme,
   structureKey,
   toElements,
+  type Box,
   type TaskGraphData,
 } from './graph-elements.js';
 import {
@@ -83,65 +85,132 @@ describe('toElements', () => {
         target: 'root',
         kind: 'BLOCKS',
         label: 'Blocks',
-        labelAt: 'source',
-        labelShift: 0,
+        bend: 0,
+        // Near x, the lower task, clear of the arrowhead at root.
+        labelOffset: 20,
+        labelMarginY: -4,
       },
     });
   });
+});
 
-  it('labels a link between rows by its lower task, and a link along a row at its midpoint', () => {
-    const graph: TaskGraphData = {
-      __typename: 'TaskGraph',
-      rootTaskId: 'root',
-      truncated: false,
-      nodes: [node('root'), node('a'), node('b')],
-      edges: [
+describe('placeLabels', () => {
+  const graphOf = (ids: string[], edges: ReturnType<typeof edge>[]): TaskGraphData => ({
+    __typename: 'TaskGraph',
+    rootTaskId: ids[0],
+    truncated: false,
+    nodes: ids.map((id) => node(id)),
+    edges,
+  });
+  const place = (graph: TaskGraphData) => {
+    const positions = bandPositions(graph, depthsFrom(graph));
+    return { positions, placed: placeLabels(graph, positions) };
+  };
+  const overlap = (a: Box, b: Box) =>
+    Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)) *
+    Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+  /** Every label clears every task and every other label. */
+  const expectClear = ({ positions, placed }: ReturnType<typeof place>) => {
+    const tasks = [...positions].map(([id, p]) => ({
+      id,
+      box: { x1: p.x - 103, y1: p.y - 25, x2: p.x + 103, y2: p.y + 25 },
+    }));
+    const labels = [...placed].map(([id, { box }]) => ({ id, box }));
+    for (const [i, a] of labels.entries()) {
+      for (const b of labels.slice(i + 1))
+        expect(overlap(a.box, b.box), `${a.id}, ${b.id}`).toBe(0);
+      for (const t of tasks) expect(overlap(a.box, t.box), `${a.id} on ${t.id}`).toBe(0);
+    }
+  };
+
+  it('labels a link between rows by its lower task, and a link along a row at its middle', () => {
+    const graph = graphOf(
+      ['root', 'a', 'b'],
+      [
         edge('down', TaskGraphEdgeKind.SubTask, 'root', 'a'),
         edge('up', TaskGraphEdgeKind.Duplicates, 'b', 'root'),
         edge('along', TaskGraphEdgeKind.Blocks, 'a', 'b'),
       ],
-    };
-    const depths = depthsFrom(graph);
-
-    const labelAt = Object.fromEntries(
-      toElements(graph, depths, bandPositions(graph, depths))
-        .filter((e) => e.group === 'edges')
-        .map((e) => [e.data.id, e.data.labelAt]),
     );
+    const { positions, placed } = place(graph);
+    const a = positions.get('a')!;
+    const b = positions.get('b')!;
 
-    expect(labelAt).toEqual({
-      'SUB_TASK:down': 'target',
-      'DUPLICATES:up': 'source',
-      'BLOCKS:along': 'middle',
-    });
+    // Each label sits just above its lower task: a and b are on one row.
+    for (const id of ['SUB_TASK:down', 'DUPLICATES:up']) {
+      const { box } = placed.get(id)!;
+      expect(box.y2).toBeLessThan(a.y - 22);
+      expect(box.y2).toBeGreaterThan(a.y - 60);
+    }
+    // The link along the row is straight, labelled between a and b, above the line.
+    const along = placed.get('BLOCKS:along')!;
+    expect(along.bend).toBe(0);
+    expect((along.box.x1 + along.box.x2) / 2).toBeCloseTo((a.x + b.x) / 2, 0);
+    expect(along.box.y2).toBeLessThan(a.y);
+    expectClear({ positions, placed });
   });
 
-  it('spreads apart the labels of links that reach one task from the same direction', () => {
-    // Two links between the same pair of tasks would put their labels in one place.
-    const graph: TaskGraphData = {
-      __typename: 'TaskGraph',
-      rootTaskId: 'root',
-      truncated: false,
-      nodes: [node('root'), node('low')],
-      edges: [
-        edge('a', TaskGraphEdgeKind.Blocks, 'root', 'low'),
-        edge('b', TaskGraphEdgeKind.Duplicates, 'low', 'root'),
-        edge('c', TaskGraphEdgeKind.SubTask, 'root', 'low'),
+  it('curves a link along a row over the task between its ends', () => {
+    const graph = graphOf(
+      ['root', 'a', 'b', 'c'],
+      [
+        edge('ra', TaskGraphEdgeKind.SubTask, 'root', 'a'),
+        edge('rb', TaskGraphEdgeKind.SubTask, 'root', 'b'),
+        edge('rc', TaskGraphEdgeKind.SubTask, 'root', 'c'),
+        edge('ac', TaskGraphEdgeKind.RelatesTo, 'a', 'c'),
+        edge('ca', TaskGraphEdgeKind.Blocks, 'c', 'a'),
       ],
-    };
-    const depths = depthsFrom(graph);
+    );
+    const result = place(graph);
+    const ac = result.placed.get('RELATES_TO:ac')!;
+    const ca = result.placed.get('BLOCKS:ca')!;
 
-    const shifts = toElements(graph, depths, bandPositions(graph, depths))
-      .filter((e) => e.group === 'edges')
-      .map((e) => e.data.labelShift as number);
+    // a is left of c, so a bend up is negative from a and positive from c,
+    // and the second link between them curves further out.
+    expect(ac.bend).toBeLessThan(0);
+    expect(ca.bend).toBeGreaterThan(-ac.bend);
+    expectClear(result);
+  });
 
-    // Left to right in the links' order, centred where they would have been,
-    // and each far enough from the next to clear it.
-    expect(shifts[0]).toBeLessThan(shifts[1]);
-    expect(shifts[1]).toBeLessThan(shifts[2]);
-    expect(Math.abs(shifts[0] + shifts[1] + shifts[2])).toBeLessThanOrEqual(2);
-    expect(shifts[1] - shifts[0]).toBeGreaterThan(40);
-    expect(shifts[2] - shifts[1]).toBeGreaterThan(40);
+  it('curves two links between the same tasks apart', () => {
+    const graph = graphOf(
+      ['root', 'x'],
+      [
+        edge('one', TaskGraphEdgeKind.Blocks, 'root', 'x'),
+        edge('two', TaskGraphEdgeKind.Duplicates, 'x', 'root'),
+      ],
+    );
+    const result = place(graph);
+    // Opposite directions, so the same bend number curves them to opposite sides.
+    expect(result.placed.get('BLOCKS:one')!.bend).toBe(result.placed.get('DUPLICATES:two')!.bend);
+    expect(result.placed.get('BLOCKS:one')!.bend).not.toBe(0);
+    expectClear(result);
+  });
+
+  it('keeps the labels of many links into neighbouring tasks clear of each other', () => {
+    const above = ['p1', 'p2', 'p3', 'p4'];
+    const below = ['x', 'y', 'z'];
+    const kinds = Object.values(TaskGraphEdgeKind);
+    const graph = graphOf(
+      ['root', ...above, ...below],
+      [
+        ...above.map((p) => edge(`r${p}`, TaskGraphEdgeKind.SubTask, 'root', p)),
+        ...below.flatMap((t, i) =>
+          above.map((p, j) => edge(`${p}${t}`, kinds[(i + j) % kinds.length], t, p)),
+        ),
+      ],
+    );
+    expectClear(place(graph));
+  });
+
+  it('places the labels of a big graph quickly', () => {
+    const graph = fan(60);
+    for (let i = 0; i < 59; i++) {
+      graph.edges.push(edge(`x${i}`, TaskGraphEdgeKind.RelatesTo, `b${i}`, `a${i + 1}`));
+    }
+    const started = performance.now();
+    place(graph);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });
 
