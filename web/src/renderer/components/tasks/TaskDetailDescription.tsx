@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, memo } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, memo } from 'react';
 import { Edit3 } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
@@ -39,6 +39,15 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
     }
   }, [editing]);
 
+  // Grow the editor to fit its text, up to its max height, so a long
+  // description reads line by line instead of in a six-row window.
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!editing || !textarea) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [editing, value]);
+
   const save = () => {
     const trimmed = value.trim();
     if (trimmed !== (description ?? '').trim()) {
@@ -74,7 +83,7 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
             }
           }}
           placeholder="Add a description (Markdown supported)"
-          className="w-full px-4 py-3 bg-transparent text-fg placeholder-fg-faint text-body focus:outline-none resize-y min-h-[140px]"
+          className="w-full px-4 py-3 bg-transparent text-fg placeholder-fg-faint text-body focus:outline-none resize-y min-h-[140px] max-h-[70vh]"
           rows={6}
         />
         <div className="flex items-center gap-2 px-3 py-2 border-t border-edge-subtle text-fg-faint text-label-sm">

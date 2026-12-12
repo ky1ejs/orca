@@ -46,7 +46,7 @@ Parts:
   | Field | Required | Notes |
   | --- | --- | --- |
   | `title` | yes | 1–200 characters after trimming |
-  | `description` | no | Markdown, up to 50,000 characters |
+  | `description` | no | GitHub-flavoured Markdown, up to 50,000 characters. Orca shows a single newline as a line break |
   | `priority` | no | `NONE` (default), `LOW`, `MEDIUM`, `HIGH` or `URGENT` |
   | `projectId` | no | A project in the key's workspace |
   | `labelIds` | no | Up to 20 labels in the key's workspace |

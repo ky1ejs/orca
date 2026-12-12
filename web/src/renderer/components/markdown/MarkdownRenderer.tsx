@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { remarkLineBreaks } from '../../utils/remarkLineBreaks.js';
 import { remarkTaskIds } from '../../utils/remarkTaskIds.js';
 import { TaskIdLink } from '../shared/TaskIdLink.js';
 import { TASK_LINK_PREFIX } from '../../../shared/task-links.js';
@@ -16,7 +17,7 @@ interface MarkdownRendererProps {
 }
 
 const UNTRUSTED_LINK_SCHEMES = ['http:', 'https:', 'mailto:'];
-const remarkPlugins = [remarkGfm, remarkTaskIds];
+const remarkPlugins = [remarkGfm, remarkLineBreaks, remarkTaskIds];
 
 // Only task links use the app's own scheme. Other orca:// URLs (such as the
 // GitHub callback) are handled by the app and must not be reachable from text.
