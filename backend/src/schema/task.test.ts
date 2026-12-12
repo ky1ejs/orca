@@ -418,7 +418,7 @@ describe('task resolvers', () => {
       });
     });
 
-    describe('assignment emails', () => {
+    describe('notification emails', () => {
       afterEach(() => setMailer(null));
 
       async function assign(options: {
@@ -429,7 +429,7 @@ describe('task resolvers', () => {
         setMailer({ send: vi.fn() });
         const ctx = { ...createMockContext(), viaAgent: options.viaAgent };
         const create = vi.fn().mockResolvedValue({});
-        Object.assign(ctx.prisma, { taskAssignmentNotification: { create } });
+        Object.assign(ctx.prisma, { notificationEmail: { create } });
         const task = {
           id: '1',
           title: 'Task',
@@ -452,7 +452,7 @@ describe('task resolvers', () => {
         setMailer({ send: vi.fn() });
         const ctx = createMockContext();
         const create = vi.fn().mockResolvedValue({});
-        Object.assign(ctx.prisma, { taskAssignmentNotification: { create } });
+        Object.assign(ctx.prisma, { notificationEmail: { create } });
         ctx.prisma.workspaceMembership.findUnique.mockResolvedValue(MEMBERSHIP);
         ctx.prisma.task.create.mockResolvedValue({
           id: '1',

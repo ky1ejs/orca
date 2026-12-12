@@ -128,3 +128,11 @@ export const TaskChangedDocument = /* GraphQL */ `
     }
   }
 `;
+
+export const DecisionChangedDocument = /* GraphQL */ `
+  subscription DecisionChanged($workspaceId: ID!) {
+    decisionChanged(workspaceId: $workspaceId) {
+      ...DecisionDetail
+    }
+  }
+`;

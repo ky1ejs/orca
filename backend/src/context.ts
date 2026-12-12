@@ -13,7 +13,7 @@ export interface ServerContext {
   clientIp?: string | null;
   /**
    * True when the request came through the remote MCP server: an agent acting
-   * as userId rather than the person in the app. Assignment emails use it.
+   * as userId rather than the person in the app. Notification emails use it.
    */
   viaAgent?: boolean;
 }

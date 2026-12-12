@@ -11,6 +11,7 @@ import { getPublicOrigin, mcpResourceUrl, protectedResourceMetadataUrl } from '.
 import { verifyAccessToken } from '../oauth/tokens.js';
 import type { GraphqlExecutor, GraphqlResult, McpToolsDeps } from './tools/helpers.js';
 import { registerDiscoveryTools } from './tools/discovery-tools.js';
+import { registerDecisionTools } from './tools/decision-tools.js';
 import { registerDocTools } from './tools/doc-tools.js';
 import { registerInitiativeTools } from './tools/initiative-tools.js';
 import { registerLabelTools } from './tools/label-tools.js';
@@ -32,6 +33,7 @@ export function createMcpServer(deps: McpToolsDeps): McpServer {
   registerRelationshipTools(server, deps);
   registerWorkspaceTools(server, deps);
   registerLabelTools(server, deps);
+  registerDecisionTools(server, deps);
 
   return server;
 }

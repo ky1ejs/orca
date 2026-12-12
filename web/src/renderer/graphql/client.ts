@@ -8,6 +8,9 @@ import {
   taskGraphKeys,
   type ChangedTaskLinks,
 } from './task-graph-cache.js';
+import { decisionKeys, invalidateForDecision } from './decision-cache.js';
+
+type DecisionResult = Parameters<typeof invalidateForDecision>[1];
 
 function invalidateAllWorkspaceQueries(cache: Cache) {
   const fields = cache.inspectFields('Query');
@@ -194,6 +197,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
       cacheExchange({
         keys: {
           ...taskGraphKeys,
+          ...decisionKeys,
           // One per signed-in user, with no id: a fixed key lets the
           // updateNotificationSettings result replace the cached query's copy.
           NotificationSettings: () => 'viewer',
@@ -278,8 +282,20 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
             declineInvitation(_result, _args, cache) {
               cache.invalidate('Query', 'pendingInvitations');
             },
+            answerDecision(result, _args, cache) {
+              invalidateForDecision(cache, result.answerDecision as DecisionResult);
+            },
+            cancelDecision(result, _args, cache) {
+              invalidateForDecision(cache, result.cancelDecision as DecisionResult);
+            },
+            reopenDecision(result, _args, cache) {
+              invalidateForDecision(cache, result.reopenDecision as DecisionResult);
+            },
           },
           Subscription: {
+            decisionChanged(result, _args, cache) {
+              invalidateForDecision(cache, result.decisionChanged as DecisionResult);
+            },
             projectChanged(_result, _args, cache) {
               const project = _result.projectChanged as
                 | { id: string; initiativeId: string | null }

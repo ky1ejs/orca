@@ -17,7 +17,7 @@ import { recordAuditEvent } from '../audit/record-event.js';
 import { diffFields } from '../audit/diff.js';
 import { computeDisplayType, DISPLAY_LABELS } from './task-relationship.js';
 import { allocateTaskNumber } from '../db/task-number.js';
-import { queueAssignmentEmail } from '../notifications/assignment-email.js';
+import { queueAssignmentEmail } from '../notifications/notification-email.js';
 import {
   archiveTaskDetachingSubTasks,
   lockWorkspaceForParentChange,

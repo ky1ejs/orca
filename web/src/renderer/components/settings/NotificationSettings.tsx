@@ -15,8 +15,8 @@ export function NotificationSettings() {
     <div className="space-y-4">
       <div className="bg-surface-inset border border-edge-subtle rounded-lg">
         <ToggleRow
-          label="Email me when I'm assigned a task"
-          description={`Sent to ${data.me.email} when someone else, or an agent signed in as you, assigns you a task. Assignments a few minutes apart come in one email.`}
+          label="Email me when a task or decision waits on me"
+          description={`Sent to ${data.me.email} when someone else, or an agent signed in as you, assigns you a task or puts a decision to you. Ones a few minutes apart come in one email.`}
           checked={data.notificationSettings.notifyByEmail}
           onChange={updateNotificationSettings}
         />

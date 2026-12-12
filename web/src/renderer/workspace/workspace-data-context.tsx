@@ -5,6 +5,7 @@ import {
   useProjectSubscription,
   useTaskSubscription,
   useTaskDeletedSubscription,
+  useDecisionSubscription,
 } from '../hooks/useGraphQL.js';
 import { useWorktreeAutoCleanup } from '../hooks/useWorktreeAutoCleanup.js';
 import { useWorkspace } from './context.js';
@@ -39,6 +40,7 @@ export function WorkspaceDataProvider({ children }: { children: ReactNode }) {
   useProjectSubscription(currentWorkspace?.id ?? '');
   const [{ data: taskSubData }] = useTaskSubscription(currentWorkspace?.id ?? '');
   useTaskDeletedSubscription(currentWorkspace?.id ?? '');
+  useDecisionSubscription(currentWorkspace?.id ?? '');
 
   const workspace = data?.workspace ?? undefined;
 

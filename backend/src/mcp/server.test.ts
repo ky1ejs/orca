@@ -182,7 +182,7 @@ describe('createMcpHandler', () => {
   it('marks tool calls as made by an agent', async () => {
     const client = await connectClient(token);
     await client.callTool({ name: 'list_workspaces', arguments: {} });
-    // Assignment emails rely on this: an agent signed in as the assignee still emails them.
+    // Notification emails rely on this: an agent signed in as the assignee still emails them.
     expect(lastContext).toMatchObject({ userId: 'user1', viaAgent: true });
     await client.close();
   });

@@ -31,6 +31,17 @@ describe('MarkdownRenderer', () => {
     expect(heading).toHaveTextContent('Heading 1');
   });
 
+  it('keeps lines that a single newline separates on their own lines', () => {
+    const { container } = render(
+      <MarkdownRenderer content={'Kind: choose\nBlocks: PR 15\n\n## Answer\n- first'} />,
+    );
+    const paragraph = container.querySelector('p');
+    expect(paragraph?.querySelectorAll('br')).toHaveLength(1);
+    expect(paragraph).toHaveTextContent('Kind: choose Blocks: PR 15');
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Answer');
+    expect(screen.getByRole('listitem')).toHaveTextContent('first');
+  });
+
   it('renders links', () => {
     render(<MarkdownRenderer content="[click here](https://example.com)" />);
     const link = screen.getByRole('link');

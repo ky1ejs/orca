@@ -175,9 +175,9 @@ describe('WorkspaceDataProvider', () => {
 
     renderWithProviders(client);
 
-    // WorkspaceDataProvider registers 4 subscriptions: initiative, project,
-    // task changes and task deletions.
-    expect(client.executeSubscription).toHaveBeenCalledTimes(4);
+    // WorkspaceDataProvider registers 5 subscriptions: initiative, project,
+    // task changes, task deletions and decision changes.
+    expect(client.executeSubscription).toHaveBeenCalledTimes(5);
   });
 
   it('throws when useWorkspaceData is used outside provider', () => {

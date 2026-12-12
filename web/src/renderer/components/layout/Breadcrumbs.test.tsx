@@ -85,6 +85,16 @@ describe('Breadcrumbs', () => {
     });
   });
 
+  it('renders "Decisions › ORCA-D3" on a decision with clickable Decisions', async () => {
+    mockCurrent = { view: 'decision', id: 'd3', displayId: 'ORCA-D3' };
+    mockCanGoToParent = true;
+    await importAndRender();
+
+    expect(screen.getByText('ORCA-D3')).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByText('Decisions'));
+    expect(mockNavigate).toHaveBeenCalledWith({ view: 'decisions' });
+  });
+
   it('renders "Settings" on settings view', async () => {
     mockCurrent = { view: 'settings' };
     mockCanGoToParent = false;

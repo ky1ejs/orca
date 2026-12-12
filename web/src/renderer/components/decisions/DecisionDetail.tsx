@@ -1,0 +1,381 @@
+import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { iconSize } from '../../tokens/icon-size.js';
+import {
+  DecisionStatus,
+  type AnswerDecisionInput,
+  type DecisionDetailFragment,
+} from '../../graphql/__generated__/generated.js';
+import {
+  useAnswerDecision,
+  useCancelDecision,
+  useDecision,
+  useMe,
+  useReopenDecision,
+} from '../../hooks/useGraphQL.js';
+import { useWorkspace } from '../../workspace/context.js';
+import { graphQLErrorMessage } from '../../utils/graphql-error.js';
+import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
+import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
+import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
+import { TaskLinkRow } from '../tasks/TaskLinkRow.js';
+import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
+import type { CombinedError } from 'urql';
+
+/** A decision's page, by its ID or display ID. */
+export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
+  const { data, fetching, error } = useDecision(decisionRef);
+  const { data: meData } = useMe();
+  const { answerDecision } = useAnswerDecision();
+  const { cancelDecision } = useCancelDecision();
+  const { reopenDecision } = useReopenDecision();
+  const { currentWorkspace, switchWorkspace } = useWorkspace();
+
+  const decision = data?.decision;
+  // A decision from another workspace (from "Waiting on you" or a link) opens
+  // in its own workspace, so its tasks, members and live updates are its own.
+  const decisionSlug = decision?.workspace.slug;
+  useEffect(() => {
+    if (decisionSlug && currentWorkspace && decisionSlug !== currentWorkspace.slug) {
+      switchWorkspace(decisionSlug);
+    }
+  }, [decisionSlug, currentWorkspace, switchWorkspace]);
+
+  if (!decision) {
+    if (fetching || (!data && !error)) {
+      return <div className="px-6 text-body-sm text-fg-faint">Loading decision…</div>;
+    }
+    return (
+      <div className="px-6 text-body-sm text-error" role="alert">
+        {error ? `Couldn't load decision: ${error.message}` : 'Decision not found.'}
+      </div>
+    );
+  }
+
+  const failure = (result: { error?: CombinedError }) =>
+    result.error ? graphQLErrorMessage(result.error) : null;
+
+  return (
+    <DecisionDetailContent
+      decision={decision}
+      meId={meData?.me?.id ?? null}
+      onAnswer={async (input) => failure(await answerDecision(decision.id, input))}
+      onCancel={async () => failure(await cancelDecision(decision.id))}
+      onReopen={async () => failure(await reopenDecision(decision.id))}
+    />
+  );
+}
+
+/** Each action resolves to the server's error message, or null when it worked. */
+interface DecisionActions {
+  onAnswer: (input: AnswerDecisionInput) => Promise<string | null>;
+  onCancel: () => Promise<string | null>;
+  onReopen: () => Promise<string | null>;
+}
+
+export function DecisionDetailContent({
+  decision,
+  meId,
+  ...actions
+}: { decision: DecisionDetailFragment; meId: string | null } & DecisionActions) {
+  const isDecider = meId !== null && decision.decider.id === meId;
+  const isOpen = decision.status === DecisionStatus.Open;
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<string | null>) => {
+    setBusy(true);
+    setError(null);
+    const message = await action();
+    setBusy(false);
+    setError(message);
+    return message;
+  };
+
+  const canChoose = isOpen && isDecider && decision.options.length > 0;
+
+  return (
+    <div className="px-6 pb-10 max-w-3xl" data-testid="decision-detail">
+      <div className="flex items-center gap-2 mb-2">
+        <span className="text-fg-muted font-mono text-code">{decision.displayId}</span>
+        <DecisionStatusBadge status={decision.status} />
+      </div>
+      <h1 className="text-heading-lg font-semibold text-fg mb-4">{decision.question}</h1>
+
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-body-sm mb-8">
+        <dt className="text-fg-faint">Asked by</dt>
+        <dd className="text-fg">
+          <DecisionAsker asker={decision.askedBy} />
+          {decision.askedBy.user && decision.askedBy.user.name !== decision.askedBy.name && (
+            <span className="text-fg-faint"> for {decision.askedBy.user.name}</span>
+          )}
+          <span className="text-fg-faint"> · {formatRelativeTime(decision.createdAt)}</span>
+        </dd>
+        <dt className="text-fg-faint">Decider</dt>
+        <dd className="text-fg">
+          {isDecider ? `${decision.decider.name} (you)` : decision.decider.name}
+        </dd>
+      </dl>
+
+      <div className="space-y-8">
+        {decision.background && (
+          <section>
+            <TaskSectionHeading title="Background" />
+            <MarkdownRenderer content={decision.background} />
+          </section>
+        )}
+
+        {decision.options.length > 0 && (
+          <section>
+            <TaskSectionHeading title="Options" count={decision.options.length} />
+            <div
+              role={canChoose ? 'radiogroup' : 'list'}
+              aria-label="Options"
+              className="space-y-2"
+            >
+              {decision.options.map((option) => (
+                <DecisionOptionCard
+                  key={option.key}
+                  option={option}
+                  recommended={option.key === decision.recommendedOption}
+                  chosen={
+                    decision.status === DecisionStatus.Answered &&
+                    option.key === decision.chosenOption
+                  }
+                  selectable={canChoose}
+                  selected={chosen === option.key}
+                  onSelect={() => setChosen(option.key)}
+                />
+              ))}
+            </div>
+            {decision.recommendedOption && decision.recommendationReason && (
+              <p className="mt-3 text-body-sm text-fg-muted">
+                <span className="font-medium text-fg">Why {decision.recommendedOption}: </span>
+                {decision.recommendationReason}
+              </p>
+            )}
+          </section>
+        )}
+
+        {isOpen ? (
+          <OpenDecisionActions
+            decision={decision}
+            isDecider={isDecider}
+            chosen={chosen}
+            busy={busy}
+            onAnswer={async (answer) => {
+              const message = await run(() =>
+                actions.onAnswer({
+                  ...(chosen && { chosenOption: chosen }),
+                  ...(answer && { answer }),
+                }),
+              );
+              // An answered decision shows its outcome; a reopened one starts with no pick.
+              if (!message) setChosen(null);
+            }}
+            onCancel={() => run(actions.onCancel)}
+          />
+        ) : (
+          <ClosedDecision decision={decision} busy={busy} onReopen={() => run(actions.onReopen)} />
+        )}
+
+        {error && (
+          <p className="text-body-sm text-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {decision.blockedTasks.length > 0 && (
+          <section>
+            <TaskSectionHeading title="Waiting on this" count={decision.blockedTasks.length} />
+            <div className="space-y-1.5">
+              {decision.blockedTasks.map((task) => (
+                <TaskLinkRow key={task.id} task={task} />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DecisionOptionCard({
+  option,
+  recommended,
+  chosen,
+  selectable,
+  selected,
+  onSelect,
+}: {
+  option: DecisionDetailFragment['options'][number];
+  recommended: boolean;
+  chosen: boolean;
+  selectable: boolean;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const body = (
+    <>
+      <span className="flex items-center gap-2">
+        <span className="font-mono text-code text-fg-muted">{option.key}</span>
+        <span className="text-body-sm font-medium text-fg">{option.title}</span>
+        {recommended && (
+          <span className="text-label-xs font-medium text-info bg-info-muted rounded-full px-1.5 py-0.5">
+            Recommended
+          </span>
+        )}
+        {chosen && (
+          <span className="text-label-xs font-medium text-success bg-success-muted rounded-full px-1.5 py-0.5">
+            Chosen
+          </span>
+        )}
+      </span>
+      {option.consequence && (
+        <span className="block mt-1 ml-6 text-body-sm text-fg-muted">{option.consequence}</span>
+      )}
+    </>
+  );
+  const border = selected || chosen ? 'border-accent' : 'border-edge-subtle';
+
+  if (!selectable) {
+    return (
+      <div role="listitem" className={`px-3 py-2.5 bg-surface-raised border rounded-md ${border}`}>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <label
+      className={`flex items-start gap-3 px-3 py-2.5 bg-surface-raised border rounded-md cursor-pointer transition-colors hover:bg-surface-hover/40 ${border}`}
+    >
+      <input
+        type="radio"
+        name="decision-option"
+        checked={selected}
+        onChange={onSelect}
+        className="mt-1 accent-accent"
+      />
+      <span className="flex-1">{body}</span>
+    </label>
+  );
+}
+
+const SECONDARY_BUTTON =
+  'px-3 py-1.5 text-label-md rounded-md border border-edge text-fg-muted hover:text-fg hover:bg-surface-hover transition-colors disabled:opacity-50';
+const PRIMARY_BUTTON =
+  'px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5';
+
+function OpenDecisionActions({
+  decision,
+  isDecider,
+  chosen,
+  busy,
+  onAnswer,
+  onCancel,
+}: {
+  decision: DecisionDetailFragment;
+  isDecider: boolean;
+  chosen: string | null;
+  busy: boolean;
+  onAnswer: (answer: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [answer, setAnswer] = useState('');
+  const hasOptions = decision.options.length > 0;
+  const trimmed = answer.trim();
+  const ready = hasOptions ? chosen !== null || trimmed !== '' : trimmed !== '';
+
+  if (!isDecider) {
+    return (
+      <section className="flex items-center justify-between gap-4 rounded-md bg-surface-inset px-4 py-3">
+        <p className="text-body-sm text-fg-muted">Waiting on {decision.decider.name} to decide.</p>
+        <button type="button" onClick={onCancel} disabled={busy} className={SECONDARY_BUTTON}>
+          Cancel decision
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      <TaskSectionHeading title="Your answer" />
+      <textarea
+        value={answer}
+        onChange={(e) => setAnswer(e.target.value)}
+        aria-label="Your answer"
+        placeholder={
+          hasOptions
+            ? 'Add a note, or answer in your own words instead of picking an option'
+            : 'Your answer'
+        }
+        rows={3}
+        className="w-full px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
+      />
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          type="button"
+          disabled={!ready || busy}
+          onClick={() => void onAnswer(trimmed)}
+          className={PRIMARY_BUTTON}
+        >
+          {busy && <Loader2 className={`${iconSize.xs} animate-spin`} />}
+          {chosen ? `Choose ${chosen}` : 'Record answer'}
+        </button>
+        <button type="button" onClick={onCancel} disabled={busy} className={SECONDARY_BUTTON}>
+          Cancel decision
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ClosedDecision({
+  decision,
+  busy,
+  onReopen,
+}: {
+  decision: DecisionDetailFragment;
+  busy: boolean;
+  onReopen: () => void;
+}) {
+  const answered = decision.status === DecisionStatus.Answered;
+  const chosen = decision.options.find((option) => option.key === decision.chosenOption);
+  return (
+    <section data-testid="decision-outcome">
+      <TaskSectionHeading
+        title={answered ? 'Decision' : 'Cancelled'}
+        action={
+          <button type="button" onClick={onReopen} disabled={busy} className={SECONDARY_BUTTON}>
+            Reopen
+          </button>
+        }
+      />
+      {answered ? (
+        <div className="rounded-md border border-edge-subtle bg-surface-raised px-4 py-3 space-y-2">
+          <p className="text-body-sm text-fg">
+            {chosen ? (
+              <>
+                <span className="font-medium">
+                  {decision.answeredBy?.name ?? 'Someone'} chose {chosen.key}:
+                </span>{' '}
+                {chosen.title}
+              </>
+            ) : (
+              <span className="font-medium">{decision.answeredBy?.name ?? 'Someone'} answered</span>
+            )}
+            {decision.answeredAt && (
+              <span className="text-fg-faint"> · {formatRelativeTime(decision.answeredAt)}</span>
+            )}
+          </p>
+          {decision.answer && <MarkdownRenderer content={decision.answer} />}
+        </div>
+      ) : (
+        <p className="text-body-sm text-fg-muted">
+          No one needs to answer this any more. Reopen it to ask again.
+        </p>
+      )}
+    </section>
+  );
+}
