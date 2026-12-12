@@ -30,6 +30,9 @@ jobs:
           paths: '{"web": "^web/|^backend/src/schema/schema\\.graphql$", "backend": "^backend/", "schema": "^backend/src/schema/schema\\.graphql$"}'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+  engineering-checks:
+    uses: ./.github/workflows/engineering-checks.yml
+
   validate-web:
     needs: checks
     if: needs.checks.outputs.web-changed == 'true'
@@ -71,13 +74,13 @@ jobs:
         run: gh pr edit ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --add-label "graphql-schema"
 
   status:
-    needs: [checks, validate-web, validate-backend, docker-backend, labels]
+    needs: [checks, engineering-checks, validate-web, validate-backend, docker-backend, labels]
     if: always()
     runs-on: ubuntu-26.04
     steps:
       - name: Check results
         run: |
-          if [[ "${{ needs.checks.result }}" == "failure" || "${{ needs.validate-web.result }}" == "failure" || "${{ needs.validate-backend.result }}" == "failure" || "${{ needs.docker-backend.result }}" == "failure" || "${{ needs.labels.result }}" == "failure" ]]; then
+          if [[ "${{ needs.checks.result }}" == "failure" || "${{ needs.engineering-checks.result }}" != "success" || "${{ needs.validate-web.result }}" == "failure" || "${{ needs.validate-backend.result }}" == "failure" || "${{ needs.docker-backend.result }}" == "failure" || "${{ needs.labels.result }}" == "failure" ]]; then
             echo "One or more jobs failed"
             exit 1
           fi

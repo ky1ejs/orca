@@ -101,6 +101,10 @@ jobs:
       fail-fast: false
       matrix:
         arch: [arm64, x64]
+    env:
+      # Native modules are built for the architecture being packaged, not the
+      # runner's (web/scripts/rebuild-native.mjs).
+      ORCA_NATIVE_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -109,6 +113,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
 
       - name: Set version in package.json
         run: |
@@ -156,9 +165,10 @@ jobs:
         working-directory: web
 
       # Nothing is uploaded unless both the zip and the DMG hold an app that is
-      # signed, notarized and accepted by Gatekeeper.
+      # signed, notarized, accepted by Gatekeeper and built for this
+      # architecture.
       - name: Verify release artifacts
-        run: scripts/engineering/verify-mac-release.sh web/dist-electron
+        run: scripts/engineering/verify-mac-release.sh web/dist-electron ${{ matrix.arch }}
 
       - name: Upload assets to GitHub Release
         env:

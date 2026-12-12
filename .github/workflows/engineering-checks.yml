@@ -1,13 +1,12 @@
 # Checks for the kstack engineering rules that a script can see. The scripts
 # live in scripts/engineering/; see its README for where each comes from.
+# ci.yml calls this on every pull request and push to main, and its status job
+# fails if any check does, so the checks gate merges.
 
 name: Engineering checks
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read

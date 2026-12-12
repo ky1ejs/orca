@@ -9,7 +9,7 @@ The desktop app updates itself with `electron-updater` from GitHub Releases. Som
 
 ## Decision
 
-`.github/workflows/release.yml` runs on every push to `main` that touches `web/`. It bumps the patch version (or uses a higher version in `web/package.json`), builds, signs and notarizes the macOS app for arm64 and x64, verifies that the app in each DMG and zip is signed, notarized and accepted by Gatekeeper (`scripts/engineering/verify-mac-release.sh`), and publishes a GitHub Release whose notes GitHub generates from the merged pull requests' titles. It publishes only when both architectures built and verified; otherwise it deletes the draft release and its tag. So each pull request title must describe the change to a user.
+`.github/workflows/release.yml` runs on every push to `main` that touches `web/`. It bumps the patch version (or uses a higher version in `web/package.json`), builds, signs and notarizes the macOS app for arm64 and x64, verifies that the app in each DMG and zip is signed, notarized and accepted by Gatekeeper, with native modules built for that architecture (`scripts/engineering/verify-mac-release.sh`), and publishes a GitHub Release whose notes GitHub generates from the merged pull requests' titles. It publishes only when both architectures built and verified; otherwise it deletes the draft release and its tag. So each pull request title must describe the change to a user.
 
 ## Reason
 

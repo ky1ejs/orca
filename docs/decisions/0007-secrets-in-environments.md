@@ -9,7 +9,7 @@ The release workflow holds the macOS signing certificate and Apple credentials, 
 
 ## Decision
 
-Workflows get a read-only `GITHUB_TOKEN` by default (`permissions: contents: read`); a job that needs more asks for it itself. The release build job runs in the `release` environment and the deploy jobs in `production`. Both environments allow only `main`, and the secrets live in them, not in the repository's secrets.
+Workflows get a read-only `GITHUB_TOKEN` by default (`permissions: contents: read`); a job that needs more asks for it itself. The release build job runs in the `release` environment and the deploy jobs in `production`. Both environments are to allow only `main` and hold the secrets, not the repository's secrets. GitHub creates each environment, unprotected, the first time a job uses it; until the owner restricts it and moves the secrets in, the jobs still read the repository secrets.
 
 ## Reason
 

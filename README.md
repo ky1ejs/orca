@@ -60,6 +60,7 @@ The renderer also builds as a static site, so you can use Orca from a phone or a
 ## Development Pre-requisites
 
 - **[Bun](https://bun.sh/)** -- JavaScript runtime and package manager. Use the version in `.bun-version`; `scripts/setup` warns if yours differs
+- **[Node.js](https://nodejs.org/)** -- the version in `.node-version`. Prisma, Vite, electron-builder and the native-module rebuild run on it
 - **[Docker](https://www.docker.com/)** -- for running Postgres
 - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** -- the AI agent that Orca orchestrates (must be on your PATH)
 
