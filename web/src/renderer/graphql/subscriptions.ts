@@ -108,6 +108,20 @@ export const TaskChangedDocument = /* GraphQL */ `
         }
         createdAt
       }
+      parentId
+      parent {
+        id
+        displayId
+        title
+        status
+      }
+      subTasks {
+        id
+        displayId
+        title
+        status
+        parentId
+      }
       archivedAt
       createdAt
       updatedAt

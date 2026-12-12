@@ -24,7 +24,7 @@ type JsonSchema = {
 function sampleValue(prop: JsonSchema): unknown {
   if (prop.enum) return prop.enum[0];
   if (prop.type === 'boolean') return true;
-  if (prop.type === 'number') return 1;
+  if (prop.type === 'number' || prop.type === 'integer') return 1;
   if (prop.type === 'array') return ['x'];
   return 'x';
 }
@@ -85,5 +85,36 @@ describe('MCP tool GraphQL documents', () => {
       const errors = validate(schema, parse(query)).map((e) => e.message);
       expect(errors, `${tool}: ${query}`).toEqual([]);
     }
+  });
+
+  it('list_sub_tasks nests sub-tasks to the requested depth', async () => {
+    const queries: string[] = [];
+    const server = createMcpServer({
+      graphql: async (query) => {
+        queries.push(query);
+        return { data: { task: { id: 't1', subTasks: [] } } };
+      },
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    await client.connect(clientTransport);
+
+    const result = await client.callTool({
+      name: 'list_sub_tasks',
+      arguments: { taskId: 't1', depth: 3 },
+    });
+    const tooDeep = await client.callTool({
+      name: 'list_sub_tasks',
+      arguments: { taskId: 't1', depth: 6 },
+    });
+    await client.close();
+
+    expect(result.isError).toBeFalsy();
+    expect(tooDeep.isError).toBe(true);
+    expect(queries).toHaveLength(1);
+    expect(validate(schema, parse(queries[0])).map((e) => e.message)).toEqual([]);
+    // Three levels with fields, then one level of IDs.
+    expect(queries[0].match(/subTasks \{/g)).toHaveLength(4);
   });
 });

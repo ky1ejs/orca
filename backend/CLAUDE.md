@@ -87,6 +87,7 @@ src/
 │   ├── api-key.ts             — API key management (workspace owners)
 │   ├── task-attachment.ts     — Task.attachments, taskAttachment, contentBase64
 │   ├── task.ts                — Task CRUD
+│   ├── sub-task.ts            — Task.parent/subTasks, parent checks and audit (sub-tasks are Task.parentId)
 │   ├── project.ts             — Project CRUD
 │   ├── initiative.ts          — Initiative CRUD
 │   ├── label.ts               — Label CRUD

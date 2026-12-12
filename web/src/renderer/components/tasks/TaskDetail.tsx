@@ -21,6 +21,8 @@ import { isTerminalStatus } from '../../utils/task-status.js';
 import { TaskDetailSkeleton } from '../layout/Skeleton.js';
 import { PullRequestList } from './PullRequestList.js';
 import { TaskRelationshipList } from './TaskRelationshipList.js';
+import { TaskSubTaskList } from './TaskSubTaskList.js';
+import { TaskParentLink } from './TaskParentLink.js';
 import { TaskActivityFeed } from '../activity/TaskActivityFeed.js';
 import { TaskDetailHeader } from './TaskDetailHeader.js';
 import { TaskDetailDescription } from './TaskDetailDescription.js';
@@ -193,6 +195,9 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-10 items-start">
         <div className="min-w-0 animate-fade-in">
           <div className="mb-8" style={{ animationDelay: '0ms' }}>
+            {task.parent && (
+              <TaskParentLink parent={task.parent} taskId={taskId} onMutate={handleMutate} />
+            )}
             <TaskDetailHeader
               displayId={task.displayId}
               title={task.title}
@@ -267,6 +272,13 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
             className="mt-10 space-y-8 animate-fade-in"
             style={{ animationDelay: '160ms', animationFillMode: 'backwards' }}
           >
+            <TaskSubTaskList
+              subTasks={task.subTasks}
+              taskId={taskId}
+              workspaceId={currentWorkspaceId}
+              projectId={task.projectId ?? null}
+              onMutate={handleMutate}
+            />
             <TaskAttachments attachments={task.attachments} />
             <PullRequestList pullRequests={pullRequests} taskId={taskId} onMutate={handleMutate} />
             <TaskRelationshipList

@@ -29,6 +29,16 @@ export function createLoaders(prisma: PrismaClient) {
     projectById: byId((ids) => prisma.project.findMany({ where: { id: { in: [...ids] } } })),
     initiativeById: byId((ids) => prisma.initiative.findMany({ where: { id: { in: [...ids] } } })),
     workspaceById: byId((ids) => prisma.workspace.findMany({ where: { id: { in: [...ids] } } })),
+    taskById: byId((ids) => prisma.task.findMany({ where: { id: { in: [...ids] } } })),
+
+    subTasksByParentId: new DataLoader(async (parentIds: readonly string[]) => {
+      const tasks = await prisma.task.findMany({
+        where: { parentId: { in: [...parentIds] }, archivedAt: null },
+        orderBy: { sequenceNumber: 'asc' },
+      });
+      const grouped = groupBy(tasks, (t) => t.parentId);
+      return parentIds.map((id) => grouped.get(id) ?? []);
+    }),
 
     labelsByTaskId: new DataLoader(async (taskIds: readonly string[]) => {
       const tasks = await prisma.task.findMany({

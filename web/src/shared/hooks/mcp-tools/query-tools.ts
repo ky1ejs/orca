@@ -11,7 +11,7 @@ import {
 } from './helpers.js';
 
 const TASK_LIST_FIELDS = `
-  id displayId title description status priority projectId isExternal
+  id displayId title description status priority projectId parentId isExternal
   assignee { id name }
   labels { id name color }
   createdAt
@@ -24,6 +24,8 @@ const TASK_DETAIL_FIELDS = `
   labels { id name color }
   pullRequests { id number title url status reviewStatus repository headBranch draft }
   relationships { id displayType relatedTask { id displayId title status isExternal } }
+  parent { id displayId title status isExternal }
+  subTasks { id displayId title status isExternal }
   isExternal
   attachments { id filename mimeType byteSize }
   createdAt updatedAt
