@@ -90,11 +90,19 @@ function App() {
 
 /** Navigation whose addresses start with the open workspace's slug. */
 function WorkspaceNavigationProvider({ children }: { children: ReactNode }) {
-  const { currentWorkspace, switchWorkspace } = useWorkspace();
+  const { currentWorkspace, workspaces, switchWorkspace } = useWorkspace();
+  const openWorkspace = useCallback(
+    (slug: string) => {
+      if (!workspaces.some((w) => w.slug === slug)) return false;
+      switchWorkspace(slug);
+      return true;
+    },
+    [workspaces, switchWorkspace],
+  );
   return (
     <NavigationProvider
       workspaceSlug={currentWorkspace?.slug ?? null}
-      onWorkspaceFromLocation={switchWorkspace}
+      onWorkspaceFromLocation={openWorkspace}
     >
       {children}
     </NavigationProvider>

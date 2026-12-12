@@ -83,8 +83,11 @@ interface NavigationProviderProps {
   children: ReactNode;
   /** The open workspace's slug, the first part of every address. Null until workspaces load. */
   workspaceSlug?: string | null;
-  /** Called when back or forward lands on an address in another workspace. */
-  onWorkspaceFromLocation?: (slug: string) => void;
+  /**
+   * Called when back or forward lands on an address in another workspace.
+   * Returns false when the user can't open that workspace, and the app goes to the open workspace's home.
+   */
+  onWorkspaceFromLocation?: (slug: string) => boolean;
   /** Where the page lives in the address. Defaults to the path on the web and the part after `#` in the desktop app. */
   addressMode?: AddressMode;
 }
@@ -135,28 +138,63 @@ export function NavigationProvider({
 
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
+      const current = positionRef.current;
       const saved = readHistoryState(event.state);
+      const namesPage = mode === 'path' || window.location.hash.startsWith('#/');
       const parsed = fromPath(readPath(mode));
+      if (!saved && (!namesPage || isSamePage(current.entry, parsed.entry))) {
+        // A link to a spot on the same page, such as a footnote. Stay on the page,
+        // and in the desktop app put its address back so a reload still opens it.
+        const index = current.index + 1;
+        const url = namesPage ? undefined : urlFor(current.entry);
+        window.history.replaceState(withNav(current.entry, index), '', url);
+        setPosition({ entry: current.entry, index });
+        return;
+      }
+      if (parsed.workspaceSlug && parsed.workspaceSlug !== slugRef.current) {
+        if (onWorkspaceRef.current?.(parsed.workspaceSlug) === false) {
+          // A workspace this user can't open, or a slug that has since been renamed.
+          const index = saved?.index ?? current.index + 1;
+          window.history.replaceState(withNav(HOME, index), '', urlFor(HOME));
+          setPosition({ entry: HOME, index });
+          return;
+        }
+      }
       if (saved) {
         setPosition(saved);
       } else {
         // An entry the app didn't make, such as a hand-edited `#` address.
-        setPosition({ entry: parsed.entry, index: 0 });
-        window.history.replaceState(withNav(parsed.entry, 0), '');
+        const index = current.index + 1;
+        setPosition({ entry: parsed.entry, index });
+        window.history.replaceState(withNav(parsed.entry, index), '');
       }
-      if (parsed.workspaceSlug) onWorkspaceRef.current?.(parsed.workspaceSlug);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [mode, setPosition]);
+  }, [mode, setPosition, urlFor]);
 
   // When the workspace changes or first loads, put its slug in the address.
+  const previousSlugRef = useRef<string | null>(null);
   useEffect(() => {
+    const previous = previousSlugRef.current;
+    previousSlugRef.current = workspaceSlug;
     if (!workspaceSlug) return;
+    const named = fromPath(readPath(mode)).workspaceSlug;
+    if (previous === null && named && named !== workspaceSlug) {
+      // The address named a workspace this user can't open, so the app opened another one.
+      const { index } = positionRef.current;
+      window.history.replaceState(
+        withNav(HOME, index),
+        '',
+        toUrl(mode, toPath(workspaceSlug, HOME), true),
+      );
+      setPosition({ entry: HOME, index });
+      return;
+    }
     const path = toPath(workspaceSlug, positionRef.current.entry);
     if (path === readPath(mode)) return;
     window.history.replaceState(window.history.state, '', toUrl(mode, path, true));
-  }, [workspaceSlug, mode]);
+  }, [workspaceSlug, mode, setPosition]);
 
   const replace = useCallback(
     (state: NavigationState) => {

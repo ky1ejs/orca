@@ -438,6 +438,78 @@ describe('Navigation history (back/forward)', () => {
   });
 });
 
+describe('Navigation with links inside a page', () => {
+  it('stays on the page when a link jumps to a spot in it', async () => {
+    renderIn();
+    click('Go to Project');
+    click('Go to Task');
+
+    act(() => {
+      window.location.hash = '#user-content-fn-1';
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByTestId('view')).toHaveTextContent('task');
+
+    click('Go Back');
+    await waitFor(() => expect(window.location.hash).toBe(''));
+    expect(screen.getByTestId('view')).toHaveTextContent('task');
+    click('Go Back');
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('project'));
+  });
+
+  it('stays on the page in the desktop app and keeps its address', async () => {
+    window.history.replaceState(null, '', '/index.html');
+    renderIn('orca', { addressMode: 'hash' });
+    click('Go to Project');
+    click('Go to Task');
+
+    act(() => {
+      window.location.hash = '#user-content-fn-1';
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(screen.getByTestId('view')).toHaveTextContent('task');
+    expect(window.location.hash).toBe('#/orca/tasks/t1');
+    click('Go Back');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByTestId('view')).toHaveTextContent('task');
+    click('Go Back');
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('project'));
+  });
+});
+
+describe('Navigation to a workspace the user cannot open', () => {
+  it('opens the home page of the workspace the app opened instead', () => {
+    window.history.replaceState(null, '', '/elsewhere/tasks/ELSEWHERE-3');
+    const { rerender } = renderIn(null);
+
+    rerender(
+      <NavigationProvider workspaceSlug="orca">
+        <TestNavigationConsumer />
+      </NavigationProvider>,
+    );
+
+    expect(pathname()).toBe('/orca');
+    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
+  });
+
+  it('opens the home page when back lands in a workspace that is gone', async () => {
+    renderIn('orca', { onWorkspaceFromLocation: () => false });
+    click('Go to Project');
+    window.history.pushState(
+      { orcaNav: { entry: { view: 'settings' }, index: 2 } },
+      '',
+      '/old-slug/settings',
+    );
+    click('Go to My Tasks');
+
+    click('Go Back');
+
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('initiatives'));
+    expect(pathname()).toBe('/orca');
+  });
+});
+
 describe('useNameCurrentPage', () => {
   const names = { displayId: 'ORCA-9', taskName: 'Named' };
   function Namer() {
