@@ -343,6 +343,19 @@ export const TaskQueryDocument = /* GraphQL */ `
         status
         parentId
       }
+      blockingDecisions {
+        id
+        displayId
+        question
+        status
+        decider {
+          id
+          name
+        }
+        blockedTasks {
+          id
+        }
+      }
       archivedAt
       createdAt
       updatedAt
@@ -563,6 +576,93 @@ export const ApiKeysQueryDocument = /* GraphQL */ `
         id
         name
       }
+    }
+  }
+`;
+
+export const DecisionSummaryFragmentDocument = /* GraphQL */ `
+  fragment DecisionSummary on Decision {
+    id
+    displayId
+    question
+    status
+    workspace {
+      id
+      name
+      slug
+    }
+    askedBy {
+      type
+      name
+    }
+    decider {
+      id
+      name
+    }
+    blockedTasks {
+      id
+    }
+    answeredAt
+    createdAt
+  }
+`;
+
+export const MyDecisionsQueryDocument = /* GraphQL */ `
+  query MyDecisions($status: DecisionStatus) {
+    myDecisions(status: $status, first: 200) {
+      ...DecisionSummary
+    }
+  }
+`;
+
+export const WorkspaceDecisionsQueryDocument = /* GraphQL */ `
+  query WorkspaceDecisions($workspaceId: ID!, $status: DecisionStatus, $first: Int) {
+    decisions(workspaceId: $workspaceId, status: $status, first: $first) {
+      ...DecisionSummary
+    }
+  }
+`;
+
+export const DecisionDetailFragmentDocument = /* GraphQL */ `
+  fragment DecisionDetail on Decision {
+    ...DecisionSummary
+    number
+    background
+    options {
+      key
+      title
+      consequence
+    }
+    recommendedOption
+    recommendationReason
+    askedBy {
+      type
+      name
+      user {
+        id
+        name
+      }
+    }
+    chosenOption
+    answer
+    answeredBy {
+      id
+      name
+    }
+    blockedTasks {
+      id
+      displayId
+      title
+      status
+    }
+    updatedAt
+  }
+`;
+
+export const DecisionQueryDocument = /* GraphQL */ `
+  query Decision($id: ID!) {
+    decision(id: $id) {
+      ...DecisionDetail
     }
   }
 `;

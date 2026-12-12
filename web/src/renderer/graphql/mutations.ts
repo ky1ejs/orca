@@ -392,3 +392,27 @@ export const RevokeApiKeyDocument = /* GraphQL */ `
     }
   }
 `;
+
+export const AnswerDecisionDocument = /* GraphQL */ `
+  mutation AnswerDecision($id: ID!, $input: AnswerDecisionInput!) {
+    answerDecision(id: $id, input: $input) {
+      ...DecisionDetail
+    }
+  }
+`;
+
+export const CancelDecisionDocument = /* GraphQL */ `
+  mutation CancelDecision($id: ID!) {
+    cancelDecision(id: $id) {
+      ...DecisionDetail
+    }
+  }
+`;
+
+export const ReopenDecisionDocument = /* GraphQL */ `
+  mutation ReopenDecision($id: ID!) {
+    reopenDecision(id: $id) {
+      ...DecisionDetail
+    }
+  }
+`;

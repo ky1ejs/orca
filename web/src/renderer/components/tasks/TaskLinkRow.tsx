@@ -6,15 +6,16 @@ import { useNavigation } from '../../navigation/context.js';
 
 interface TaskLinkRowProps {
   task: { id: string; displayId: string; title: string; status: TaskStatus };
-  onRemove: () => void;
+  /** Left out for a row with no remove button. */
+  onRemove?: () => void;
   removeDisabled?: boolean;
   /** Tooltip on the remove button. */
-  removeTitle: string;
+  removeTitle?: string;
   /** Accessible name of the remove button. */
-  removeLabel: string;
+  removeLabel?: string;
 }
 
-/** A linked task: opens it on click, with a remove button on hover. */
+/** A linked task: opens it on click, with a remove button on hover when it can be removed. */
 export function TaskLinkRow({
   task,
   onRemove,
@@ -45,19 +46,21 @@ export function TaskLinkRow({
       <ArrowUpRight
         className={`${iconSize.xs} text-fg-faint opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0`}
       />
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove();
-        }}
-        onKeyDown={(e) => e.stopPropagation()}
-        disabled={removeDisabled}
-        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-fg-faint hover:text-error hover:bg-error-muted/40 rounded transition-all"
-        title={removeTitle}
-        aria-label={removeLabel}
-      >
-        <X className={iconSize.xs} />
-      </button>
+      {onRemove && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+          disabled={removeDisabled}
+          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-fg-faint hover:text-error hover:bg-error-muted/40 rounded transition-all"
+          title={removeTitle}
+          aria-label={removeLabel}
+        >
+          <X className={iconSize.xs} />
+        </button>
+      )}
     </div>
   );
 }

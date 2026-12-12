@@ -28,6 +28,7 @@ import { TaskDetailHeader } from './TaskDetailHeader.js';
 import { TaskDetailDescription } from './TaskDetailDescription.js';
 import { TaskDetailSidebar } from './TaskDetailSidebar.js';
 import { TaskAttachments } from './TaskAttachments.js';
+import { TaskDecisionList } from '../decisions/TaskDecisionList.js';
 import { StatusChip } from './StatusChip.js';
 import { PriorityChip } from './PriorityChip.js';
 import { ProjectChip } from './ProjectChip.js';
@@ -305,6 +306,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                   className="mt-10 space-y-8 animate-fade-in"
                   style={{ animationDelay: '160ms', animationFillMode: 'backwards' }}
                 >
+                  <TaskDecisionList decisions={task.blockingDecisions} taskId={taskId} />
                   <TaskSubTaskList
                     subTasks={task.subTasks}
                     taskId={taskId}

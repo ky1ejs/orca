@@ -14,6 +14,8 @@ export type ViewType =
   | 'project'
   | 'task'
   | 'my-tasks'
+  | 'decisions'
+  | 'decision'
   | 'worktrees'
   | 'settings';
 
@@ -38,7 +40,7 @@ export interface NavigationState {
   view: ViewType;
   /** The initiative, project or task's ID. A task opened from its address may have only a displayId until it's looked up. */
   id?: string;
-  /** A task's display ID, such as ORCA-42. Its address uses this when known. */
+  /** A task's or decision's display ID, such as ORCA-42 or ORCA-D3. Its address uses this when known. */
   displayId?: string;
   /** The task page's or settings page's tab. Left out for the first tab. */
   tab?: TaskTab | SettingsTab;
@@ -60,8 +62,8 @@ export function normalizeEntry(entry: NavigationState): NavigationState {
   return rest;
 }
 
-/** Whether two task entries name the same task, by ID or display ID. */
-function sameTask(a: NavigationState, b: NavigationState): boolean {
+/** Whether two task or decision entries name the same one, by ID or display ID. */
+function sameItem(a: NavigationState, b: NavigationState): boolean {
   if (a.id && b.id) return a.id === b.id;
   if (a.displayId && b.displayId) return a.displayId === b.displayId;
   return false;
@@ -72,8 +74,16 @@ export function isSamePage(a: NavigationState, b: NavigationState): boolean {
   const x = normalizeEntry(a);
   const y = normalizeEntry(b);
   if (x.view !== y.view || x.tab !== y.tab) return false;
-  if (x.view === 'task') return sameTask(x, y);
+  if (x.view === 'task' || x.view === 'decision') return sameItem(x, y);
   return x.id === y.id;
+}
+
+/** A decision's display ID: a workspace slug, a hyphen, D and the number. Matches the backend's. */
+const DECISION_DISPLAY_ID = /^[A-Z0-9][A-Z0-9-]*[A-Z0-9]-D\d+$/i;
+
+/** The decision display ID upper-cased, or null when `value` isn't one. */
+function normalizeDecisionDisplayId(value: string): string | null {
+  return DECISION_DISPLAY_ID.test(value) ? value.toUpperCase() : null;
 }
 
 const enc = encodeURIComponent;
@@ -101,6 +111,12 @@ export function toPath(workspaceSlug: string, entry: NavigationState): string {
     }
     case 'my-tasks':
       return `${base}/my-tasks`;
+    case 'decisions':
+      return `${base}/decisions`;
+    case 'decision': {
+      const ref = e.displayId ?? e.id;
+      return ref ? `${base}/decisions/${enc(ref)}` : `${base}/decisions`;
+    }
     case 'worktrees':
       return `${base}/worktrees`;
     case 'settings':
@@ -152,6 +168,12 @@ export function fromPath(path: string): ParsedLocation {
     }
     case 'my-tasks':
       return at(ref === undefined ? { view: 'my-tasks' } : HOME);
+    case 'decisions': {
+      if (tab !== undefined) return at(HOME);
+      if (!ref) return at({ view: 'decisions' });
+      const displayId = normalizeDecisionDisplayId(ref);
+      return at(displayId ? { view: 'decision', displayId } : { view: 'decision', id: ref });
+    }
     case 'worktrees':
       return at(ref === undefined ? { view: 'worktrees' } : HOME);
     case 'settings':

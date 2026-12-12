@@ -71,6 +71,8 @@ function computeParent(current: NavigationState): NavigationState | null {
       return current.projectId
         ? { view: 'project', id: current.projectId, projectName: current.projectName }
         : HOME;
+    case 'decision':
+      return { view: 'decisions' };
     case 'project':
     case 'initiative':
       return HOME;

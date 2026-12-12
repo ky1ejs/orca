@@ -302,6 +302,8 @@ type Task {
   parent: Task
   "This task's sub-tasks that are not archived, oldest first."
   subTasks: [Task!]!
+  "Decisions that hold this task up, open ones first, then newest first."
+  blockingDecisions: [Decision!]!
   activity(first: Int = 20, after: String): AuditEventConnection!
   archivedAt: DateTime
   createdAt: DateTime!
@@ -437,6 +439,7 @@ enum AuditEntityType {
   TASK
   PROJECT
   INITIATIVE
+  DECISION
 }
 
 enum AuditAction {
@@ -520,6 +523,12 @@ type Query {
   taskAttachmentContent(id: ID!): TaskAttachmentContent!
   "The workspace's API keys, newest first. Workspace owners only."
   apiKeys(workspaceId: ID!): [ApiKey!]!
+  "A decision, by its ID or its display ID (such as ORCA-D3)."
+  decision(id: ID!): Decision
+  "A workspace's decisions, newest first (answered ones by when they were answered): at most `first` of them (50 by default, 200 at most). All statuses when status is left out."
+  decisions(workspaceId: ID!, status: DecisionStatus, first: Int = 50): [Decision!]!
+  "Decisions you are the decider for, in every workspace you belong to, newest first (answered ones by when they were answered): at most `first` of them (50 by default, 200 at most)."
+  myDecisions(status: DecisionStatus = OPEN, first: Int = 50): [Decision!]!
 }
 
 type Mutation {
@@ -566,6 +575,15 @@ type Mutation {
   createApiKey(input: CreateApiKeyInput!): CreatedApiKey!
   "Workspace owners only. Revoking an already revoked key returns it unchanged."
   revokeApiKey(id: ID!): ApiKey!
+  createDecision(input: CreateDecisionInput!): Decision!
+  "Changes an open decision. Answered and cancelled decisions can't be changed. Only the member who filed it or its decider can hand it to another decider."
+  updateDecision(id: ID!, input: UpdateDecisionInput!): Decision!
+  "Records the answer. Only the decision's decider can answer it."
+  answerDecision(id: ID!, input: AnswerDecisionInput!): Decision!
+  "Withdraws an open decision that no longer needs an answer."
+  cancelDecision(id: ID!): Decision!
+  "Opens an answered or cancelled decision again and clears its answer."
+  reopenDecision(id: ID!): Decision!
 }
 
 type Subscription {
@@ -574,4 +592,115 @@ type Subscription {
   taskChanged(workspaceId: ID!): Task!
   "The ID of a task that was deleted, so clients can drop it."
   taskDeleted(workspaceId: ID!): ID!
+  decisionChanged(workspaceId: ID!): Decision!
+}
+
+"Whether a decision still waits on its decider."
+enum DecisionStatus {
+  OPEN
+  ANSWERED
+  CANCELLED
+}
+
+"What kind of asker raised a decision."
+enum DecisionAskerType {
+  PERSON
+  AGENT
+  BOT
+}
+
+"Who asked a decision."
+type DecisionAsker {
+  type: DecisionAskerType!
+  "The agent's or bot's name, or the person's name."
+  name: String!
+  "The account it was filed through. For a person, the person themselves."
+  user: User
+}
+
+"One choice a decision offers."
+type DecisionOption {
+  "A, B, C and so on, in the order given."
+  key: String!
+  title: String!
+  "What choosing it sets off."
+  consequence: String
+}
+
+"""
+A question that waits on one person's answer. A person, an agent or a bot asks
+it; the decider answers it. Tasks it holds up are its blocked tasks.
+"""
+type Decision {
+  id: ID!
+  "The workspace slug, -D and the decision's number, such as ORCA-D3."
+  displayId: String!
+  number: Int!
+  workspace: Workspace!
+  "What is being asked."
+  question: String!
+  "Markdown the decider needs to answer."
+  background: String
+  options: [DecisionOption!]!
+  "The key of the option the asker recommends, if any."
+  recommendedOption: String
+  recommendationReason: String
+  askedBy: DecisionAsker!
+  "The person who answers it."
+  decider: User!
+  status: DecisionStatus!
+  "The key of the option the decider chose, if they chose one."
+  chosenOption: String
+  "The decider's answer in their own words."
+  answer: String
+  answeredBy: User
+  answeredAt: DateTime
+  blockedTasks: [Task!]!
+  activity(first: Int = 20, after: String): AuditEventConnection!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+input DecisionOptionInput {
+  title: String!
+  consequence: String
+}
+
+input CreateDecisionInput {
+  workspaceId: ID!
+  question: String!
+  background: String
+  "Leave out for an open question answered in words. Keys A, B, C... are given in order."
+  options: [DecisionOptionInput!]
+  "The key of the recommended option, such as A."
+  recommendedOption: String
+  recommendationReason: String
+  "Defaults to PERSON, the account filing it."
+  askerType: DecisionAskerType
+  "Required for an agent or bot, and only for them: its name, such as a loop or a CI job."
+  askerName: String
+  "The workspace member who answers it."
+  deciderId: ID!
+  "Tasks in the same workspace that wait on the answer."
+  blockedTaskIds: [ID!]
+}
+
+input UpdateDecisionInput {
+  question: String
+  background: String
+  "Replaces all options. Clears the recommendation and its reason unless recommendedOption is given too, since keys follow the new order."
+  options: [DecisionOptionInput!]
+  recommendedOption: String
+  recommendationReason: String
+  "Only the member who filed it or its decider can change this."
+  deciderId: ID
+  addBlockedTaskIds: [ID!]
+  removeBlockedTaskIds: [ID!]
+}
+
+input AnswerDecisionInput {
+  "The key of the chosen option. Required when the decision has options, unless an answer is given."
+  chosenOption: String
+  "The answer in words. Required when no option is chosen."
+  answer: String
 }

@@ -23,6 +23,7 @@ export type ActionId =
   | 'create-task'
   | 'create-project'
   | 'my-tasks'
+  | 'decisions'
   | 'settings'
   | 'members'
   | 'keyboard-shortcuts';
@@ -64,6 +65,13 @@ const staticActions: ActionItem[] = [
     actionId: 'my-tasks',
     label: 'Go to My Tasks',
     searchFields: ['Go to My Tasks', 'assigned', 'my tasks'],
+  },
+  {
+    id: 'action:decisions',
+    type: 'action',
+    actionId: 'decisions',
+    label: 'Go to Decisions',
+    searchFields: ['Go to Decisions', 'decisions', 'questions', 'waiting on me'],
   },
   {
     id: 'action:settings',

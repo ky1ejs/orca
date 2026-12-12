@@ -31,6 +31,15 @@ export function Breadcrumbs() {
       segments.push({ label: 'Worktrees' });
       break;
 
+    case 'decisions':
+      segments.push({ label: 'Decisions' });
+      break;
+
+    case 'decision':
+      segments.push({ label: 'Decisions', onClick: () => navigate({ view: 'decisions' }) });
+      segments.push({ label: current.displayId ?? 'Decision' });
+      break;
+
     case 'task':
       if (current.fromView === 'my-tasks') {
         segments.push({
