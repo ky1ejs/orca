@@ -77,3 +77,13 @@ for (const theme of ['light', 'dark'] as const) {
     });
   });
 }
+
+test('a decision from another workspace opens in that workspace', async ({ page }) => {
+  await page.goto(`${PAGE}#/orca/decisions`);
+  await page.getByText('Ship the beta to TestFlight this week?').click();
+
+  await expect(page.getByTestId('decision-detail').getByRole('heading', { level: 1 })).toHaveText(
+    'Ship the beta to TestFlight this week?',
+  );
+  await expect(page).toHaveURL(/#\/pillar\/decisions\/PILLAR-D4$/);
+});

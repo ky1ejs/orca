@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
@@ -13,6 +13,7 @@ import {
   useMe,
   useReopenDecision,
 } from '../../hooks/useGraphQL.js';
+import { useWorkspace } from '../../workspace/context.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
@@ -28,8 +29,18 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
   const { answerDecision } = useAnswerDecision();
   const { cancelDecision } = useCancelDecision();
   const { reopenDecision } = useReopenDecision();
+  const { currentWorkspace, switchWorkspace } = useWorkspace();
 
   const decision = data?.decision;
+  // A decision from another workspace (from "Waiting on you" or a link) opens
+  // in its own workspace, so its tasks, members and live updates are its own.
+  const decisionSlug = decision?.workspace.slug;
+  useEffect(() => {
+    if (decisionSlug && currentWorkspace && decisionSlug !== currentWorkspace.slug) {
+      switchWorkspace(decisionSlug);
+    }
+  }, [decisionSlug, currentWorkspace, switchWorkspace]);
+
   if (!decision) {
     if (fetching || (!data && !error)) {
       return <div className="px-6 text-body-sm text-fg-faint">Loading decision…</div>;

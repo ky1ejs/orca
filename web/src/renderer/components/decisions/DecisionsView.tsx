@@ -26,11 +26,11 @@ export function DecisionsView() {
   const meId = meData?.me?.id;
   const mine = useMyOpenDecisions();
   const open = useWorkspaceDecisions(workspaceId, DecisionStatus.Open);
-  const answered = useWorkspaceDecisions(workspaceId, DecisionStatus.Answered);
+  const answered = useWorkspaceDecisions(workspaceId, DecisionStatus.Answered, RECENT_ANSWERED);
 
   const waitingOnYou = mine.data?.myDecisions ?? [];
   const waitingOnOthers = (open.data?.decisions ?? []).filter((d) => d.decider.id !== meId);
-  const recentlyAnswered = (answered.data?.decisions ?? []).slice(0, RECENT_ANSWERED);
+  const recentlyAnswered = answered.data?.decisions ?? [];
   const loaded = mine.data !== undefined && open.data !== undefined;
   const error = mine.error ?? open.error ?? answered.error;
 

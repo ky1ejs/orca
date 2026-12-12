@@ -1107,6 +1107,10 @@ describe('server integration', () => {
 
       const nameless = await create({ question: 'Which?', askerType: 'AGENT' });
       expect(nameless.errors?.[0]?.message).toBe('An agent asker needs askerName');
+      const namedPerson = await create({ question: 'Which?', askerName: 'Someone else' });
+      expect(namedPerson.errors?.[0]?.message).toBe(
+        'askerName is only for an agent or bot; a person asker is the account filing it',
+      );
       const outsiderDecider = await run(
         authToken,
         `mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { id } }`,
@@ -1219,6 +1223,36 @@ describe('server integration', () => {
         recommendedOption: 'B',
         blockedTasks: [{ id: task.id }],
       });
+      // New options clear the recommendation even when its key is still there,
+      // because B may now be another option.
+      const reordered = await update({
+        options: [{ title: 'Wait a week' }, { title: 'Ship now' }],
+      });
+      expect(reordered.data!.updateDecision).toMatchObject({
+        recommendedOption: null,
+        recommendationReason: null,
+      });
+
+      // Only the member who filed a decision or its decider can hand it on.
+      const theirs = (
+        await run<{ createDecision: DecisionData }>(
+          otherToken,
+          `mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { ${fields} } }`,
+          { input: { workspaceId: roomId, deciderId: otherId, question: 'Rename the room?' } },
+        )
+      ).data!.createDecision;
+      const takeover = await run(
+        authToken,
+        `mutation Op($id: ID!, $input: UpdateDecisionInput!) { updateDecision(id: $id, input: $input) { id } }`,
+        { id: theirs.id, input: { deciderId: meId } },
+      );
+      expect(takeover.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+      const theirsAnswered = await run(
+        otherToken,
+        `mutation Op($id: ID!, $input: AnswerDecisionInput!) { answerDecision(id: $id, input: $input) { id } }`,
+        { id: theirs.id, input: { answer: 'Not yet' } },
+      );
+      expect(theirsAnswered.errors).toBeUndefined();
 
       const answer = (token: string, input: Record<string, unknown>) =>
         run<{ answerDecision: DecisionData }>(
@@ -1244,7 +1278,10 @@ describe('server integration', () => {
       });
       expect(answered.data!.answerDecision.answeredAt).not.toBeNull();
       expect(await mine(otherToken)).not.toContain(decision.id);
-      expect(await mine(otherToken, 'ANSWERED')).toContain(decision.id);
+      // Answered decisions come newest answer first, though D1 was filed first.
+      const answeredIds = await mine(otherToken, 'ANSWERED');
+      expect(answeredIds.indexOf(decision.id)).toBe(0);
+      expect(answeredIds).toContain(theirs.id);
       expect((await update({ question: 'Too late' })).errors?.[0]?.message).toBe(
         'Only an open decision can be changed; this one is ANSWERED',
       );
@@ -1302,6 +1339,11 @@ describe('server integration', () => {
         });
         expect(hidden.errors?.[0]?.message).toBe('Decision not found');
       }
+      // A number too big for the column is simply not found.
+      const huge = await run(authToken, `query Op($id: ID!) { decision(id: $id) { id } }`, {
+        id: 'DECISION-ROOM-D99999999999',
+      });
+      expect(huge.errors?.[0]?.message).toBe('Decision not found');
       expect(await mine(otherToken, 'CANCELLED')).not.toContain(decision.id);
     } finally {
       await run(authToken, `mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });

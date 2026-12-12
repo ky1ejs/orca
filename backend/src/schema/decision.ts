@@ -1,5 +1,12 @@
 import { GraphQLError } from 'graphql';
-import type { Decision, Prisma, PrismaClient, Task, Workspace } from '@prisma/client';
+import type {
+  Decision,
+  DecisionStatus,
+  Prisma,
+  PrismaClient,
+  Task,
+  Workspace,
+} from '@prisma/client';
 import type {
   DecisionResolvers,
   MutationResolvers,
@@ -40,6 +47,8 @@ function listSize(first: number | null | undefined): number {
 
 /** A decision's display ID: the workspace slug, "-D" and its number, such as ORCA-D3. */
 const DISPLAY_ID = /^([a-z0-9][a-z0-9-]*[a-z0-9])-d(\d+)$/i;
+/** Decision numbers are a Postgres INT; a bigger number in a display ID names no decision. */
+const MAX_DECISION_NUMBER = 2_147_483_647;
 
 function decisionDisplayId(workspaceSlug: string, number: number): string {
   return `${workspaceSlug.toUpperCase()}-D${number}`;
@@ -146,11 +155,13 @@ async function requireDecisionAccess(
     const workspace = await prisma.workspace.findUnique({
       where: { slug: match[1].toLowerCase() },
     });
-    decision = workspace
-      ? await prisma.decision.findUnique({
-          where: { workspaceId_number: { workspaceId: workspace.id, number: Number(match[2]) } },
-        })
-      : null;
+    const number = Number(match[2]);
+    decision =
+      workspace && number <= MAX_DECISION_NUMBER
+        ? await prisma.decision.findUnique({
+            where: { workspaceId_number: { workspaceId: workspace.id, number } },
+          })
+        : null;
   } else {
     decision = await prisma.decision.findUnique({ where: { id: ref } });
   }
@@ -179,10 +190,11 @@ async function updateIfStatus(
   decision: Decision,
   data: Prisma.DecisionUncheckedUpdateManyInput,
   blockedTasks?: Prisma.DecisionUpdateInput['blockedTasks'],
+  guard: Prisma.DecisionWhereInput = {},
 ): Promise<Decision> {
   return prisma.$transaction(async (tx) => {
     const { count } = await tx.decision.updateMany({
-      where: { id: decision.id, status: decision.status },
+      where: { ...guard, id: decision.id, status: decision.status },
       data: { ...data, updatedAt: new Date() },
     });
     if (count === 0) throw invalidInput('The decision changed while you were acting on it');
@@ -222,6 +234,15 @@ async function userName(context: ServerContext, userId: string | null): Promise<
   return (await context.loaders.userById.load(userId))?.name ?? null;
 }
 
+/** Newest first: answered decisions by when they were answered, the rest by when they were filed. */
+function listOrder(
+  status: DecisionStatus | null | undefined,
+): Prisma.DecisionOrderByWithRelationInput[] {
+  return status === 'ANSWERED'
+    ? [{ answeredAt: 'desc' }, { createdAt: 'desc' }]
+    : [{ createdAt: 'desc' }];
+}
+
 function optionSummary(options: DecisionOption[]): string | null {
   return options.length ? options.map((o) => `${o.key}: ${o.title}`).join('; ') : null;
 }
@@ -236,7 +257,7 @@ export const decisionResolvers = {
       await requireWorkspaceAccess(context.prisma, args.workspaceId, context.userId);
       return context.prisma.decision.findMany({
         where: { workspaceId: args.workspaceId, ...(args.status && { status: args.status }) },
-        orderBy: { createdAt: 'desc' },
+        orderBy: listOrder(args.status),
         take: listSize(args.first),
       });
     },
@@ -247,7 +268,7 @@ export const decisionResolvers = {
           ...(args.status && { status: args.status }),
           workspace: { deletedAt: null, memberships: { some: { userId: context.userId } } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: listOrder(args.status),
         take: listSize(args.first),
       });
     },
@@ -264,6 +285,11 @@ export const decisionResolvers = {
       const askerName = optionalText(input.askerName, 'The asker name', MAX_ASKER_NAME_LENGTH);
       if (askerType !== 'PERSON' && !askerName) {
         throw invalidInput(`An ${askerType.toLowerCase()} asker needs askerName`);
+      }
+      if (askerType === 'PERSON' && askerName) {
+        throw invalidInput(
+          'askerName is only for an agent or bot; a person asker is the account filing it',
+        );
       }
       const options = toOptions(input.options ?? []);
       const recommendedOption = input.recommendedOption
@@ -344,8 +370,8 @@ export const decisionResolvers = {
         recommendedOption = input.recommendedOption?.trim()
           ? optionKey(input.recommendedOption, options, 'recommendedOption')
           : null;
-      } else if (recommendedOption && !options.some((o) => o.key === recommendedOption)) {
-        // Its option went away with the new options.
+      } else if (input.options != null) {
+        // Keys follow the new order, so the old key may now name another option.
         recommendedOption = null;
       }
       if (recommendedOption !== existing.recommendedOption) {
@@ -357,12 +383,19 @@ export const decisionResolvers = {
         'The recommendation reason',
         MAX_REASON_LENGTH,
       );
-      if (reason !== undefined) {
-        data.recommendationReason = reason;
-        changes.push(...change('recommendationReason', existing.recommendationReason, reason));
+      const newReason = reason !== undefined ? reason : recommendedOption ? undefined : null;
+      if (newReason !== undefined && newReason !== existing.recommendationReason) {
+        data.recommendationReason = newReason;
+        changes.push(...change('recommendationReason', existing.recommendationReason, newReason));
       }
 
       if (input.deciderId != null && input.deciderId !== existing.deciderId) {
+        if (context.userId !== existing.createdById && context.userId !== existing.deciderId) {
+          throw new GraphQLError(
+            'Only the member who filed this decision or its decider can hand it to someone else',
+            { extensions: { code: 'FORBIDDEN' } },
+          );
+        }
         await requireMember(context.prisma, existing.workspaceId, input.deciderId);
         data.deciderId = input.deciderId;
         changes.push(
@@ -434,13 +467,21 @@ export const decisionResolvers = {
         );
       }
 
-      const decision = await updateIfStatus(context.prisma, existing, {
-        status: 'ANSWERED',
-        chosenOption,
-        answer,
-        answeredById: context.userId,
-        answeredAt: new Date(),
-      });
+      // Guarded on the decider too, so an answer can't land after the
+      // decision was handed to someone else.
+      const decision = await updateIfStatus(
+        context.prisma,
+        existing,
+        {
+          status: 'ANSWERED',
+          chosenOption,
+          answer,
+          answeredById: context.userId,
+          answeredAt: new Date(),
+        },
+        undefined,
+        { deciderId: context.userId },
+      );
       afterChange(context, decision, 'UPDATED', [
         ...change('status', existing.status, decision.status),
         ...change('chosenOption', null, chosenOption),

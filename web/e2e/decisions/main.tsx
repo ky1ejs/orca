@@ -4,7 +4,7 @@ import { fromValue, makeSubject, map, merge, never, pipe, type Source } from 'wo
 import type { OperationDefinitionNode } from 'graphql';
 import '../../src/renderer/index.css';
 import { NavigationProvider, useNavigation } from '../../src/renderer/navigation/context.js';
-import { WorkspaceProvider } from '../../src/renderer/workspace/context.js';
+import { WorkspaceProvider, useWorkspace } from '../../src/renderer/workspace/context.js';
 import { DecisionsView } from '../../src/renderer/components/decisions/DecisionsView.js';
 import { DecisionDetail } from '../../src/renderer/components/decisions/DecisionDetail.js';
 import { testDecision } from '../../src/renderer/components/decisions/test-decisions.js';
@@ -21,13 +21,14 @@ const ago = (hours: number) => new Date(Date.now() - hours * HOUR_MS).toISOStrin
 const user = (id: string, name: string) => ({ __typename: 'User' as const, id, name });
 const kyle = user('u-kyle', 'Kyle');
 const orca = { __typename: 'Workspace' as const, id: 'ws-1', name: 'Orca', slug: 'orca' };
+const pillar = { __typename: 'Workspace' as const, id: 'ws-2', name: 'Pillar', slug: 'pillar' };
 
 let syncEngine = testDecision();
 const pillarBeta = testDecision({
   id: 'd4',
   displayId: 'PILLAR-D4',
   question: 'Ship the beta to TestFlight this week?',
-  workspace: { __typename: 'Workspace', id: 'ws-2', name: 'Pillar', slug: 'pillar' },
+  workspace: pillar,
   askedBy: {
     __typename: 'DecisionAsker',
     type: DecisionAskerType.Bot,
@@ -91,6 +92,7 @@ function respond(operation: Operation): Source<unknown> {
       return result({
         workspaces: [
           { ...orca, role: WorkspaceRole.Owner, createdAt: ago(900), updatedAt: ago(900) },
+          { ...pillar, role: WorkspaceRole.Owner, createdAt: ago(900), updatedAt: ago(900) },
         ],
       });
     case 'MyDecisions':
@@ -101,14 +103,20 @@ function respond(operation: Operation): Source<unknown> {
         decisions: [syncEngine, rename, answered].filter((d) => d.status === status),
       });
     }
-    case 'Decision':
+    case 'Decision': {
+      const ref = operation.variables.id as string;
+      const decision = [syncEngine, pillarBeta, rename, answered].find(
+        (d) => d.id === ref || d.displayId === ref,
+      );
+      if (decision !== syncEngine) return result({ decision: decision ?? null });
       return merge([
         fromValue(decisionResult(operation, syncEngine)),
         pipe(
           decisionChanges.source,
-          map((decision) => decisionResult(operation, decision)),
+          map((changed) => decisionResult(operation, changed)),
         ),
       ]);
+    }
     case 'AnswerDecision': {
       const decision = answer(operation.variables.input as AnswerDecisionInput);
       setTimeout(() => decisionChanges.next(decision));
@@ -133,14 +141,25 @@ function Page() {
   return <DecisionsView />;
 }
 
+/** Addresses follow the open workspace, as in the app. */
+function Shell() {
+  const { currentWorkspace } = useWorkspace();
+  return (
+    <NavigationProvider workspaceSlug={currentWorkspace?.slug ?? null} addressMode="hash">
+      <div className="py-6">
+        <Page />
+      </div>
+    </NavigationProvider>
+  );
+}
+
+// Every test starts in Orca, whichever workspace the last one left open.
+localStorage.clear();
+
 createRoot(document.getElementById('root')!).render(
   <Provider value={client}>
     <WorkspaceProvider>
-      <NavigationProvider workspaceSlug="orca" addressMode="hash">
-        <div className="py-6">
-          <Page />
-        </div>
-      </NavigationProvider>
+      <Shell />
     </WorkspaceProvider>
   </Provider>,
 );

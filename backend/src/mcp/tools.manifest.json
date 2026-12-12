@@ -103,7 +103,7 @@
           "enum": ["PERSON", "AGENT", "BOT"]
         },
         "askerName": {
-          "description": "The agent or bot asking, such as a loop or a CI job. Required unless PERSON.",
+          "description": "The agent or bot asking, such as a loop or a CI job. Required for AGENT and BOT; leave out for PERSON.",
           "type": "string"
         },
         "deciderId": {
@@ -833,7 +833,7 @@
   },
   {
     "name": "update_decision",
-    "description": "Change an open decision. Answered and cancelled decisions cannot be changed; reopen one first. New options replace all the old ones.",
+    "description": "Change an open decision. Answered and cancelled decisions cannot be changed; reopen one first. New options replace all the old ones and clear the recommendation unless you give recommendedOption too.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -877,7 +877,7 @@
           "type": "string"
         },
         "deciderId": {
-          "description": "The user ID of the new decider",
+          "description": "The user ID of the new decider. Only the member who filed it or its decider can change this.",
           "type": "string"
         },
         "addBlockedTaskIds": {

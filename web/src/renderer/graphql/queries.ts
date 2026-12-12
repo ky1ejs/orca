@@ -609,15 +609,15 @@ export const DecisionSummaryFragmentDocument = /* GraphQL */ `
 
 export const MyDecisionsQueryDocument = /* GraphQL */ `
   query MyDecisions($status: DecisionStatus) {
-    myDecisions(status: $status) {
+    myDecisions(status: $status, first: 200) {
       ...DecisionSummary
     }
   }
 `;
 
 export const WorkspaceDecisionsQueryDocument = /* GraphQL */ `
-  query WorkspaceDecisions($workspaceId: ID!, $status: DecisionStatus) {
-    decisions(workspaceId: $workspaceId, status: $status) {
+  query WorkspaceDecisions($workspaceId: ID!, $status: DecisionStatus, $first: Int) {
+    decisions(workspaceId: $workspaceId, status: $status, first: $first) {
       ...DecisionSummary
     }
   }

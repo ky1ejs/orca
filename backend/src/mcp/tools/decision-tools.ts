@@ -55,7 +55,9 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
         askerName: z
           .string()
           .optional()
-          .describe('The agent or bot asking, such as a loop or a CI job. Required unless PERSON.'),
+          .describe(
+            'The agent or bot asking, such as a loop or a CI job. Required for AGENT and BOT; leave out for PERSON.',
+          ),
         deciderId: z
           .string()
           .describe('The user ID of the member who answers it, from list_workspace_members'),
@@ -141,7 +143,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'update_decision',
     {
       description:
-        'Change an open decision. Answered and cancelled decisions cannot be changed; reopen one first. New options replace all the old ones.',
+        'Change an open decision. Answered and cancelled decisions cannot be changed; reopen one first. New options replace all the old ones and clear the recommendation unless you give recommendedOption too.',
       inputSchema: {
         id: DECISION_ID,
         question: z.string().optional().describe('The new question'),
@@ -152,7 +154,12 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .optional()
           .describe('The key of the recommended option; an empty string clears it'),
         recommendationReason: z.string().optional().describe('Why it is recommended'),
-        deciderId: z.string().optional().describe('The user ID of the new decider'),
+        deciderId: z
+          .string()
+          .optional()
+          .describe(
+            'The user ID of the new decider. Only the member who filed it or its decider can change this.',
+          ),
         addBlockedTaskIds: z
           .array(z.string())
           .optional()

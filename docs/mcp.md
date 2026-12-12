@@ -38,9 +38,9 @@ Decisions:
 
 - A decision is a question that waits on one workspace member, its decider. It records who asked it (`askerType` PERSON, AGENT or BOT, with `askerName` for an agent or bot), the options (keys A, B, C in order), an optional recommendation, and the tasks that wait on the answer. Its display ID is the workspace slug, `-D` and its number, such as `ORCA-D3`; every tool that takes a decision `id` also takes the display ID.
 - `create_decision` files one. On the MCP servers `askerType` defaults to AGENT; the GraphQL `createDecision` mutation defaults to PERSON.
-- `list_decisions` lists a workspace's decisions, or, without `workspaceId`, the decisions waiting on you in every workspace. `status` defaults to OPEN. It returns the newest 50, or `first` of them, up to 200.
+- `list_decisions` lists a workspace's decisions, or, without `workspaceId`, the decisions waiting on you in every workspace. `status` defaults to OPEN. It returns the newest 50, or `first` of them, up to 200; answered decisions come in the order they were answered.
 - `answer_decision` records the answer: a chosen option key, words, or both. Only the decider's account can answer.
-- `update_decision` changes an open decision. `cancel_decision` withdraws an open one. `reopen_decision` opens an answered or cancelled one again and clears its answer; the decision's activity keeps the old answer.
+- `update_decision` changes an open decision. New options clear the recommendation unless `recommendedOption` is given too, since keys follow the new order. Only the member who filed it or its decider can hand it to another decider. `cancel_decision` withdraws an open one. `reopen_decision` opens an answered or cancelled one again and clears its answer; the decision's activity keeps the old answer.
 - `get_task` doesn't list decisions; the GraphQL `Task.blockingDecisions` field does.
 
 The remote server has no session, so pass task IDs explicitly. On both servers, `create_task` takes an optional `sourceTaskId` (a task UUID in the same workspace) and adds a `CREATED_FROM` link to it. The tool returns an error if that task is missing or in another workspace. When `sourceTaskId` is omitted, the local server links to the session's task instead.

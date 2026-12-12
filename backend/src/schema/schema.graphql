@@ -525,9 +525,9 @@ type Query {
   apiKeys(workspaceId: ID!): [ApiKey!]!
   "A decision, by its ID or its display ID (such as ORCA-D3)."
   decision(id: ID!): Decision
-  "A workspace's decisions, newest first: at most `first` of them (50 by default, 200 at most). All statuses when status is left out."
+  "A workspace's decisions, newest first (answered ones by when they were answered): at most `first` of them (50 by default, 200 at most). All statuses when status is left out."
   decisions(workspaceId: ID!, status: DecisionStatus, first: Int = 50): [Decision!]!
-  "Decisions you are the decider for, in every workspace you belong to, newest first: at most `first` of them (50 by default, 200 at most)."
+  "Decisions you are the decider for, in every workspace you belong to, newest first (answered ones by when they were answered): at most `first` of them (50 by default, 200 at most)."
   myDecisions(status: DecisionStatus = OPEN, first: Int = 50): [Decision!]!
 }
 
@@ -576,7 +576,7 @@ type Mutation {
   "Workspace owners only. Revoking an already revoked key returns it unchanged."
   revokeApiKey(id: ID!): ApiKey!
   createDecision(input: CreateDecisionInput!): Decision!
-  "Changes an open decision. Answered and cancelled decisions can't be changed."
+  "Changes an open decision. Answered and cancelled decisions can't be changed. Only the member who filed it or its decider can hand it to another decider."
   updateDecision(id: ID!, input: UpdateDecisionInput!): Decision!
   "Records the answer. Only the decision's decider can answer it."
   answerDecision(id: ID!, input: AnswerDecisionInput!): Decision!
@@ -677,7 +677,7 @@ input CreateDecisionInput {
   recommendationReason: String
   "Defaults to PERSON, the account filing it."
   askerType: DecisionAskerType
-  "Required for an agent or bot: its name, such as a loop or a CI job."
+  "Required for an agent or bot, and only for them: its name, such as a loop or a CI job."
   askerName: String
   "The workspace member who answers it."
   deciderId: ID!
@@ -688,10 +688,11 @@ input CreateDecisionInput {
 input UpdateDecisionInput {
   question: String
   background: String
-  "Replaces all options. Clears the recommendation when its key goes away."
+  "Replaces all options. Clears the recommendation and its reason unless recommendedOption is given too, since keys follow the new order."
   options: [DecisionOptionInput!]
   recommendedOption: String
   recommendationReason: String
+  "Only the member who filed it or its decider can change this."
   deciderId: ID
   addBlockedTaskIds: [ID!]
   removeBlockedTaskIds: [ID!]

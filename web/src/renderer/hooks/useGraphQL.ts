@@ -194,19 +194,30 @@ export function useLabels(workspaceId: string) {
  * Each call checks the server, since a decision in another workspace sends
  * this app no event.
  */
+/**
+ * The open decisions waiting on you in every workspace (the server's 200 newest).
+ * Live updates cover only the open workspace, so this refetches when the
+ * window regains focus to pick up decisions filed elsewhere.
+ */
 export function useMyOpenDecisions() {
   const [result, reexecute] = useQuery({
     query: MyDecisionsDocument,
     variables: { status: DecisionStatus.Open },
     requestPolicy: 'cache-and-network',
   });
+  useEffect(() => {
+    const refetch = () => reexecute({ requestPolicy: 'network-only' });
+    window.addEventListener('focus', refetch);
+    return () => window.removeEventListener('focus', refetch);
+  }, [reexecute]);
   return { ...result, refetch: reexecute };
 }
 
-export function useWorkspaceDecisions(workspaceId: string, status?: DecisionStatus) {
+/** A workspace's decisions, newest first: at most `first` of them (200 by default). */
+export function useWorkspaceDecisions(workspaceId: string, status?: DecisionStatus, first = 200) {
   const [result, reexecute] = useQuery({
     query: WorkspaceDecisionsDocument,
-    variables: { workspaceId, status },
+    variables: { workspaceId, status, first },
     pause: !workspaceId,
   });
   return { ...result, refetch: reexecute };

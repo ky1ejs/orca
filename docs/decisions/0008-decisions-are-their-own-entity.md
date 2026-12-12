@@ -9,7 +9,7 @@ Agents working on a goal often need a person to choose something before they can
 
 ## Decision
 
-A `Decision` is its own model, numbered per workspace (`ORCA-D3`). It records the question, who asked it (a person, an agent or a bot, with a name for the last two), the options in order with an optional recommendation and its reason, the one member who decides, the tasks that wait on it, and the answer: a chosen option, words, or both. It is OPEN, ANSWERED or CANCELLED. Only the decider's account can answer; any member can change, cancel or reopen it, and reopening keeps the old answer in its activity. `myDecisions` lists what waits on you across every workspace. The web app shows and answers decisions but has no form to file one: agents and people file them through the MCP tools and the API.
+A `Decision` is its own model, numbered per workspace (`ORCA-D3`). It records the question, who asked it (a person, an agent or a bot, with a name for the last two), the options in order with an optional recommendation and its reason, the one member who decides, the tasks that wait on it, and the answer: a chosen option, words, or both. It is OPEN, ANSWERED or CANCELLED. Only the decider's account can answer. Any member can change, cancel or reopen it, but only the member who filed it or its decider can hand it to another decider; reopening keeps the old answer in its activity. `myDecisions` lists what waits on you across every workspace. The web app shows and answers decisions but has no form to file one: agents and people file them through the MCP tools and the API.
 
 ## Reason
 
