@@ -927,6 +927,17 @@ describe('server integration', () => {
         },
       );
 
+      // A person's sub-task under the external one.
+      const child = await gql(
+        `mutation C($input: CreateTaskInput!) { createTask(input: $input) { id } }`,
+        authToken,
+        {
+          operationName: 'C',
+          variables: { input: { workspaceId, title: 'Sub-task', parentId: made.body.id } },
+        },
+      );
+      const childId = (child.body.data as { createTask: { id: string } }).createTask.id;
+
       const purged = await purge(purger.key, ref);
       expect(purged).toEqual({
         status: 200,
@@ -942,10 +953,75 @@ describe('server integration', () => {
           0,
         );
         expect(await prisma.taskRelationship.count({ where: { sourceTaskId: linkedId } })).toBe(0);
+        // The sub-task stays, as a top-level task.
+        expect(await prisma.task.findUnique({ where: { id: childId } })).toMatchObject({
+          parentId: null,
+        });
       } finally {
         await prisma.$disconnect();
       }
     });
+  });
+
+  it('keeps sub-tasks a tree, and detaches them when the parent is archived', async () => {
+    const run = async <T>(query: string, variables: Record<string, unknown>) => {
+      const res = await gql(query, authToken, { operationName: 'Op', variables });
+      return res.body as { data?: T; errors?: Array<{ message: string }> };
+    };
+    const create = async (title: string, parentId?: string) =>
+      (
+        await run<{ createTask: { id: string; parentId: string | null } }>(
+          `mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id parentId } }`,
+          { input: { workspaceId, title, parentId } },
+        )
+      ).data!.createTask;
+    const setParent = (id: string, parentId: string | null) =>
+      run<{ updateTask: { id: string; parentId: string | null } }>(
+        `mutation Op($id: ID!, $input: UpdateTaskInput!) { updateTask(id: $id, input: $input) { id parentId } }`,
+        { id, input: { parentId } },
+      );
+
+    const root = await create('Root');
+    const child = await create('Child', root.id);
+    const grandchild = await create('Grandchild', child.id);
+    expect(child.parentId).toBe(root.id);
+
+    // Moving the root under its own grandchild would make a loop.
+    const loop = await setParent(root.id, grandchild.id);
+    expect(loop.errors?.[0]?.message).toBe('A task cannot be moved under one of its own sub-tasks');
+    expect((await setParent(root.id, root.id)).errors?.[0]?.message).toBe(
+      'A task cannot be its own parent',
+    );
+
+    // Two opposite moves at once: the workspace lock lets one through, never both.
+    const other = await create('Other');
+    const [a, b] = await Promise.all([setParent(other.id, root.id), setParent(root.id, other.id)]);
+    expect([a, b].filter((r) => r.errors).length).toBe(1);
+    await setParent(root.id, null);
+    await setParent(other.id, null);
+
+    const tree = await run<{
+      task: {
+        subTasks: Array<{ id: string; parent: { id: string }; subTasks: Array<{ id: string }> }>;
+      };
+    }>(`query Op($id: ID!) { task(id: $id) { subTasks { id parent { id } subTasks { id } } } }`, {
+      id: root.id,
+    });
+    expect(tree.data!.task.subTasks).toEqual([
+      { id: child.id, parent: { id: root.id }, subTasks: [{ id: grandchild.id }] },
+    ]);
+
+    await run(`mutation Op($id: ID!) { archiveTask(id: $id) { id } }`, { id: child.id });
+    const after = await run<{ task: { parentId: string | null; parent: null } }>(
+      `query Op($id: ID!) { task(id: $id) { parentId parent { id } } }`,
+      { id: grandchild.id },
+    );
+    expect(after.data!.task).toEqual({ parentId: null, parent: null });
+    const rootAfter = await run<{ task: { subTasks: unknown[] } }>(
+      `query Op($id: ID!) { task(id: $id) { subTasks { id } } }`,
+      { id: root.id },
+    );
+    expect(rootAfter.data!.task.subTasks).toEqual([]);
   });
 
   it('serves MCP tools over /mcp as the authenticated user', async () => {

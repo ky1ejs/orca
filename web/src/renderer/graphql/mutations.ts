@@ -120,6 +120,7 @@ export const CreateTaskDocument = /* GraphQL */ `
       status
       priority
       projectId
+      parentId
       project {
         id
         name
@@ -149,6 +150,7 @@ export const UpdateTaskDocument = /* GraphQL */ `
       status
       priority
       projectId
+      parentId
       project {
         id
         name
