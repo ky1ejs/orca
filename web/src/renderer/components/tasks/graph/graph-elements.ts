@@ -16,17 +16,33 @@ type TaskGraphNode = TaskGraphData['nodes'][number];
 
 /**
  * How each kind of link is drawn. `directed` links get an arrow from the
- * source task to the target. Adding a kind to TaskGraphEdgeKind on the
+ * source task to the target, and `width` is the line's width in pixels. Adding a kind to TaskGraphEdgeKind on the
  * backend fails the type check here until it has a style.
  */
 export const EDGE_KIND_STYLES: Record<
   TaskGraphEdgeKind,
-  { label: string; directed: boolean; line: 'solid' | 'dashed' | 'dotted' }
+  { label: string; directed: boolean; line: 'solid' | 'dashed' | 'dotted'; width: number }
 > = {
-  [TaskGraphEdgeKind.Blocks]: { label: 'Blocks', directed: true, line: 'solid' },
-  [TaskGraphEdgeKind.RelatesTo]: { label: 'Relates to', directed: false, line: 'dashed' },
-  [TaskGraphEdgeKind.Duplicates]: { label: 'Duplicates', directed: true, line: 'dotted' },
-  [TaskGraphEdgeKind.CreatedFrom]: { label: 'Created from', directed: true, line: 'dotted' },
+  [TaskGraphEdgeKind.SubTask]: { label: 'Sub-task', directed: true, line: 'solid', width: 3 },
+  [TaskGraphEdgeKind.Blocks]: { label: 'Blocks', directed: true, line: 'solid', width: 1.5 },
+  [TaskGraphEdgeKind.RelatesTo]: {
+    label: 'Relates to',
+    directed: false,
+    line: 'dashed',
+    width: 1.5,
+  },
+  [TaskGraphEdgeKind.Duplicates]: {
+    label: 'Duplicates',
+    directed: true,
+    line: 'dotted',
+    width: 1.5,
+  },
+  [TaskGraphEdgeKind.CreatedFrom]: {
+    label: 'Created from',
+    directed: true,
+    line: 'dotted',
+    width: 1.5,
+  },
 };
 
 /** Node size, shared by the stylesheet and the layout. */
@@ -175,6 +191,7 @@ export function graphStylesheet(theme: GraphTheme): StylesheetJson {
     selector: `edge[kind = "${kind}"]`,
     style: {
       'line-style': s.line,
+      width: s.width,
       'target-arrow-shape': s.directed ? 'triangle' : 'none',
     },
   }));
@@ -211,7 +228,6 @@ export function graphStylesheet(theme: GraphTheme): StylesheetJson {
     {
       selector: 'edge',
       style: {
-        width: 1.5,
         'line-color': theme.edge,
         'target-arrow-color': theme.edge,
         // Bezier keeps two links between the same tasks apart.

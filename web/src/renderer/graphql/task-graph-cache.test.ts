@@ -16,8 +16,9 @@ import {
   type TaskGraphQuery,
 } from './__generated__/generated.js';
 
-// Each graph shows its root and one task linked to it. Graph `t` is truncated.
-const LINKED_TASK: Record<string, string> = { a: 'shared', b: 'other', t: 'more' };
+// Each graph shows its root and one task linked to it. Graph `t` is
+// truncated, and in graph `p` the link is to a sub-task.
+const LINKED_TASK: Record<string, string> = { a: 'shared', b: 'other', t: 'more', p: 'kid' };
 
 function graph(rootTaskId: string): TaskGraphQuery {
   const otherId = LINKED_TASK[rootTaskId];
@@ -38,13 +39,21 @@ function graph(rootTaskId: string): TaskGraphQuery {
       truncated: rootTaskId === 't',
       nodes: [node(rootTaskId), node(otherId)],
       edges: [
-        {
-          __typename: 'TaskGraphEdge',
-          id: `RELATES_TO:r-${rootTaskId}`,
-          kind: TaskGraphEdgeKind.RelatesTo,
-          sourceTaskId: rootTaskId,
-          targetTaskId: otherId,
-        },
+        rootTaskId === 'p'
+          ? {
+              __typename: 'TaskGraphEdge',
+              id: `SUB_TASK:${otherId}`,
+              kind: TaskGraphEdgeKind.SubTask,
+              sourceTaskId: rootTaskId,
+              targetTaskId: otherId,
+            }
+          : {
+              __typename: 'TaskGraphEdge',
+              id: `RELATES_TO:r-${rootTaskId}`,
+              kind: TaskGraphEdgeKind.RelatesTo,
+              sourceTaskId: rootTaskId,
+              targetTaskId: otherId,
+            },
       ],
     },
   };
@@ -55,14 +64,19 @@ function graph(rootTaskId: string): TaskGraphQuery {
 // after graphcache has written the result. Built with parse() so codegen
 // doesn't check them against the real schema.
 const ChangeLinksDocument = parse(`
-  mutation ChangeLinks($taskId: ID!, $links: [[ID!]!]!) {
-    changeLinks(taskId: $taskId, links: $links) {
+  mutation ChangeLinks($taskId: ID!, $links: [[ID!]!]!, $subTasks: SubTasks) {
+    changeLinks(taskId: $taskId, links: $links, subTasks: $subTasks) {
       id
       relationships {
         id
         relatedTask {
           id
         }
+      }
+      parentId
+      archivedAt
+      subTasks {
+        id
       }
     }
   }
@@ -84,9 +98,17 @@ const RenameDocument = parse(`
   }
 `);
 
+/** A task's parent and sub-tasks, for an event that sends them. */
+interface SubTaskFields {
+  parentId: string | null;
+  archivedAt?: string | null;
+  subTasks: string[];
+}
+
 interface Variables {
   taskId?: string;
   links?: [string, string][];
+  subTasks?: SubTaskFields;
 }
 
 // urql sends queries as GET (variables in the URL) and mutations as POST.
@@ -115,6 +137,11 @@ function respond(query: string, variables: Variables) {
           id,
           relatedTask: { __typename: 'Task', id: relatedTaskId },
         })),
+        ...(variables.subTasks && {
+          parentId: variables.subTasks.parentId,
+          archivedAt: variables.subTasks.archivedAt ?? null,
+          subTasks: variables.subTasks.subTasks.map((id) => ({ __typename: 'Task', id })),
+        }),
       },
     };
   }
@@ -174,8 +201,9 @@ async function graphsKeptAfter(change: (client: Client) => Promise<unknown>) {
   return kept;
 }
 
-const changeLinks = (taskId: string, links: [string, string][]) => (client: Client) =>
-  client.mutation(ChangeLinksDocument, { taskId, links }).toPromise();
+const changeLinks =
+  (taskId: string, links: [string, string][], subTasks?: SubTaskFields) => (client: Client) =>
+    client.mutation(ChangeLinksDocument, { taskId, links, subTasks }).toPromise();
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
@@ -198,7 +226,12 @@ describe('task graph cache', () => {
   });
 
   it('keeps every graph when a task comes back with the links it had', async () => {
-    expect(await graphsKeptAfter(changeLinks('a', [['r-a', 'shared']]))).toEqual(['a', 'b', 't']);
+    expect(await graphsKeptAfter(changeLinks('a', [['r-a', 'shared']]))).toEqual([
+      'a',
+      'b',
+      't',
+      'p',
+    ]);
   });
 
   it('keeps every graph when the changed task is in none of them', async () => {
@@ -206,11 +239,12 @@ describe('task graph cache', () => {
       'a',
       'b',
       't',
+      'p',
     ]);
   });
 
   it('drops a graph that shows a link the task no longer has', async () => {
-    expect(await graphsKeptAfter(changeLinks('shared', []))).toEqual(['b', 't']);
+    expect(await graphsKeptAfter(changeLinks('shared', []))).toEqual(['b', 't', 'p']);
   });
 
   it('drops a graph when a new link joins two of its tasks', async () => {
@@ -221,7 +255,7 @@ describe('task graph cache', () => {
           ['r-new', 'a'],
         ]),
       ),
-    ).toEqual(['b', 't']);
+    ).toEqual(['b', 't', 'p']);
   });
 
   it('drops a graph when a task short of its depth gains a link', async () => {
@@ -232,7 +266,7 @@ describe('task graph cache', () => {
           ['r-new', 'far-away'],
         ]),
       ),
-    ).toEqual(['a', 't']);
+    ).toEqual(['a', 't', 'p']);
   });
 
   it('keeps a truncated graph when a new link leads out of it', async () => {
@@ -243,12 +277,33 @@ describe('task graph cache', () => {
           ['r-new', 'far-away'],
         ]),
       ),
-    ).toEqual(['a', 'b', 't']);
+    ).toEqual(['a', 'b', 't', 'p']);
+  });
+
+  it('keeps a graph with a sub-task link when the event sends no sub-task fields', async () => {
+    expect(await graphsKeptAfter(changeLinks('kid', []))).toEqual(['a', 'b', 't', 'p']);
+  });
+
+  it('keeps a graph when a sub-task still has the parent it shows', async () => {
+    const event = changeLinks('kid', [], { parentId: 'p', subTasks: [] });
+    expect(await graphsKeptAfter(event)).toEqual(['a', 'b', 't', 'p']);
+  });
+
+  it('drops a graph when a sub-task it shows loses its parent or is archived', async () => {
+    const moved = changeLinks('kid', [], { parentId: null, subTasks: [] });
+    const archived = changeLinks('kid', [], { parentId: 'p', archivedAt: 'now', subTasks: [] });
+    expect(await graphsKeptAfter(moved)).toEqual(['a', 'b', 't']);
+    expect(await graphsKeptAfter(archived)).toEqual(['a', 'b', 't']);
+  });
+
+  it('drops a graph when one of its tasks becomes a sub-task of another', async () => {
+    const event = changeLinks('a', [['r-a', 'shared']], { parentId: null, subTasks: ['shared'] });
+    expect(await graphsKeptAfter(event)).toEqual(['b', 't', 'p']);
   });
 
   it('drops only the graphs that show a deleted task', async () => {
     const deleted = (client: Client) =>
       client.mutation(DeleteDocument, { taskId: 'shared' }).toPromise();
-    expect(await graphsKeptAfter(deleted)).toEqual(['b', 't']);
+    expect(await graphsKeptAfter(deleted)).toEqual(['b', 't', 'p']);
   });
 });

@@ -9,10 +9,32 @@ export const taskGraphKeys: KeyingConfig = {
   TaskGraph: () => null,
 };
 
-/** A task as a taskChanged event sends it: its links, with the task at the other end. */
+/**
+ * A task as a taskChanged event sends it: its links, with the task at the
+ * other end, and its parent and sub-tasks. An event without the sub-task
+ * fields leaves sub-task links out of the comparison.
+ */
 export interface ChangedTaskLinks {
   id: string;
   relationships: readonly { id: string; relatedTask: { id: string } }[];
+  parentId?: string | null;
+  archivedAt?: string | null;
+  subTasks?: readonly { id: string }[];
+}
+
+const SUB_TASK = 'SUB_TASK:';
+
+/**
+ * The task's links, each as the id its graph edge ends with and the task at
+ * the other end. A sub-task link is named by the sub-task, which has one parent.
+ */
+function linksOf(task: ChangedTaskLinks): { id: string; otherTaskId: string }[] {
+  const links = task.relationships.map((r) => ({ id: r.id, otherTaskId: r.relatedTask.id }));
+  if (task.subTasks === undefined) return links;
+  // An archived task is not drawn as anyone's sub-task.
+  if (task.parentId && !task.archivedAt) links.push({ id: task.id, otherTaskId: task.parentId });
+  for (const child of task.subTasks) links.push({ id: child.id, otherTaskId: child.id });
+  return links;
 }
 
 interface CachedGraph {
@@ -43,8 +65,8 @@ function readGraph(cache: Cache, fieldKey: string): CachedGraph | null {
   };
 }
 
-/** Links between tasks are edges with the relationship's id after the kind. */
-const relationshipId = (edgeId: string) => edgeId.slice(edgeId.indexOf(':') + 1);
+/** An edge's id is its kind, then the link's own id. */
+const linkId = (edgeId: string) => edgeId.slice(edgeId.indexOf(':') + 1);
 
 function distanceFromRoot(graph: CachedGraph, taskId: string): number {
   const depths = new Map([[graph.rootTaskId, 0]]);
@@ -74,16 +96,19 @@ function distanceFromRoot(graph: CachedGraph, taskId: string): number {
  */
 function graphOutOfDate(graph: CachedGraph, depth: number, task: ChangedTaskLinks): boolean {
   if (!graph.taskIds.has(task.id)) return false;
+  const comparesSubTasks = task.subTasks !== undefined;
   const shown = new Set(
     graph.edges
       .filter((e) => e.sourceTaskId === task.id || e.targetTaskId === task.id)
-      .map((e) => relationshipId(e.id)),
+      .filter((e) => comparesSubTasks || !e.id.startsWith(SUB_TASK))
+      .map((e) => linkId(e.id)),
   );
-  const current = new Set(task.relationships.map((r) => r.id));
+  const links = linksOf(task);
+  const current = new Set(links.map((link) => link.id));
   if ([...shown].some((id) => !current.has(id))) return true;
 
-  const added = task.relationships.filter((r) => !shown.has(r.id));
-  if (added.some((r) => graph.taskIds.has(r.relatedTask.id))) return true;
+  const added = links.filter((link) => !shown.has(link.id));
+  if (added.some((link) => graph.taskIds.has(link.otherTaskId))) return true;
   // A truncated graph leaves links out on purpose; only the checks above apply.
   return added.length > 0 && !graph.truncated && distanceFromRoot(graph, task.id) < depth;
 }

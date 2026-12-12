@@ -12,6 +12,7 @@ interface FakeTask {
   status: 'TODO';
   priority: 'NONE';
   archivedAt: Date | null;
+  parentId?: string;
 }
 
 interface FakeRel {
@@ -81,8 +82,32 @@ function createContext(tasks: FakeTask[], links: [string, RelType, string][]) {
       }));
   });
 
-  const taskFindMany = vi.fn(async ({ where }: { where: { id: InFilter; workspaceId: string } }) =>
+  const taskRows = vi.fn(async ({ where }: { where: { id: InFilter; workspaceId: string } }) =>
     tasks.filter((t) => where.id.in.includes(t.id) && t.workspaceId === where.workspaceId),
+  );
+
+  // Sub-task links: tasks with a parent, scoped by the first AND clause.
+  type SubTaskScope = {
+    workspaceId: string;
+    OR?: [{ id: InFilter }, { parentId: InFilter }];
+    id?: InFilter;
+    parentId?: InFilter;
+  };
+  const subTaskRows = vi.fn(
+    async ({ where, take }: { where: { AND: [SubTaskScope, unknown] }; take: number }) => {
+      const [scope] = where.AND;
+      return tasks
+        .filter((t) => {
+          if (!t.parentId || t.archivedAt || t.workspaceId !== scope.workspaceId) return false;
+          if (scope.OR) {
+            const ids = scope.OR[0].id.in;
+            return ids.includes(t.id) || ids.includes(t.parentId);
+          }
+          return scope.id!.in.includes(t.id) && scope.parentId!.in.includes(t.parentId);
+        })
+        .slice(0, take)
+        .map(({ id, parentId }) => ({ id, parentId }));
+    },
   );
 
   const prisma = {
@@ -91,7 +116,9 @@ function createContext(tasks: FakeTask[], links: [string, RelType, string][]) {
         async ({ where }: { where: { id: string } }) =>
           tasks.find((t) => t.id === where.id) ?? null,
       ),
-      findMany: taskFindMany,
+      findMany: vi.fn((args: { where: object }) =>
+        'AND' in args.where ? subTaskRows(args as never) : taskRows(args as never),
+      ),
     },
     taskRelationship: { findMany: relFindMany },
     workspaceMembership: {
@@ -105,7 +132,12 @@ function createContext(tasks: FakeTask[], links: [string, RelType, string][]) {
     workspace: { findUnique: vi.fn(async () => ({ deletedAt: null })) },
   };
 
-  return { prisma, userId: 'user1', pubsub: { publish: vi.fn(), subscribe: vi.fn() } };
+  return {
+    prisma,
+    reads: { taskRows, subTaskRows },
+    userId: 'user1',
+    pubsub: { publish: vi.fn(), subscribe: vi.fn() },
+  };
 }
 
 async function graph(
@@ -197,7 +229,8 @@ describe('Query.taskGraph', () => {
     expect(result.nodes).toHaveLength(101);
     // Two hops, plus one read for links among the last hop's tasks.
     expect(ctx.prisma.taskRelationship.findMany).toHaveBeenCalledTimes(3);
-    expect(ctx.prisma.task.findMany).toHaveBeenCalledTimes(1);
+    expect(ctx.reads.subTaskRows).toHaveBeenCalledTimes(3);
+    expect(ctx.reads.taskRows).toHaveBeenCalledTimes(1);
   });
 
   it('stops at maxNodes, marks the graph truncated and drops links to left-out tasks', async () => {
@@ -256,12 +289,50 @@ describe('Query.taskGraph', () => {
         ['t1', 'RELATES_TO', 't3'],
       ],
     );
-    ctx.prisma.task.findMany.mockImplementationOnce(async () => [{ ...task(1) }, { ...task(2) }]);
+    ctx.reads.taskRows.mockImplementationOnce(async () => [{ ...task(1) }, { ...task(2) }]);
 
     const result = await graph(ctx, { taskId: 't1' });
 
     expect(nodeIds(result)).toEqual(['t1', 't2']);
     expect(edgeIds(result)).toEqual(['RELATES_TO:r0']);
+  });
+
+  it('draws sub-tasks as links from the parent, leaving out archived sub-tasks', async () => {
+    const ctx = createContext(
+      [
+        task(1),
+        { ...task(2), parentId: 't1' },
+        { ...task(3), parentId: 't2' },
+        { ...task(4), parentId: 't1', archivedAt: new Date() },
+        task(5),
+      ],
+      [['t3', 'BLOCKS', 't5']],
+    );
+
+    const result = await graph(ctx, { taskId: 't2', depth: 1 });
+
+    expect(nodeIds(result)).toEqual(['t2', 't1', 't3']);
+    expect(result.edges).toEqual(
+      expect.arrayContaining([
+        { id: 'SUB_TASK:t2', kind: 'SUB_TASK', sourceTaskId: 't1', targetTaskId: 't2' },
+        { id: 'SUB_TASK:t3', kind: 'SUB_TASK', sourceTaskId: 't2', targetTaskId: 't3' },
+      ]),
+    );
+    expect(result.edges).toHaveLength(2);
+  });
+
+  it('includes a sub-task link between two tasks of the last hop', async () => {
+    const ctx = createContext(
+      [task(1), task(2), { ...task(3), parentId: 't2' }],
+      [
+        ['t1', 'RELATES_TO', 't2'],
+        ['t1', 'RELATES_TO', 't3'],
+      ],
+    );
+
+    const result = await graph(ctx, { taskId: 't1', depth: 1 });
+
+    expect(edgeIds(result)).toEqual(['RELATES_TO:r0', 'RELATES_TO:r1', 'SUB_TASK:t3']);
   });
 
   it.each([

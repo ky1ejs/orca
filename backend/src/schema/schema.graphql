@@ -255,6 +255,8 @@ enum TaskGraphEdgeKind {
   RELATES_TO
   DUPLICATES
   CREATED_FROM
+  "From a parent task to one of its sub-tasks."
+  SUB_TASK
 }
 
 type TaskGraphEdge {

@@ -28,7 +28,7 @@ function Legend() {
               x2={style.directed ? 16 : 21}
               y2="4"
               stroke="currentColor"
-              strokeWidth="1.5"
+              strokeWidth={style.width}
               strokeDasharray={
                 style.line === 'dashed' ? '4 2' : style.line === 'dotted' ? '1.5 2' : undefined
               }

@@ -24,8 +24,8 @@ interface GraphEdge {
  * One kind of link between tasks. Each method costs one query, whatever the
  * number of task ids, so a graph costs one query per source per hop.
  *
- * To draw another kind of link (sub-tasks, for one), add a source to
- * EDGE_SOURCES and its kind to TaskGraphEdgeKind in schema.graphql.
+ * To draw another kind of link, add a source to EDGE_SOURCES and its kind to
+ * TaskGraphEdgeKind in schema.graphql.
  */
 interface EdgeSource {
   /** Links with at least one end in `taskIds`. Returns at most `take`. */
@@ -84,7 +84,40 @@ const taskRelationshipEdges: EdgeSource = {
     ),
 };
 
-const EDGE_SOURCES: EdgeSource[] = [taskRelationshipEdges];
+async function findSubTaskEdges(
+  prisma: PrismaClient,
+  where: Prisma.TaskWhereInput,
+  take: number,
+): Promise<GraphEdge[]> {
+  const rows = await prisma.task.findMany({
+    // Archived tasks are left out of a parent's sub-tasks, as in Task.subTasks.
+    where: { AND: [where, { parentId: { not: null }, archivedAt: null }] },
+    select: { id: true, parentId: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take,
+  });
+  // A task has one parent, so the sub-task's id identifies the link.
+  return rows.map((r) => ({
+    id: `SUB_TASK:${r.id}`,
+    kind: 'SUB_TASK' as TaskGraphEdgeKind,
+    sourceTaskId: r.parentId!,
+    targetTaskId: r.id,
+  }));
+}
+
+/** Parent to sub-task, from Task.parentId. */
+const subTaskEdges: EdgeSource = {
+  touching: (prisma, workspaceId, taskIds, take) =>
+    findSubTaskEdges(
+      prisma,
+      { workspaceId, OR: [{ id: { in: taskIds } }, { parentId: { in: taskIds } }] },
+      take,
+    ),
+  within: (prisma, workspaceId, taskIds, take) =>
+    findSubTaskEdges(prisma, { workspaceId, id: { in: taskIds }, parentId: { in: taskIds } }, take),
+};
+
+const EDGE_SOURCES: EdgeSource[] = [taskRelationshipEdges, subTaskEdges];
 
 /**
  * Reads every source, asking each for one link more than the limit so a
