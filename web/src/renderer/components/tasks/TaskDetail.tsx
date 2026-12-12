@@ -32,6 +32,8 @@ import { StatusChip } from './StatusChip.js';
 import { PriorityChip } from './PriorityChip.js';
 import { ProjectChip } from './ProjectChip.js';
 import { AssigneeChip } from './AssigneeChip.js';
+import { TaskDetailTabs, panelId, tabId, type TaskDetailTab } from './TaskDetailTabs.js';
+import { TaskGraphView } from './graph/TaskGraphView.js';
 
 type TaskPullRequests = NonNullable<TaskQuery['task']>['pullRequests'];
 type TaskRelationships = NonNullable<TaskQuery['task']>['relationships'];
@@ -54,6 +56,8 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
   const { archiveTask } = useArchiveTask();
   const { goToParent } = useNavigation();
   const { currentWorkspace } = useWorkspace();
+  // Kept when another task opens, so clicking through the graph stays on the graph.
+  const [tab, setTab] = useState<TaskDetailTab>('details');
   const [agentError, setAgentError] = useState<{
     message: string;
     suggestion: string;
@@ -235,21 +239,9 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
             </div>
           </div>
 
-          <div
-            className="animate-fade-in"
-            style={{ animationDelay: '80ms', animationFillMode: 'backwards' }}
-          >
-            <TaskDetailDescription
-              description={task.description ?? null}
-              isExternal={task.isExternal}
-              taskId={taskId}
-              updateTask={updateTask}
-            />
-          </div>
-
           {agentError && (
             <div
-              className="mt-6 p-3 bg-error-muted border border-error-strong rounded-md"
+              className="mb-6 p-3 bg-error-muted border border-error-strong rounded-md"
               data-testid="agent-error"
             >
               <div className="flex items-start justify-between">
@@ -268,32 +260,63 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
             </div>
           )}
 
-          <div
-            className="mt-10 space-y-8 animate-fade-in"
-            style={{ animationDelay: '160ms', animationFillMode: 'backwards' }}
-          >
-            <TaskSubTaskList
-              subTasks={task.subTasks}
-              taskId={taskId}
-              workspaceId={currentWorkspaceId}
-              projectId={task.projectId ?? null}
-              onMutate={handleMutate}
-            />
-            <TaskAttachments attachments={task.attachments} />
-            <PullRequestList pullRequests={pullRequests} taskId={taskId} onMutate={handleMutate} />
-            <TaskRelationshipList
-              relationships={relationships}
-              taskId={taskId}
-              workspaceId={currentWorkspaceId}
-              onMutate={handleMutate}
-            />
-          </div>
+          <TaskDetailTabs selected={tab} onSelect={setTab} />
 
           <div
-            className="mt-10 pt-8 border-t border-edge-subtle animate-fade-in"
-            style={{ animationDelay: '240ms', animationFillMode: 'backwards' }}
+            role="tabpanel"
+            id={panelId(tab)}
+            aria-labelledby={tabId(tab)}
+            className={tab === 'details' ? 'pt-8' : 'pt-6 animate-fade-in'}
           >
-            <TaskActivityFeed taskId={taskId} />
+            {tab === 'details' ? (
+              <>
+                <div
+                  className="animate-fade-in"
+                  style={{ animationDelay: '80ms', animationFillMode: 'backwards' }}
+                >
+                  <TaskDetailDescription
+                    description={task.description ?? null}
+                    isExternal={task.isExternal}
+                    taskId={taskId}
+                    updateTask={updateTask}
+                  />
+                </div>
+
+                <div
+                  className="mt-10 space-y-8 animate-fade-in"
+                  style={{ animationDelay: '160ms', animationFillMode: 'backwards' }}
+                >
+                  <TaskSubTaskList
+                    subTasks={task.subTasks}
+                    taskId={taskId}
+                    workspaceId={currentWorkspaceId}
+                    projectId={task.projectId ?? null}
+                    onMutate={handleMutate}
+                  />
+                  <TaskAttachments attachments={task.attachments} />
+                  <PullRequestList
+                    pullRequests={pullRequests}
+                    taskId={taskId}
+                    onMutate={handleMutate}
+                  />
+                  <TaskRelationshipList
+                    relationships={relationships}
+                    taskId={taskId}
+                    workspaceId={currentWorkspaceId}
+                    onMutate={handleMutate}
+                  />
+                </div>
+
+                <div
+                  className="mt-10 pt-8 border-t border-edge-subtle animate-fade-in"
+                  style={{ animationDelay: '240ms', animationFillMode: 'backwards' }}
+                >
+                  <TaskActivityFeed taskId={taskId} />
+                </div>
+              </>
+            ) : (
+              <TaskGraphView taskId={taskId} />
+            )}
           </div>
         </div>
 
