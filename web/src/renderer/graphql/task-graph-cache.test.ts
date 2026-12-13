@@ -32,7 +32,6 @@ function graph(rootTaskId: string): TaskGraphQuery {
     archivedAt: null,
   });
   return {
-    __typename: 'Query',
     taskGraph: {
       __typename: 'TaskGraph',
       rootTaskId,

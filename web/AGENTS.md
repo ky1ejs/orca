@@ -43,7 +43,7 @@ bun run setup
 
 ## Code Generation
 
-1. **GraphQL** (`bun run codegen`) — generates `src/renderer/graphql/__generated__/generated.ts` from `../backend/src/schema/schema.graphql`. Requires the backend directory to be adjacent. Config in `codegen.ts`.
+1. **GraphQL** (`bun run codegen`) — generates `src/renderer/graphql/__generated__/generated.ts` from `../backend/src/schema/schema.graphql`. Requires the backend directory to be adjacent. Config in `codegen.ts`. It holds the types of the operations and fragments in `src/renderer/graphql/`, plus the enums and input types they use, but no schema object types: type a component's data with its query or fragment type (`TaskQuery`, `ActivityConnectionFragment`). Enums are TypeScript enums, and every object in a result has a non-optional `__typename`, as urql returns it, so test fixtures need one too.
 2. **Drizzle** (`bun run drizzle:generate`) — generates SQLite migrations in `drizzle/` from `src/shared/db/schema.ts`. Only needed when changing the local DB schema.
 
 After backend `schema.graphql` changes, run `bun run codegen` in web too.

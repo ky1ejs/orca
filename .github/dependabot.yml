@@ -2,7 +2,8 @@
 # pins in bun.lock, the workflows and the Dockerfile keep moving. Rule: "Have
 # an update bot propose version bumps" (kstack engineering rules, any-tech.md,
 # Dependencies). Minor and patch bumps are grouped per package to keep the
-# number of pull requests down; majors come one at a time.
+# number of pull requests down. Majors come one at a time, except for a
+# family of packages that must move together, which has its own group.
 version: 2
 updates:
   - package-ecosystem: bun
@@ -12,6 +13,11 @@ updates:
     groups:
       backend-minor-and-patch:
         update-types: [minor, patch]
+      # GraphQL Code Generator's packages are released together and share
+      # visitor-plugin-common, so their majors arrive as one pull request.
+      backend-graphql-codegen:
+        patterns: ["@graphql-codegen/*"]
+        update-types: [major]
 
   - package-ecosystem: bun
     directory: /web
@@ -20,6 +26,11 @@ updates:
     groups:
       web-minor-and-patch:
         update-types: [minor, patch]
+      # GraphQL Code Generator's packages are released together and share
+      # visitor-plugin-common, so their majors arrive as one pull request.
+      web-graphql-codegen:
+        patterns: ["@graphql-codegen/*"]
+        update-types: [major]
 
   - package-ecosystem: github-actions
     directory: /
