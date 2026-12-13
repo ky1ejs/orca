@@ -31,6 +31,16 @@ jobs:
       - name: Build Docker image
         run: docker build -t orca-api-ci backend/
 
+      # The same command Fly runs before a deploy (release_command in
+      # backend/fly.toml): checks DATABASE_URL and the database, then migrates.
+      - name: Run release command
+        run: |
+          docker run --rm \
+            --network host \
+            -e DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres \
+            -e DIRECT_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres \
+            orca-api-ci bun run release
+
       - name: Start container
         run: |
           docker run -d --name orca-api \
@@ -60,8 +70,11 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"query":"mutation { login(email: \"ci@test.local\", password: \"test\") { token } }"}')
           echo "Response: $RESPONSE"
-          if echo "$RESPONSE" | grep -qE '"data"|"errors"'; then
-            echo "GraphQL endpoint is responding"
+          # No such user, so login must fail as UNAUTHENTICATED, which needs a
+          # query on the migrated users table. Any other error, such as a
+          # missing table, fails the check.
+          if echo "$RESPONSE" | grep -q '"code":"UNAUTHENTICATED"'; then
+            echo "GraphQL endpoint is responding and the database is migrated"
           else
             echo "Health check failed: unexpected response"
             exit 1
