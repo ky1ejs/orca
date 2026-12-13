@@ -29,6 +29,36 @@
 }
 
 /* -------------------------------------------------------------------
+ * The page
+ * ------------------------------------------------------------------- */
+
+/* The document is the one scroller (see AppShell). Its background fills the
+ * whole window, the strips under a phone's status bar, notch and browser bars
+ * included, so nothing shows white past the app in dark mode. */
+html {
+  background-color: var(--surface);
+  /* A link or focus that scrolls the page stops below the sticky header. */
+  scroll-padding-top: var(--page-header-height);
+  /* Room for a scrollbar always, so locking the page (below) doesn't shift it. */
+  scrollbar-gutter: stable;
+}
+
+/* The sticky page header's height, safe area included. */
+:root {
+  --page-header-height: calc(env(safe-area-inset-top) + 2.75rem + 1px);
+
+  @media (min-width: 48rem) {
+    --page-header-height: calc(env(safe-area-inset-top) + 2.5rem + 1px);
+  }
+}
+
+/* While a dialog or the menu drawer is open, the page behind it stays still:
+ * every one of them shows over a z-modal-backdrop. */
+html:has(.z-modal-backdrop) {
+  overflow: hidden;
+}
+
+/* -------------------------------------------------------------------
  * Phones and other touch screens
  * ------------------------------------------------------------------- */
 

@@ -16,3 +16,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0008](0008-decisions-are-their-own-entity.md)  | Decisions are their own entity, answered only by their decider                                  |
 | [0009](0009-notification-emails.md)             | Orca emails a person, at most once per batch, when a decision or task waits on them             |
 | [0010](0010-notification-email-links.md)        | Notification emails link each decision and task to its page in the web app (supersedes 0009)    |
+| [0011](0011-the-page-scrolls.md)                | The page itself scrolls in every layout, with the header, sidebar and terminal kept sticky      |

@@ -1,4 +1,14 @@
-import { useState, useEffect, useCallback, useMemo, useRef, memo, lazy, Suspense } from 'react';
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  memo,
+  lazy,
+  Suspense,
+  type CSSProperties,
+} from 'react';
 import { Download } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { isActiveSessionStatus, SessionStatus } from '../../../shared/session-status.js';
@@ -183,6 +193,7 @@ export function AppShell({ onLogout }: AppShellProps) {
   const { projects, fetching: projectsFetching } = useWorkspaceData();
   const { data: meData } = useMe();
   const taskId = current.view === 'task' ? current.id : undefined;
+  const showTerminal = !!taskId && platform.kind === 'electron';
   const { sessions, refresh } = useTerminalSessions(taskId);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -434,7 +445,7 @@ export function AppShell({ onLogout }: AppShellProps) {
 
   if (showOnboarding) {
     return (
-      <div className="flex h-dvh bg-surface text-fg">
+      <div className="flex min-h-dvh bg-surface text-fg">
         <OnboardingFlow onComplete={completeOnboarding} />
         <KeyboardShortcutHelp
           shortcuts={displayShortcuts}
@@ -452,7 +463,21 @@ export function AppShell({ onLogout }: AppShellProps) {
   }
 
   return (
-    <div className="flex h-dvh bg-surface text-fg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    // The page itself scrolls, not a box inside it, so a phone's browser bars
+    // collapse as it scrolls and no inner scroller can catch a swipe. The
+    // header, the desktop sidebar and the desktop app's terminal stay put by
+    // being sticky.
+    <div
+      className="flex min-h-dvh bg-surface text-fg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+      style={
+        showTerminal
+          ? // The terminal and its h-1.5 handle, which sticky panels leave room for.
+            ({
+              '--page-footer-height': `calc(${terminalPanelHeight}px + 0.375rem)`,
+            } as CSSProperties)
+          : undefined
+      }
+    >
       {narrowScreen && drawerOpen && (
         <div
           className="fixed inset-0 bg-surface-overlay z-modal-backdrop animate-fade-in"
@@ -467,7 +492,7 @@ export function AppShell({ onLogout }: AppShellProps) {
         className={
           narrowScreen
             ? `fixed inset-y-0 left-0 z-modal flex max-w-[85vw] bg-surface-raised pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] transition-transform ${drawerOpen ? '' : '-translate-x-full invisible'}`
-            : 'contents'
+            : 'sticky top-0 h-dvh flex shrink-0'
         }
         data-testid={narrowScreen ? 'sidebar-drawer' : undefined}
       >
@@ -480,7 +505,7 @@ export function AppShell({ onLogout }: AppShellProps) {
           inDrawer={narrowScreen}
         />
       </div>
-      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+      <div className="flex-1 flex flex-col min-w-0">
         {updateVersion && platform.kind === 'electron' && (
           <div className="bg-surface-overlay border-b border-edge-subtle text-fg px-4 py-2 text-body-sm flex items-center justify-between shrink-0">
             <span>Orca v{updateVersion} is ready to install.</span>
@@ -495,11 +520,13 @@ export function AppShell({ onLogout }: AppShellProps) {
         )}
         <TaskHeaderProvider>
           <PageHeader phone={narrowScreen ? phoneHeaderActions : undefined} />
-          <main className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+          {/* Clipped sideways, not scrolled, so it can't widen the page and
+              stays out of the way of sticky content inside it. */}
+          <main className="flex-1 overflow-x-clip pb-[env(safe-area-inset-bottom)]">
             <MainContent sessions={sessions} refreshSessions={refresh} />
           </main>
-          {current.view === 'task' && taskId && platform.kind === 'electron' && (
-            <>
+          {showTerminal && (
+            <div className="sticky bottom-0 z-sticky flex flex-col bg-surface">
               <div
                 {...resizeHandleProps}
                 className={`h-1.5 shrink-0 cursor-row-resize border-t border-edge hover:bg-accent-muted active:bg-accent-muted${isResizingTerminal ? ' bg-accent-muted' : ''}`}
@@ -516,7 +543,7 @@ export function AppShell({ onLogout }: AppShellProps) {
                   handleCloseSession={handleCloseSession}
                 />
               </div>
-            </>
+            </div>
           )}
         </TaskHeaderProvider>
       </div>
