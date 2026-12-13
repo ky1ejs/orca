@@ -1,5 +1,5 @@
 import { useState, memo } from 'react';
-import { Trash2, FolderOpen, GitBranch, Code, Pencil } from 'lucide-react';
+import { Trash, FolderOpen, GitBranch, Code, Pencil } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { TaskStatus, TaskPriority } from '../../graphql/__generated__/generated.js';
 import type { UpdateTaskInput } from '../../graphql/__generated__/generated.js';
@@ -164,7 +164,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
               onClick={() => setConfirmRemove(true)}
               className="tap-target inline-flex items-center gap-1 text-error hover:bg-error-muted/60 text-label-sm px-2 py-1 -mx-2 rounded-md transition-colors"
             >
-              <Trash2 className={iconSize.xs} />
+              <Trash className={iconSize.xs} />
               Remove worktree
             </button>
           </div>
@@ -255,7 +255,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
           onConfirm={handleArchive}
           className="tap-target inline-flex items-center gap-1 text-error hover:bg-error-muted/60 text-label-sm px-2 py-1 -mx-2 rounded-md transition-colors"
         >
-          <Trash2 className={iconSize.xs} />
+          <Trash className={iconSize.xs} />
           Delete Task
         </ConfirmDeleteButton>
       </div>

@@ -1,4 +1,4 @@
-import { Check, UserCircle2 } from 'lucide-react';
+import { Check, CircleUserRound } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { ChipPopover, ChipPopoverItem, type ChipPopoverVariant } from './ChipPopover.js';
 
@@ -41,7 +41,7 @@ export function AssigneeChip({
   const trigger = (
     <>
       {isUnassigned ? (
-        <UserCircle2 className={`${iconSize.sm} text-fg-faint`} />
+        <CircleUserRound className={`${iconSize.sm} text-fg-faint`} />
       ) : (
         <Avatar name={assignee.name} />
       )}
@@ -69,7 +69,7 @@ export function AssigneeChip({
             }}
             testId="assignee-option-unassigned"
           >
-            <UserCircle2 className={`${iconSize.sm} text-fg-faint`} />
+            <CircleUserRound className={`${iconSize.sm} text-fg-faint`} />
             <span className="flex-1">Unassigned</span>
             {isUnassigned && <Check className={`${iconSize.xs} text-fg-muted`} />}
           </ChipPopoverItem>
