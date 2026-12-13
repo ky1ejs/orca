@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { LoaderCircle, CircleExclamationPoint } from 'lucide-react';
 import { iconSize, iconStroke } from '../../tokens/icon-size.js';
 import type { BootstrapStatus } from '../../hooks/useBootstrapStatus.js';
 
@@ -28,13 +28,13 @@ export function TerminalSetupView({ status, launching }: TerminalSetupViewProps)
     >
       <div className="mb-3 text-fg-faint">
         {failed ? (
-          <AlertCircle
+          <CircleExclamationPoint
             className={iconSize.lg}
             strokeWidth={iconStroke.lg}
             data-testid="terminal-setup-icon-failed"
           />
         ) : (
-          <Loader2
+          <LoaderCircle
             className={`${iconSize.lg} animate-spin`}
             strokeWidth={iconStroke.lg}
             data-testid="terminal-setup-icon-running"

@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { GitBranch, FolderOpen, Code, Trash2, RefreshCw, GitFork } from 'lucide-react';
+import { GitBranch, FolderOpen, Code, Trash, RefreshCw, GitFork } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { useWorktreeList } from '../../hooks/useWorktreeList.js';
 import { useHasVscode } from '../../hooks/useHasVscode.js';
@@ -225,7 +225,7 @@ export function WorktreeListView() {
                           title="Remove worktree"
                           aria-label="Remove worktree"
                         >
-                          <Trash2 className={iconSize.sm} />
+                          <Trash className={iconSize.sm} />
                         </button>
                       </div>
                     </div>

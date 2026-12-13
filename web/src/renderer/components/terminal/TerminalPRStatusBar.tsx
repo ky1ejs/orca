@@ -1,4 +1,4 @@
-import { ExternalLink, Plus, Link, Loader2 } from 'lucide-react';
+import { ExternalLink, Plus, Link, LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { useTask } from '../../hooks/useGraphQL.js';
 import { PullRequestBadge } from '../tasks/PullRequestBadge.js';
@@ -63,7 +63,7 @@ export function TerminalPRStatusBar({ taskId }: TerminalPRStatusBarProps) {
             disabled={linking || !url.trim()}
             className="px-2 py-0.5 bg-accent hover:bg-accent-hover text-on-accent text-label-sm rounded transition-colors disabled:opacity-50 inline-flex items-center gap-1"
           >
-            {linking && <Loader2 className={`${iconSize.xs} animate-spin`} />}
+            {linking && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
             Link
           </button>
           <button

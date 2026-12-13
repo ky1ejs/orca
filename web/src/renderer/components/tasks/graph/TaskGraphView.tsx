@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../../tokens/icon-size.js';
 import { useTaskGraph } from '../../../hooks/useGraphQL.js';
 import { useNavigation } from '../../../navigation/context.js';
@@ -134,7 +134,7 @@ export function TaskGraphView({ taskId }: TaskGraphViewProps) {
           </p>
         ) : !current ? (
           <div className="absolute inset-0 flex items-center justify-center text-fg-muted">
-            <Loader2 className={`${iconSize.md} animate-spin`} aria-label="Loading graph" />
+            <LoaderCircle className={`${iconSize.md} animate-spin`} aria-label="Loading graph" />
           </div>
         ) : linkedCount === 0 ? (
           <p
@@ -154,7 +154,7 @@ export function TaskGraphView({ taskId }: TaskGraphViewProps) {
           </LoadBoundary>
         )}
         {fetching && current && (
-          <Loader2
+          <LoaderCircle
             className={`${iconSize.sm} animate-spin absolute top-2 right-2 text-fg-muted`}
             aria-label="Updating graph"
           />
