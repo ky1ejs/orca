@@ -1,33 +1,102 @@
 # Proposes version bumps on a schedule, with CI on each pull request, so the
-# pins in bun.lock, the workflows and the Dockerfile keep moving. Rule: "Have
-# an update bot propose version bumps" (kstack engineering rules, any-tech.md,
-# Dependencies). Minor and patch bumps are grouped per package to keep the
-# number of pull requests down; majors come one at a time.
+# pins in bun.lock, the workflows and the Dockerfile keep moving. Rules: "Have
+# an update bot propose version bumps" (kstack engineering rules, any-tech.md)
+# and the Dependencies section of github.md.
+#
+# - Minor and patch bumps are one pull request per package a week.
+# - Security fixes get their own pull request, so the rest can't hold them up.
+# - Majors come one pull request each, except a family of packages that must
+#   move together, which has its own group so it can pass CI in one go.
+# - Nothing is proposed until it has been out seven days (cooldown), so a
+#   release that is pulled or compromised early never reaches a pull request.
+#   Security updates skip the wait.
+# - A major that can't be taken yet is ignored with the reason beside it.
+#
+# Dependabot puts a dependency in the first group it matches, so a family
+# group that takes every update type is listed before minor-and-patch.
 version: 2
 updates:
   - package-ecosystem: bun
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
+      # The Prisma CLI, client and driver adapter must be on the same version,
+      # so every bump to them, minors included, is one pull request.
+      backend-prisma:
+        patterns: [prisma, "@prisma/*"]
+      backend-security:
+        applies-to: security-updates
+        patterns: ["*"]
       backend-minor-and-patch:
         update-types: [minor, patch]
+      # GraphQL Code Generator's packages are released together and share
+      # visitor-plugin-common.
+      backend-graphql-codegen:
+        patterns: ["@graphql-codegen/*"]
+        update-types: [major]
+      # ESLint majors arrive with the plugins and configs built for them.
+      backend-eslint:
+        patterns:
+          - eslint
+          - "@eslint/*"
+          - typescript-eslint
+          - "@typescript-eslint/*"
+          - "eslint-plugin-*"
+          - globals
+        update-types: [major]
+    ignore:
+      # TypeScript 7.0 ships no compiler API, which typescript-eslint (peer
+      # typescript <6.1.0) and knip 5 (peer <7) need; lint crashes on it.
+      # Lift when typescript-eslint's peer range includes typescript 7 and
+      # knip is on a major that allows it.
+      - dependency-name: typescript
+        versions: [">=7"]
 
   - package-ecosystem: bun
     directory: /web
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
+      web-security:
+        applies-to: security-updates
+        patterns: ["*"]
       web-minor-and-patch:
         update-types: [minor, patch]
+      web-graphql-codegen:
+        patterns: ["@graphql-codegen/*"]
+        update-types: [major]
+      web-eslint:
+        patterns:
+          - eslint
+          - "@eslint/*"
+          - typescript-eslint
+          - "@typescript-eslint/*"
+          - "eslint-plugin-*"
+          - globals
+        update-types: [major]
+    ignore:
+      # Same reason as in /backend: typescript-eslint and knip don't run on
+      # TypeScript 7.0 yet.
+      - dependency-name: typescript
+        versions: [">=7"]
 
+  # Every action update, majors included, is one pull request a week. Each
+  # waits for a person, because an action's code runs with this repo's
+  # secrets.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
-        update-types: [minor, patch]
+        patterns: ["*"]
 
   # Bumps the oven/bun image tag and digest. Bump .bun-version in the same
   # pull request; scripts/engineering/check-bun-pins.sh fails until it matches.
@@ -35,3 +104,5 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
