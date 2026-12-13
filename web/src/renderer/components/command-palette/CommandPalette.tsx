@@ -78,7 +78,7 @@ export function CommandPalette({
           navigate({ view: 'project', id: item.id, projectName: item.label });
           break;
         case 'initiative':
-          navigate({ view: 'initiative', id: item.id });
+          navigate({ view: 'initiative', id: item.id, initiativeName: item.label });
           break;
         case 'action':
           switch (item.actionId) {

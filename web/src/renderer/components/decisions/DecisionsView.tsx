@@ -35,7 +35,7 @@ export function DecisionsView() {
   const error = mine.error ?? open.error ?? answered.error;
 
   return (
-    <div className="px-6 pb-10">
+    <div className="px-4 max-md:pt-4 md:px-6 pb-10">
       <div className="flex items-center gap-3 mb-6">
         <h1 className="text-heading-lg font-semibold text-fg">Decisions</h1>
         {waitingOnYou.length > 0 && (
@@ -165,7 +165,9 @@ function DecisionRow({
         {decision.displayId}
       </span>
       <span className="flex-1 min-w-0">
-        <span className="block text-fg text-body-sm truncate">{decision.question}</span>
+        <span className="block text-fg text-body-sm max-md:line-clamp-2 max-md:break-words md:truncate">
+          {decision.question}
+        </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-label-sm text-fg-faint">
           {otherWorkspace && (
             <span className="text-fg-muted bg-surface-inset rounded-sm px-1.5">

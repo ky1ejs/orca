@@ -57,12 +57,13 @@ export function TaskTableInlineCreate({ projectId, status, onClose }: TaskTableI
   };
 
   return (
-    <div className="px-3 py-2 border-l-2 border-fg bg-surface-overlay/30 transition-all duration-150">
+    <div className="px-3 max-md:px-4 py-2 border-l-2 border-fg bg-surface-overlay/30 transition-all duration-150">
       <div className="flex flex-col gap-1.5">
         <input
           ref={titleRef}
           type="text"
           placeholder="Task title"
+          enterKeyHint="done"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -71,9 +72,27 @@ export function TaskTableInlineCreate({ projectId, status, onClose }: TaskTableI
         />
       </div>
       {error && <p className="text-error text-label-sm mt-1 px-2">{error}</p>}
-      <p className="text-fg-faint text-label-sm mt-1 px-2">
+      <p className="text-fg-faint text-label-sm mt-1 px-2 touch:hidden">
         Press Enter to create, Escape to cancel
       </p>
+      {/* A touch screen may have no Escape key, and Enter is easy to miss. */}
+      <div className="hidden touch:flex gap-2 mt-2 px-2">
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={submitting || !title.trim()}
+          className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50"
+        >
+          Add task
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 text-fg-muted hover:text-fg text-label-md rounded-md transition-colors"
+        >
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

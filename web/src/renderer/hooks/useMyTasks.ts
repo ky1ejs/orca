@@ -1,20 +1,9 @@
 import { useMemo } from 'react';
 import { useMe } from './useGraphQL.js';
 import { useWorkspaceData } from '../workspace/workspace-data-context.js';
-import type { TaskStatus, TaskPriority } from '../graphql/__generated__/generated.js';
+import type { TaskGridTask } from '../components/tasks/TaskGrid.js';
 
-export interface MyTask {
-  id: string;
-  displayId: string;
-  title: string;
-  status: TaskStatus;
-  priority: TaskPriority;
-  assignee?: { id: string; name: string } | null;
-  labels: { id: string; name: string; color: string }[];
-  pullRequestCount?: number;
-  projectId?: string;
-  projectName?: string;
-}
+export type MyTask = TaskGridTask & { projectId?: string };
 
 export function useMyTasks() {
   const { data: meData } = useMe();

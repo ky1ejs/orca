@@ -47,6 +47,7 @@ export interface NavigationState {
   tab?: TaskTab | SettingsTab;
   projectId?: string;
   projectName?: string;
+  initiativeName?: string;
   taskName?: string;
   fromView?: 'my-tasks';
 }
