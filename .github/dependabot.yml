@@ -89,11 +89,6 @@ updates:
       # typescript-eslint allows 7.
       - dependency-name: typescript
         versions: [">=7"]
-      # Web only. jsdom 30 and later need Node ^22.22.2 (their undici 8 needs
-      # 22.19+), and the web tests run on Electron 35's Node 22.16.0. Lift
-      # once the app is on an Electron whose Node meets jsdom's engines.
-      - dependency-name: jsdom
-        versions: [">=30"]
 
   # Every action update, majors included, is one pull request a week. Each
   # waits for a person, because an action's code runs with this repo's
