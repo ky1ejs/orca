@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import type { Plugin } from 'vite';
-import pkg from './package.json';
+import pkg from './package.json' with { type: 'json' };
 
 /**
  * Build settings shared by the desktop renderer (electron.vite.config.ts) and

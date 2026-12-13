@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useLayoutEffect, memo } from 'react';
-import { Edit3 } from 'lucide-react';
+import { PenLine } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
+import { CollapsibleContent } from '../shared/CollapsibleContent.js';
 import type { UpdateTaskInput } from '../../graphql/__generated__/generated.js';
 
 interface TaskDetailDescriptionProps {
@@ -22,6 +23,9 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
 }: TaskDetailDescriptionProps) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(description ?? '');
+  // Kept here, not in CollapsibleContent, so a long description that was
+  // open stays open after an edit. Keyed by task, so another task's starts collapsed.
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keyActionRef = useRef(false);
 
@@ -112,29 +116,43 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
 
   const isEmpty = !description;
 
+  // The frame holds the Show more button outside the clickable area, so
+  // pressing it doesn't open the editor. The border lights up only when the
+  // click-to-edit area has focus, not when Show more does.
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={() => setEditing(true)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          setEditing(true);
-        }
-      }}
-      className={`group relative rounded-lg border border-edge-subtle px-5 py-4 cursor-text transition-colors hover:border-edge hover:bg-surface-raised/40 focus:outline-none focus:border-edge ${
+      data-testid="task-description"
+      className={`rounded-lg border border-edge-subtle transition-colors hover:border-edge hover:bg-surface-raised/40 has-[[role=button]:focus]:border-edge ${
         isEmpty ? 'bg-surface-raised/20' : 'bg-surface-raised/40'
       }`}
     >
-      {isEmpty ? (
-        <div className="flex items-center gap-2 text-fg-faint text-body-sm italic">
-          <Edit3 className={`${iconSize.sm} text-fg-faint`} />
-          <span>Add a description...</span>
+      <CollapsibleContent
+        expanded={expandedTaskId === taskId}
+        onExpandedChange={(open) => setExpandedTaskId(open ? taskId : null)}
+        toggleClassName="px-5 pb-3"
+      >
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setEditing(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setEditing(true);
+            }
+          }}
+          className="group relative px-5 py-4 cursor-text focus:outline-none"
+        >
+          {isEmpty ? (
+            <div className="flex items-center gap-2 text-fg-faint text-body-sm italic">
+              <PenLine className={`${iconSize.sm} text-fg-faint`} />
+              <span>Add a description...</span>
+            </div>
+          ) : (
+            <MarkdownRenderer content={description} isUntrusted={isExternal} />
+          )}
         </div>
-      ) : (
-        <MarkdownRenderer content={description} isUntrusted={isExternal} />
-      )}
+      </CollapsibleContent>
     </div>
   );
 });

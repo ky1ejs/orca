@@ -28,7 +28,7 @@ jobs:
         id: diff
         uses: ky1ejs/check-diff-paths-action@2cfd4a2f672d71a5e1d34145a524d7189afb6acb # v0.3.0
         with:
-          paths: '{"web": "^web/|^backend/src/schema/schema\\.graphql$", "backend": "^backend/", "schema": "^backend/src/schema/schema\\.graphql$", "native": "^web/scripts/rebuild-native\\.mjs$|^web/package\\.json$|^web/bun\\.lock$|^\\.github/workflows/(ci|release)\\.yml$|^scripts/engineering/check-native-arch\\.sh$"}'
+          paths: '{"web": "^web/|^backend/src/schema/schema\\.graphql$", "backend": "^backend/", "schema": "^backend/src/schema/schema\\.graphql$", "native": "^web/scripts/rebuild-native\\.mjs$|^web/package\\.json$|^web/bun\\.lock$|^\\.github/workflows/(ci|release)\\.yml$|^scripts/engineering/check-(native-arch|sqlite-prebuild)\\.sh$"}'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   engineering-checks:
@@ -76,7 +76,10 @@ jobs:
         run: scripts/setup web
 
       - name: Check native module architecture
-        run: scripts/engineering/check-native-arch.sh x64 web/node_modules/better-sqlite3 web/node_modules/node-pty
+        run: scripts/engineering/check-native-arch.sh x64 web/node_modules/node-pty
+
+      - name: Check the better-sqlite3 binary the app will load
+        run: scripts/engineering/check-sqlite-prebuild.sh x64 web
 
   labels:
     needs: checks

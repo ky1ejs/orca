@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { CommandPalette } from './CommandPalette.js';
@@ -72,10 +72,6 @@ describe('CommandPalette', () => {
     onShowQuickCreate: vi.fn(),
     onShowShortcutHelp: vi.fn(),
   };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   afterEach(cleanup);
 

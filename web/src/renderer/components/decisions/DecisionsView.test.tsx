@@ -35,7 +35,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
 });
 
 describe('DecisionsView', () => {
@@ -63,7 +62,7 @@ describe('DecisionsView', () => {
     expect(yours).toHaveTextContent('Blocks 1 task');
 
     const others = screen.getByTestId('decisions-waiting-on-others');
-    expect(within(others).getAllByTestId('decision-row')).toHaveLength(1);
+    expect(others).toContainOneByTestId('decision-row');
     expect(others).toHaveTextContent('Rename the tracker?');
     expect(others).toHaveTextContent('Sam decides');
     expect(screen.queryByTestId('decisions-answered')).not.toBeInTheDocument();

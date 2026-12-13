@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-// Rebuilds native modules (better-sqlite3, node-pty) for Electron's Node ABI.
+// Builds node-pty for Electron's Node ABI and the architecture being packaged.
+//
+// better-sqlite3 needs no build: from v13 it is a Node-API module and ships a
+// prebuilt binary for every platform it supports in its prebuilds/ folder,
+// which loads in Node and Electron alike and is picked by the running
+// process's architecture.
 
 import { execSync } from 'node:child_process';
 import { readFileSync, existsSync, rmSync } from 'node:fs';
@@ -8,7 +13,6 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(__dirname, '..');
-const prebuildInstall = resolve(webRoot, 'node_modules/.bin/prebuild-install');
 
 const electronPkg = JSON.parse(
   readFileSync(resolve(webRoot, 'node_modules/electron/package.json'), 'utf-8'),
@@ -18,50 +22,38 @@ const electronVersion = electronPkg.version;
 // architecture; otherwise build for this machine.
 const arch = process.env.ORCA_NATIVE_ARCH || process.arch;
 
-const modules = [
-  { name: 'better-sqlite3', dir: resolve(webRoot, 'node_modules/better-sqlite3') },
-  { name: 'node-pty', dir: resolve(webRoot, 'node_modules/node-pty') },
-];
+// better-sqlite3 loads a binary compiled into its build/ folder ahead of its
+// prebuilt one. Nothing here compiles it, so one there is stale or built for
+// the wrong architecture: remove it so the prebuilt binary is used.
+rmSync(resolve(webRoot, 'node_modules/better-sqlite3/build'), { recursive: true, force: true });
 
-for (const mod of modules) {
-  if (!existsSync(mod.dir)) {
-    console.log(`Skipping ${mod.name} (not installed).`);
-    continue;
-  }
+const nodePtyDir = resolve(webRoot, 'node_modules/node-pty');
+if (!existsSync(nodePtyDir)) {
+  console.log('Skipping node-pty (not installed).');
+  process.exit(0);
+}
 
-  // `bun install` compiled the module for this machine. When building for
-  // another architecture, remove that output so no host binary is packaged:
-  // prebuild-install replaces only the main .node file and leaves the rest
-  // (better-sqlite3's test_extension.node) built for the host.
-  if (arch !== process.arch) {
-    rmSync(resolve(mod.dir, 'build'), { recursive: true, force: true });
-  }
+// `bun install` may have compiled node-pty for this machine. When building for
+// another architecture, remove that output so no host binary is packaged.
+if (arch !== process.arch) {
+  rmSync(resolve(nodePtyDir, 'build'), { recursive: true, force: true });
+}
 
-  console.log(`Rebuilding ${mod.name} for Electron ${electronVersion} (${arch})...`);
-  try {
-    execSync(`"${prebuildInstall}" --runtime electron --target ${electronVersion} --arch ${arch}`, {
-      cwd: mod.dir,
-      stdio: 'inherit',
-    });
-    console.log(`${mod.name} rebuild complete.`);
-  } catch {
-    console.log(`prebuild-install failed for ${mod.name}, falling back to node-gyp...`);
-    try {
-      execSync(
-        `npx node-gyp@12 rebuild --target=${electronVersion} --arch=${arch} --dist-url=https://electronjs.org/headers`,
-        { cwd: mod.dir, stdio: 'inherit' },
-      );
-      console.log(`${mod.name} rebuild complete.`);
-    } catch (e) {
-      // Check if prebuilds exist as a last resort
-      const prebuildDir = resolve(mod.dir, 'prebuilds', `${process.platform}-${arch}`);
-      if (existsSync(prebuildDir)) {
-        console.warn(
-          `WARNING: node-gyp rebuild also failed for ${mod.name}, but prebuilds exist at ${prebuildDir}. Continuing with prebuilds (may not work with Electron).`,
-        );
-      } else {
-        throw e;
-      }
-    }
+console.log(`Rebuilding node-pty for Electron ${electronVersion} (${arch})...`);
+try {
+  execSync(
+    `npx node-gyp@12 rebuild --target=${electronVersion} --arch=${arch} --dist-url=https://electronjs.org/headers`,
+    { cwd: nodePtyDir, stdio: 'inherit' },
+  );
+  console.log('node-pty rebuild complete.');
+} catch (e) {
+  // Check if prebuilds exist as a last resort
+  const prebuildDir = resolve(nodePtyDir, 'prebuilds', `${process.platform}-${arch}`);
+  if (existsSync(prebuildDir)) {
+    console.warn(
+      `WARNING: node-gyp rebuild failed for node-pty, but prebuilds exist at ${prebuildDir}. Continuing with prebuilds (may not work with Electron).`,
+    );
+  } else {
+    throw e;
   }
 }

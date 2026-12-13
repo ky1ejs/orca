@@ -5,10 +5,10 @@
 #
 # - Minor and patch bumps outside the families below are one pull request a
 #   week, covering both package directories.
-# - A family of packages that must move together (Prisma, GraphQL Code
-#   Generator, ESLint, zod) has its own group for every update type, so it
-#   can pass CI in one go. Other majors come one pull request each, per
-#   directory.
+# - A family of packages that must move together (Prisma, GraphQL, GraphQL
+#   Code Generator, ESLint, zod, Vite, Vitest, Testing Library, urql) has its
+#   own group for every update type, so it can pass CI in one go. Other
+#   majors come one pull request each, per directory.
 # - Security fixes get their own pull request and skip the cooldown, once
 #   Dependabot security updates are turned on in the repo's settings (they
 #   are off as of 2026-12-13, so these groups do nothing until then).
@@ -61,6 +61,35 @@ updates:
       zod:
         patterns: [zod]
         group-by: dependency-name
+      # graphql-yoga and graphql-ws peer on graphql, and Bun must load one
+      # graphql copy in each package, so a graphql major arrives with the
+      # server and client built for it.
+      graphql:
+        patterns: [graphql, graphql-yoga, graphql-ws, "@graphql-yoga/*"]
+      # electron-vite and the Vite plugins each accept one Vite major
+      # (electron-vite 6 and @vitejs/plugin-react 6 need Vite 8), so a Vite
+      # major arrives with the tools built for it (they came apart as #309,
+      # #310 and #312, and #309 failed CI alone). @tailwindcss/vite stays with
+      # tailwindcss, whose version it must match.
+      vite:
+        patterns: [vite, "@vitejs/*", electron-vite]
+      # Both packages run their tests on Vitest, and a major changes how mocks
+      # and hooks behave, so it lands in both at once. group-by makes it one
+      # pull request for both directories (a major came as #280 and #290).
+      vitest:
+        patterns: [vitest, "@vitest/*"]
+        group-by: dependency-name
+      # jest-dom and @testing-library/react each accept one major of
+      # @testing-library/dom, so the family moves together. jest-dom also
+      # accepts one Vitest major (8.x needs Vitest 5), so a Vitest major waits
+      # for a jest-dom release that supports it.
+      testing-library:
+        patterns: ["@testing-library/*"]
+      # urql and @urql/exchange-graphcache each depend on one @urql/core
+      # major, so moving one alone leaves two cores in the bundle (main held
+      # @urql/core 5 and 6 side by side before #317).
+      urql:
+        patterns: [urql, "@urql/*"]
       security:
         applies-to: security-updates
         patterns: ["*"]
@@ -68,16 +97,10 @@ updates:
         update-types: [minor, patch]
     ignore:
       # TypeScript 7.0 ships no compiler API, which typescript-eslint needs
-      # (its peer range is typescript <6.1.0); lint crashes on it. knip 5's
-      # peer range also stops at <7 (knip 6 drops the peer). Lift when
-      # typescript-eslint allows 7 and knip is on 6 or later.
+      # (its peer range is typescript <6.1.0); lint crashes on it. Lift when
+      # typescript-eslint allows 7.
       - dependency-name: typescript
         versions: [">=7"]
-      # Web only. jsdom 30 and later need Node ^22.22.2 (their undici 8 needs
-      # 22.19+), and the web tests run on Electron 35's Node 22.16.0. Lift
-      # once the app is on an Electron whose Node meets jsdom's engines.
-      - dependency-name: jsdom
-        versions: [">=30"]
 
   # Every action update, majors included, is one pull request a week. Each
   # waits for a person, because an action's code runs with this repo's

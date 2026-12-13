@@ -12,6 +12,9 @@ import { useWorkspace } from '../../workspace/context.js';
 import { ProjectDetailSkeleton } from '../layout/Skeleton.js';
 import { InitiativeActivityFeed } from '../activity/InitiativeActivityFeed.js';
 import { DetailHeader } from '../layout/DetailHeader.js';
+import { CollapsibleContent } from '../shared/CollapsibleContent.js';
+import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
+import { markdownPreview } from '../../utils/markdownPreview.js';
 
 interface InitiativeDetailProps {
   initiativeId: string;
@@ -109,7 +112,8 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-inset border border-edge rounded-md text-fg text-body-sm focus-ring resize-none"
+              placeholder="Description (Markdown supported)"
+              className="w-full px-3 py-2 bg-surface-inset border border-edge rounded-md text-fg placeholder-fg-faint text-body-sm focus-ring resize-y field-sizing-content min-h-24 max-h-[60vh]"
               rows={3}
             />
             <div className="flex gap-2">
@@ -135,7 +139,11 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
           deleteQuestion="Delete this initiative?"
           onDelete={handleArchive}
         >
-          {initiative.description && <p className="text-fg-muted mt-2">{initiative.description}</p>}
+          {initiative.description && (
+            <CollapsibleContent key={initiativeId} className="mt-4" toggleClassName="mt-1">
+              <MarkdownRenderer content={initiative.description} />
+            </CollapsibleContent>
+          )}
         </DetailHeader>
       )}
 
@@ -205,7 +213,7 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
               <h3 className="text-fg font-medium">{project.name}</h3>
               {project.description && (
                 <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
-                  {project.description}
+                  {markdownPreview(project.description)}
                 </p>
               )}
               <p className="text-fg-faint text-label-sm mt-2">

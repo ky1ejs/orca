@@ -3,6 +3,9 @@ name: Deploy Backend
 on:
   push:
     branches: [main]
+  # Redeploys main, through the release command and the canary, after a
+  # secret is staged with `fly secrets set --stage` (backend/AGENTS.md).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,7 +31,9 @@ jobs:
 
   deploy:
     needs: checks
-    if: needs.checks.outputs.backend-changed == 'true'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || needs.checks.outputs.backend-changed == 'true')
     runs-on: ubuntu-26.04
     # FLY_API_TOKEN belongs in this environment, restricted to main.
     environment: production

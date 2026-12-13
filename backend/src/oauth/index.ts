@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../__generated__/prisma/client.js';
 import { UNUSED_CLIENT_TTL_MS } from './config.js';
 import {
   authorizationServerMetadata,

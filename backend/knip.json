@@ -1,5 +1,5 @@
 {
   "entry": ["src/scripts/*.ts"],
-  "project": ["src/**/*.ts"],
+  "project": ["src/**/*.ts", "prisma/**/*.prisma"],
   "ignoreBinaries": ["fly"]
 }

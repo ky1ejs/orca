@@ -19,6 +19,7 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
 }));
 
 const MOCK_PR = {
+  __typename: 'PullRequest' as const,
   id: 'pr-1',
   number: 42,
   title: 'Fix the thing',
@@ -36,7 +37,6 @@ const MOCK_PR = {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
 });
 
 async function importAndRender(pullRequests = [MOCK_PR], taskId = 'task-1', onMutate?: () => void) {

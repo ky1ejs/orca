@@ -53,7 +53,6 @@ vi.mock('../tasks/ReviewIndicator.js', () => ({
 
 beforeEach(() => {
   mockPullRequests = [];
-  vi.clearAllMocks();
 });
 
 afterEach(cleanup);

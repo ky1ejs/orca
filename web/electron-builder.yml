@@ -31,9 +31,12 @@ mac:
       schemes:
         - orca
   # Set explicitly so an Electron upgrade can't change who can install Orca
-  # without anyone deciding. Electron 33 to 37 support macOS 11 and later;
-  # raise this when an upgrade raises Electron's minimum.
-  minimumSystemVersion: '11.0'
+  # without anyone deciding. Electron 44 and later support macOS 13 and later
+  # (Electron's own Info.plist says 13.0); raise this when an upgrade raises
+  # Electron's minimum. The release copies it into latest-mac.yml, so a Mac
+  # below it isn't offered the update (.github/workflows/release.yml). Keep it
+  # a whole major version such as 13.0: the release step fails on 13.5.
+  minimumSystemVersion: '13.0'
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: entitlements.mac.plist
@@ -48,5 +51,6 @@ dmg:
       path: /Applications
 # Native modules are already rebuilt for Electron by scripts/rebuild-native.mjs
 # (runs as part of `bun run setup` / `bun run build`). Skip electron-builder's
-# own @electron/rebuild step which uses an old node-gyp incompatible with Python 3.14+.
+# own @electron/rebuild step, so the app ships the modules that script built
+# rather than a second build of them.
 npmRebuild: false

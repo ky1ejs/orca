@@ -1,10 +1,10 @@
 import { useState, useCallback } from 'react';
-import type { AuditEventConnection } from '../graphql/__generated__/generated.js';
+import type { ActivityConnectionFragment } from '../graphql/__generated__/generated.js';
 
-type ActivityEdge = AuditEventConnection['edges'][number];
+type ActivityEdge = ActivityConnectionFragment['edges'][number];
 
 export function useActivityEdges(
-  activity: AuditEventConnection | null | undefined,
+  activity: ActivityConnectionFragment | null | undefined,
   onAdvanceCursor: (cursor: string) => void,
 ) {
   const [accumulatedEdges, setAccumulatedEdges] = useState<ActivityEdge[]>([]);

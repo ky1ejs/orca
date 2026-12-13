@@ -268,7 +268,6 @@ beforeEach(() => {
   mockFetching = false;
   mockError = null;
   mockWorktreeData = null;
-  vi.clearAllMocks();
 });
 
 afterEach(cleanup);
@@ -382,7 +381,7 @@ describe('TaskDetail', () => {
       const projectChip = screen.getAllByTestId('project-chip')[0]!;
       expect(projectChip).toBeInTheDocument();
       // Current project shown in chip trigger
-      expect(screen.getAllByText('Test Project').length).toBeGreaterThan(0);
+      expect(document.body).toContainAnyByText('Test Project');
 
       const user = userEvent.setup();
       await user.click(projectChip);
@@ -400,7 +399,7 @@ describe('TaskDetail', () => {
       await user.click(assigneeChip);
       expect(await screen.findByText('Alice')).toBeInTheDocument();
       expect(screen.getByText('Bob')).toBeInTheDocument();
-      expect(screen.getAllByText('Unassigned').length).toBeGreaterThan(0);
+      expect(document.body).toContainAnyByText('Unassigned');
     });
 
     it('renders description with MarkdownRenderer', async () => {

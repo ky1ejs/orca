@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
@@ -79,10 +79,6 @@ async function renderView(taskId = 't1') {
   const { TaskGraphView } = await import('./TaskGraphView.js');
   return render(<TaskGraphView taskId={taskId} />);
 }
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 afterEach(cleanup);
 

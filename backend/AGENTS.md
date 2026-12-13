@@ -37,46 +37,74 @@ bun run seed:dev
 
 ## Commands
 
-| Command                 | Description                                               |
-| ----------------------- | --------------------------------------------------------- |
-| `bun run dev`           | Start dev server with watch mode                          |
-| `bun run lint`          | ESLint check                                              |
-| `bun run lint:fix`      | ESLint auto-fix                                           |
-| `bun run format`        | Prettier format                                           |
-| `bun run format:check`  | Prettier check                                            |
-| `bun run typecheck`     | TypeScript check (`tsc --noEmit`)                         |
-| `bun run test`          | Run tests (`vitest run`)                                  |
-| `bun run knip`          | Dead code detection                                       |
-| `bun run validate`      | All checks: lint + format:check + knip + typecheck + test |
-| `bun run codegen`       | Generate GraphQL TypeScript types                         |
-| `bun run db:generate`   | Generate Prisma client                                    |
-| `bun run db:migrate`    | Create/run Prisma migrations                              |
-| `bun run db:push`       | Push schema to DB without migration                       |
-| `bun run seed`          | Create/update a user (`--email`, `--name`, `--password`)  |
-| `bun run seed:dev`      | Create default dev user                                   |
-| `bun run dev-bootstrap` | Seed dev user + (re)mint JWT + write web/.env             |
+| Command                 | Description                                                               |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `bun run dev`           | Start dev server with watch mode                                          |
+| `bun run lint`          | ESLint check                                                              |
+| `bun run lint:fix`      | ESLint auto-fix                                                           |
+| `bun run format`        | Prettier format                                                           |
+| `bun run format:check`  | Prettier check                                                            |
+| `bun run typecheck`     | TypeScript check (`tsc --noEmit`)                                         |
+| `bun run test`          | Run tests (`vitest run`)                                                  |
+| `bun run knip`          | Dead code detection                                                       |
+| `bun run validate`      | All checks: lint + format:check + knip + typecheck + test                 |
+| `bun run codegen`       | Generate GraphQL TypeScript types                                         |
+| `bun run db:generate`   | Generate Prisma client                                                    |
+| `bun run db:migrate`    | Create/run Prisma migrations, then regenerate the client                  |
+| `bun run db:push`       | Push schema to DB without migration, then regenerate                      |
+| `bun run seed`          | Create/update a user (`--email`, `--name`, `--password`)                  |
+| `bun run seed:dev`      | Create default dev user                                                   |
+| `bun run dev-bootstrap` | Seed dev user + (re)mint JWT + write web/.env                             |
+| `bun run release`       | Check DATABASE_URL and the database, then migrate (Fly's release command) |
 
 ## Code Generation
 
 Two codegen steps, both must be run after schema changes:
 
-1. **Prisma** (`bun run db:generate`) — generates `@prisma/client` types from `prisma/schema.prisma`
+1. **Prisma** (`bun run db:generate`) — generates the Prisma client into `src/__generated__/prisma/` from `prisma/schema.prisma`
 2. **GraphQL** (`bun run codegen`) — generates `src/__generated__/graphql.ts` from `src/schema/schema.graphql` using `codegen.ts` config. Maps Prisma models to GraphQL types.
 
+## Prisma
+
+Prisma 7, connected through the `@prisma/adapter-pg` driver adapter (decision record 0012).
+
+- **Import models, enums, `Prisma` and the `PrismaClient` type from `src/__generated__/prisma/client.js`** (a relative path), never from `@prisma/client`. `@prisma/client` is only the runtime the generated client loads; knip counts it as used from the schema's generator.
+- **Get a client from `src/db/`**: the server shares `prisma` from `client.ts`, which builds it on import; scripts and tests that need their own call `createPrismaClient()` from `create-prisma-client.ts`, which builds nothing on import, so a script can check its environment first. Don't call `new PrismaClient()` directly: it needs the adapter.
+- **`DATABASE_URL` keeps its Prisma 6 meaning, or the server stops at startup.** `prismaPgArgs()` in `create-prisma-client.ts` rewrites it for node-postgres and throws on anything it can't carry over:
+  - `sslmode` is required unless the host is `localhost`, `127.0.0.1`, `::1` or a Unix socket: Prisma 6 used TLS when the server offered it and fell back to plaintext otherwise, which node-postgres can't do. Only `disable`, `prefer`, `require`, `verify-ca` (with `sslrootcert`) and `verify-full` are accepted. `prefer` and `require` keep libpq semantics (encrypt, don't verify; `sslaccept=strict` verifies), but `prefer` no longer falls back to plaintext. `verify-ca` and `verify-full` verify the certificate, which Prisma 6 didn't.
+  - `channel_binding=prefer` (the default) and `disable` map to pg's `enableChannelBinding`. pg can't insist on channel binding, so `require` (in Neon's URLs by default) uses it when offered and verifies the certificate instead: `sslmode=prefer` or `require` becomes `verify-full`, and `require` with no TLS or with `sslaccept=accept_invalid_certs` is refused (decision record 0013).
+  - `schema` goes to the adapter and the search_path; `connection_limit`, `connect_timeout`, `pool_timeout`, `socket_timeout` and the connection lifetimes go to the pool. pg-pool has one timeout for connecting and for waiting on a busy pool; it gets the longer of `connect_timeout` (default 5 s) and `pool_timeout` (default 10 s).
+  - It refuses `sslidentity`, `sslpassword`, `sslcert` without `sslkey`, and certificate files it can't read. It also refuses any parameter Prisma 6 didn't read (`statement_timeout`, `lock_timeout`, `port`…), since node-postgres would apply it, and a parameter given twice. The TLS files `sslrootcert`, `sslcert` and `sslkey` are allowed and take effect.
+- **The server queries the database before it listens** (`waitForDatabase()`): it retries every 2 s for up to 30 s, and stops at once on a TLS or authentication error, so a bad URL fails the deploy instead of every request. `bun run release` runs the same check (`src/scripts/check-database.ts`) before migrating; see Deploying.
+- **`$connect()` opens no connection** with a driver adapter. To check the database is reachable, run a query (``$queryRaw`SELECT 1` ``).
+- **`prisma.config.ts`** gives the CLI the schema, the migrations folder and the database URL (`DIRECT_DATABASE_URL`, else `DATABASE_URL`). The schema's `datasource` block has no URL.
+- **`.env`**: Prisma no longer loads it. Bun loads it for `bun run src/...`; `prisma.config.ts` (CLI) and `vitest.config.ts` (tests, which run on Node) load it with `process.loadEnvFile`. Variables already set win.
+- `prisma migrate dev` and `prisma db push` no longer run `prisma generate`; the `db:migrate` and `db:push` scripts do it after them.
+
 After changing `schema.graphql`, run `bun run codegen`. After changing `schema.prisma`, run `bun run db:generate` (and `bun run db:migrate` if schema changed).
+
+## Deploying
+
+`.github/workflows/deploy-backend.yml` runs `flyctl deploy` on each push to `main` that touches `backend/`, and when run by hand on `main`. CI's Docker check runs `bun run release` in the built image before it starts the server. `fly.toml` makes that deploy safe to fail (decision record 0014):
+
+- **`release_command = "bun run release"`** runs once, on a temporary machine with the new image and the app's secrets, before any machine is updated. It runs `src/scripts/check-database.ts` (the one script `.dockerignore` lets into the image), which builds the server's Prisma client from `DATABASE_URL` and queries the database, then `prisma migrate deploy`. If either fails, the deploy stops and every machine stays on the old release. `bun run start` only starts the server; it no longer migrates.
+- **`strategy = "canary"`** updates one existing machine alone, starts it and waits for its `/health` check before it updates the other, so a release that can't start stops the deploy with one machine still on the old release. That is what the first deploy with it did (run 49136227613). flyctl also created a separate canary machine, as Fly's docs describe, but never started it and then tried to destroy it. That deploy passed every check, so it doesn't show what flyctl does with a machine that fails one.
+
+Change a secret the server reads at startup, such as `DATABASE_URL`, with `fly secrets set --stage`, then run the Deploy Backend workflow on `main` (`gh workflow run deploy-backend.yml --ref main`). It builds and deploys `main` as merged, so the release command and the canary check the new value before any machine gets it. Don't run `fly deploy` from a checkout for this: it ships that working tree, unmerged changes included. A plain `fly secrets set` starts a deploy of its own, and Fly doesn't document whether that one runs them.
 
 ## Source Structure
 
 ```
 src/
 ├── __generated__/graphql.ts   — Generated GraphQL types (do not edit)
+├── __generated__/prisma/      — Generated Prisma client (do not edit; see Prisma)
 ├── index.ts                   — Server entry point
 ├── context.ts                 — GraphQL context (auth, Prisma client)
 ├── pubsub.ts                  — Pub/Sub for subscriptions
 ├── api/v1/                    — Public API for other services, authenticated with API keys (see docs/api.md)
 ├── attachments/               — Task attachment storage (S3 or a local folder) and GET /attachments/:id
 ├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
-├── db/                        — Prisma client init; task number allocation (task-number.ts)
+├── db/                        — Prisma client on the pg driver adapter (client.ts, create-prisma-client.ts); task number allocation (task-number.ts)
 ├── notifications/            — Notification emails: queue and batching sender (notification-email.ts), Resend client (mailer.ts)
 ├── mcp/
 │   ├── server.ts              — Remote MCP endpoint (`/mcp`, Streamable HTTP, OAuth or JWT auth)
@@ -100,7 +128,7 @@ src/
 │   ├── membership.ts          — Workspace membership
 │   ├── notification-settings.ts — The signed-in user's notification settings
 │   └── workspace.ts           — Workspace resolvers
-├── scripts/                   — Seed and backfill scripts
+├── scripts/                   — Seed and backfill scripts; check-database.ts (the release command's database check)
 └── webhooks/                  — GitHub webhook handlers; PR task link (pr-task-link.ts) and its page (task-link-page.ts)
 ```
 
@@ -109,6 +137,7 @@ src/
 - **Framework**: Vitest
 - **Pattern**: `*.test.ts` co-located next to source files
 - **Run**: `bun run test`
+- **Mocks**: Vitest clears every mock's calls before each test, so don't clear mocks in hooks, neither `vi.clearAllMocks()` nor `mockClear()` on one mock. Clearing keeps return values, implementations and `*Once` queues, so they carry over to later tests unless you reset them (`mockReset()`) or set them again. `vi.restoreAllMocks()` only restores `vi.spyOn` spies; it no longer resets `vi.fn()` mocks. A mock that code calls with `new` needs a `function` or `class` implementation (`vi.fn(function () { return {...}; })`); an arrow function throws "is not a constructor"
 - The OAuth browser test in `src/index.test.ts` drives Chrome through `playwright-core` (`channel: 'chrome'`, or `CHROME_PATH`). It is skipped locally when Chrome can't start, and fails in CI.
 
 ## Sign-in attempt limits

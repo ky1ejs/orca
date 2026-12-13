@@ -5,7 +5,10 @@ dist
 *.log
 *.test.ts
 *.test.tsx
-src/scripts/
+# Scripts stay out of the image, except the release command's database check.
+src/scripts/*
+!src/scripts/check-database.ts
+src/__generated__/
 eslint.config.js
 codegen.ts
 tsconfig.json

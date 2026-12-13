@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '../../__generated__/prisma/client.js';
 import type { PubSubLike } from '../../context.js';
 import { recordAuditEvent } from '../../audit/record-event.js';
 import { allocateTaskNumber } from '../../db/task-number.js';
@@ -157,7 +157,9 @@ async function createTask(
   const parsed = taskInputSchema.safeParse(parsedJson);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return apiError(400, 'invalid_request', `task.${issue.path.join('.')}: ${issue.message}`);
+    // An issue with the whole object, such as an unrecognized key, has an empty path.
+    const field = ['task', ...issue.path.map(String)].join('.');
+    return apiError(400, 'invalid_request', `${field}: ${issue.message}`);
   }
   const input = parsed.data;
   const externalUserRef = input.externalUserRef ?? null;

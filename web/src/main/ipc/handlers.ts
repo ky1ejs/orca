@@ -141,7 +141,7 @@ export function registerIpcHandlers(client: DaemonClient, connector: DaemonConne
 
   // ── Auth handlers (safeStorage stays in Electron, token pushed to daemon) ─
   ipcMain.handle(IPC_CHANNELS.AUTH_STORE_TOKEN, async (_event, token: string) => {
-    storeToken(token);
+    await storeToken(token);
     // Push token to daemon
     await client.request(DAEMON_METHODS.AUTH_SET_TOKEN, { token });
   });
@@ -151,7 +151,7 @@ export function registerIpcHandlers(client: DaemonClient, connector: DaemonConne
   });
 
   ipcMain.handle(IPC_CHANNELS.AUTH_CLEAR_TOKEN, async () => {
-    clearToken();
+    await clearToken();
     // Clear token in daemon
     await client.request(DAEMON_METHODS.AUTH_SET_TOKEN, { token: '' });
   });

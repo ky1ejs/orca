@@ -1,8 +1,10 @@
+import './graphql-dev-mode.js';
 import { createYoga, type Plugin } from 'graphql-yoga';
 import { GraphQLError, type DefinitionNode, type SelectionNode } from 'graphql';
 import { makeHandler, handleProtocols } from 'graphql-ws/use/bun';
 import { schema } from './schema/index.js';
 import { prisma } from './db/client.js';
+import { waitForDatabase } from './db/create-prisma-client.js';
 import { pubsub } from './pubsub.js';
 import { verifyJwt } from './auth/jwt.js';
 import { clientIpFromRequest } from './auth/sign-in-limiter.js';
@@ -131,6 +133,16 @@ const wsHandler = makeHandler({
     console.log(`ws:close code=${code ?? 'none'} reason=${reason ?? 'none'}`);
   },
 });
+
+// Nothing connects until the first query, so check the database now: a bad
+// DATABASE_URL, TLS or certificate setting stops the deploy here instead of
+// failing every request.
+try {
+  await waitForDatabase(prisma);
+} catch (err) {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+}
 
 const server = Bun.serve({
   port: PORT,

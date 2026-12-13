@@ -439,38 +439,44 @@ export const GitHubOAuthUrlQueryDocument = /* GraphQL */ `
   }
 `;
 
+export const ActivityConnectionFragmentDocument = /* GraphQL */ `
+  fragment ActivityConnection on AuditEventConnection {
+    edges {
+      node {
+        id
+        action
+        actorType
+        actor {
+          ... on User {
+            id
+            name
+          }
+          ... on SystemActor {
+            label
+          }
+        }
+        changes {
+          field
+          oldValue
+          newValue
+        }
+        createdAt
+      }
+      cursor
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+`;
+
 export const TaskActivityQueryDocument = /* GraphQL */ `
   query TaskActivity($taskId: ID!, $first: Int, $after: String) {
     task(id: $taskId) {
       id
       activity(first: $first, after: $after) {
-        edges {
-          node {
-            id
-            action
-            actorType
-            actor {
-              ... on User {
-                id
-                name
-              }
-              ... on SystemActor {
-                label
-              }
-            }
-            changes {
-              field
-              oldValue
-              newValue
-            }
-            createdAt
-          }
-          cursor
-        }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
+        ...ActivityConnection
       }
     }
   }
@@ -481,33 +487,7 @@ export const ProjectActivityQueryDocument = /* GraphQL */ `
     project(id: $projectId) {
       id
       activity(first: $first, after: $after) {
-        edges {
-          node {
-            id
-            action
-            actorType
-            actor {
-              ... on User {
-                id
-                name
-              }
-              ... on SystemActor {
-                label
-              }
-            }
-            changes {
-              field
-              oldValue
-              newValue
-            }
-            createdAt
-          }
-          cursor
-        }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
+        ...ActivityConnection
       }
     }
   }
@@ -518,33 +498,7 @@ export const InitiativeActivityQueryDocument = /* GraphQL */ `
     initiative(id: $initiativeId) {
       id
       activity(first: $first, after: $after) {
-        edges {
-          node {
-            id
-            action
-            actorType
-            actor {
-              ... on User {
-                id
-                name
-              }
-              ... on SystemActor {
-                label
-              }
-            }
-            changes {
-              field
-              oldValue
-              newValue
-            }
-            createdAt
-          }
-          cursor
-        }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
+        ...ActivityConnection
       }
     }
   }

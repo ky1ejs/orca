@@ -207,7 +207,7 @@ function setupDaemonEventForwarding(client: DaemonClient): void {
  * Push the auth token from safeStorage to the daemon.
  */
 async function pushTokenToDaemon(client: DaemonClient): Promise<void> {
-  const token = readToken();
+  const token = await readToken();
   if (token) {
     try {
       await client.request(DAEMON_METHODS.AUTH_SET_TOKEN, { token });

@@ -1,22 +1,14 @@
 {
   "entry": [
-    "src/main/index.ts",
-    "src/preload/index.ts",
-    "src/renderer/index.tsx",
     "src/daemon/index.ts",
     "scripts/*.mjs",
-    "electron.vite.config.ts",
     "src/**/*.test.{ts,tsx}",
     "src/renderer/types/*.d.ts",
     "src/renderer/graphql/*.ts",
     "e2e/*/main.tsx",
-    "e2e/phone/seed.ts",
-    "vite.e2e.config.ts"
+    "e2e/phone/seed.ts"
   ],
-  "project": ["src/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx}"],
-  "ignoreDependencies": [
-    "@graphql-typed-document-node/core",
-    "tailwindcss",
-    "@tailwindcss/typography"
-  ]
+  "project": ["src/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx}", "src/**/*.css"],
+  "ignoreDependencies": ["@graphql-typed-document-node/core"],
+  "ignoreBinaries": ["where"]
 }

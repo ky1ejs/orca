@@ -1,9 +1,9 @@
-import { Trash2, FilePlus } from 'lucide-react';
+import { Trash, FilePlus } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
   AuditAction,
   AuditActorType,
-  type AuditEventConnection,
+  type ActivityConnectionFragment,
 } from '../../graphql/__generated__/generated.js';
 import { Skeleton } from '../layout/Skeleton.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
@@ -11,7 +11,7 @@ import { STATUS_LABELS, PRIORITY_LABELS } from '../../utils/task-status.js';
 import { linkifyTaskIds } from '../../utils/linkifyTaskIds.js';
 import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 
-type ActivityEdge = AuditEventConnection['edges'][number];
+type ActivityEdge = ActivityConnectionFragment['edges'][number];
 type ActivityNode = ActivityEdge['node'];
 
 const ENUM_DISPLAY: Record<string, string> = { ...STATUS_LABELS, ...PRIORITY_LABELS };
@@ -102,7 +102,7 @@ function EventIcon({ action }: { action: AuditAction }) {
     case AuditAction.Created:
       return <FilePlus className={`${iconSize.xs} text-success`} />;
     case AuditAction.Archived:
-      return <Trash2 className={`${iconSize.xs} text-error`} />;
+      return <Trash className={`${iconSize.xs} text-error`} />;
     case AuditAction.Updated:
       return <div className="w-1.5 h-1.5 rounded-full bg-fg-faint" />;
   }

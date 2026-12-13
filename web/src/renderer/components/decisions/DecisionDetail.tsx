@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
   DecisionStatus,
@@ -17,6 +17,7 @@ import { useWorkspace } from '../../workspace/context.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
+import { CollapsibleContent } from '../shared/CollapsibleContent.js';
 import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 import { TaskLinkRow } from '../tasks/TaskLinkRow.js';
 import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
@@ -124,7 +125,9 @@ export function DecisionDetailContent({
         {decision.background && (
           <section>
             <TaskSectionHeading title="Background" />
-            <MarkdownRenderer content={decision.background} />
+            <CollapsibleContent key={decision.id} toggleClassName="mt-1">
+              <MarkdownRenderer content={decision.background} />
+            </CollapsibleContent>
           </section>
         )}
 
@@ -322,7 +325,7 @@ function OpenDecisionActions({
           onClick={() => void onAnswer(trimmed)}
           className={PRIMARY_BUTTON}
         >
-          {busy && <Loader2 className={`${iconSize.xs} animate-spin`} />}
+          {busy && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
           {chosen ? `Choose ${chosen}` : 'Record answer'}
         </button>
         <button type="button" onClick={onCancel} disabled={busy} className={SECONDARY_BUTTON}>
