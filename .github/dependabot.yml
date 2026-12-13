@@ -6,9 +6,9 @@
 # - Minor and patch bumps outside the families below are one pull request a
 #   week, covering both package directories.
 # - A family of packages that must move together (Prisma, GraphQL, GraphQL
-#   Code Generator, ESLint, zod, Vitest) has its own group for every update
-#   type, so it can pass CI in one go. Other majors come one pull request
-#   each, per directory.
+#   Code Generator, ESLint, zod, Vitest, Testing Library) has its own group
+#   for every update type, so it can pass CI in one go. Other majors come one
+#   pull request each, per directory.
 # - Security fixes get their own pull request and skip the cooldown, once
 #   Dependabot security updates are turned on in the repo's settings (they
 #   are off as of 2026-12-13, so these groups do nothing until then).
@@ -72,6 +72,12 @@ updates:
       vitest:
         patterns: [vitest, "@vitest/*"]
         group-by: dependency-name
+      # jest-dom and @testing-library/react each accept one major of
+      # @testing-library/dom, so the family moves together. jest-dom also
+      # accepts one Vitest major (8.x needs Vitest 5), so a Vitest major waits
+      # for a jest-dom release that supports it.
+      testing-library:
+        patterns: ["@testing-library/*"]
       security:
         applies-to: security-updates
         patterns: ["*"]
