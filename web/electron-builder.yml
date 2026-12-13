@@ -33,7 +33,8 @@ mac:
   # Set explicitly so an Electron upgrade can't change who can install Orca
   # without anyone deciding. Electron 44 and later support macOS 13 and later
   # (Electron's own Info.plist says 13.0); raise this when an upgrade raises
-  # Electron's minimum.
+  # Electron's minimum. The release copies it into latest-mac.yml, so a Mac
+  # below it isn't offered the update (.github/workflows/release.yml).
   minimumSystemVersion: '13.0'
   hardenedRuntime: true
   gatekeeperAssess: false
