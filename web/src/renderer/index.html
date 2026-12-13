@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- The page background, for browsers that paint their bars with it.
+         The app keeps both at the theme it shows (utils/theme-color.ts). -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f5f4" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e0e0e" />
     <meta http-equiv="Content-Security-Policy" content="__CSP_CONTENT__" />
     <title>Orca</title>
   </head>
