@@ -9,7 +9,7 @@ Prisma 7 removed the Rust query engine that Prisma 6 used to connect to the data
 
 ## Decision
 
-The backend connects through `@prisma/adapter-pg` (node-postgres), on `DATABASE_URL`, built in one place: `createPrismaClient()` in `backend/src/db/client.ts`. Migrations use `DIRECT_DATABASE_URL`, falling back to `DATABASE_URL`, from `backend/prisma.config.ts`. The client is generated into `backend/src/__generated__/prisma/` (git-ignored, as 0003 says) and imported from `__generated__/prisma/client.js`, never from `@prisma/client`. `prisma.config.ts` and `vitest.config.ts` load `backend/.env` with Node's `process.loadEnvFile` when it exists, so nothing new is needed to read it; variables already set win.
+The backend connects through `@prisma/adapter-pg` (node-postgres), on `DATABASE_URL`, built in one place: `createPrismaClient()` in `backend/src/db/create-prisma-client.ts`. `DATABASE_URL` keeps the meaning it had under Prisma 6: that function maps Prisma's own URL parameters and TLS semantics onto node-postgres and refuses the ones it can't honour, so an existing URL is not silently read another way. Migrations use `DIRECT_DATABASE_URL`, falling back to `DATABASE_URL`, from `backend/prisma.config.ts`. The client is generated into `backend/src/__generated__/prisma/` (git-ignored, as 0003 says) and imported from `__generated__/prisma/client.js`, never from `@prisma/client`. `prisma.config.ts` and `vitest.config.ts` load `backend/.env` with Node's `process.loadEnvFile` when it exists, so nothing new is needed to read it; variables already set win.
 
 ## Reason
 

@@ -8,7 +8,7 @@
  *
  * Usage: bun run src/scripts/backfill-workspaces.ts
  */
-import { createPrismaClient } from '../db/client.js';
+import { createPrismaClient } from '../db/create-prisma-client.js';
 
 const prisma = createPrismaClient();
 

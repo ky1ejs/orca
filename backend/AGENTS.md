@@ -68,7 +68,9 @@ Two codegen steps, both must be run after schema changes:
 Prisma 7, connected through the `@prisma/adapter-pg` driver adapter (decision record 0012).
 
 - **Import models, enums, `Prisma` and the `PrismaClient` type from `src/__generated__/prisma/client.js`** (a relative path), never from `@prisma/client`. `@prisma/client` is only the runtime the generated client loads, which is why `knip.json` ignores it.
-- **Get a client from `src/db/client.ts`**: the server shares `prisma`; scripts and tests that need their own call `createPrismaClient()`. Don't call `new PrismaClient()` directly: it needs the adapter.
+- **Get a client from `src/db/`**: the server shares `prisma` from `client.ts`, which builds it on import; scripts and tests that need their own call `createPrismaClient()` from `create-prisma-client.ts`, which builds nothing on import, so a script can check its environment first. Don't call `new PrismaClient()` directly: it needs the adapter.
+- **`DATABASE_URL` keeps its Prisma 6 meaning.** `prismaPgArgs()` in `create-prisma-client.ts` rewrites it for node-postgres: `sslmode=prefer|require` keep libpq semantics (encrypt, don't verify; `sslaccept=strict` verifies), `schema` goes to the adapter and the search_path, and `connection_limit`, `connect_timeout`, `pool_timeout`, `socket_timeout` and the connection lifetimes go to the pool. pg-pool has one timeout for connecting and for waiting on a busy pool; it gets the longer of `connect_timeout` (default 5 s) and `pool_timeout` (default 10 s). It refuses parameters node-postgres can't honour (`sslidentity`, `sslpassword`, `sslcert` without `sslkey`). With no `sslmode`, node-postgres doesn't use TLS, where Prisma 6 used it if the server offered it.
+- **`$connect()` opens no connection** with a driver adapter. To check the database is reachable, run a query (``$queryRaw`SELECT 1` ``).
 - **`prisma.config.ts`** gives the CLI the schema, the migrations folder and the database URL (`DIRECT_DATABASE_URL`, else `DATABASE_URL`). The schema's `datasource` block has no URL.
 - **`.env`**: Prisma no longer loads it. Bun loads it for `bun run src/...`; `prisma.config.ts` (CLI) and `vitest.config.ts` (tests, which run on Node) load it with `process.loadEnvFile`. Variables already set win.
 - `prisma migrate dev` and `prisma db push` no longer run `prisma generate`; the `db:migrate` and `db:push` scripts do it after them.
@@ -87,7 +89,7 @@ src/
 ├── api/v1/                    — Public API for other services, authenticated with API keys (see docs/api.md)
 ├── attachments/               — Task attachment storage (S3 or a local folder) and GET /attachments/:id
 ├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
-├── db/                        — Prisma client on the pg driver adapter (client.ts); task number allocation (task-number.ts)
+├── db/                        — Prisma client on the pg driver adapter (client.ts, create-prisma-client.ts); task number allocation (task-number.ts)
 ├── notifications/            — Notification emails: queue and batching sender (notification-email.ts), Resend client (mailer.ts)
 ├── mcp/
 │   ├── server.ts              — Remote MCP endpoint (`/mcp`, Streamable HTTP, OAuth or JWT auth)

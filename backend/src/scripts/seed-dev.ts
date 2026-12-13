@@ -1,5 +1,5 @@
 import type { PrismaClient } from '../__generated__/prisma/client.js';
-import { createPrismaClient } from '../db/client.js';
+import { createPrismaClient } from '../db/create-prisma-client.js';
 import { hashPassword } from '../auth/password.js';
 
 export const DEV_USER_EMAIL = 'dev@orca.local';

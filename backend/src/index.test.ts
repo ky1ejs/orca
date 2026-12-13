@@ -2,7 +2,7 @@ import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { createPrismaClient } from './db/client.js';
+import { createPrismaClient } from './db/create-prisma-client.js';
 import { chromium, type Browser } from 'playwright-core';
 import { resolve, dirname, join } from 'node:path';
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';

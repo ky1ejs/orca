@@ -14,7 +14,7 @@
  * `bun run dev-bootstrap`).
  */
 
-import { createPrismaClient } from '../db/client.js';
+import { createPrismaClient } from '../db/create-prisma-client.js';
 import { decodeJwt } from 'jose';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -123,7 +123,8 @@ async function main() {
   let user: { id: string; email: string };
   try {
     try {
-      await prisma.$connect();
+      // With a driver adapter, $connect() opens no connection, so run a query.
+      await prisma.$queryRaw`SELECT 1`;
     } catch (err) {
       fail(
         `Could not connect to Postgres at ${process.env.DATABASE_URL}.\n` +

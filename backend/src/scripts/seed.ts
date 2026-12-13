@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { createPrismaClient } from '../db/client.js';
+import { createPrismaClient } from '../db/create-prisma-client.js';
 import { hashPassword } from '../auth/password.js';
 
 const prisma = createPrismaClient();
