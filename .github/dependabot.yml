@@ -2,9 +2,7 @@
 # pins in bun.lock, the workflows and the Dockerfile keep moving. Rule: "Have
 # an update bot propose version bumps" (kstack engineering rules, any-tech.md,
 # Dependencies). Minor and patch bumps are grouped per package to keep the
-# number of pull requests down; majors come one at a time, except ESLint's,
-# which arrive with the plugins and configs built for them in one pull
-# request per package ("Group a framework's packages", github.md).
+# number of pull requests down; majors come one at a time.
 version: 2
 updates:
   - package-ecosystem: bun
@@ -14,15 +12,6 @@ updates:
     groups:
       backend-minor-and-patch:
         update-types: [minor, patch]
-      backend-eslint:
-        patterns:
-          - eslint
-          - "@eslint/*"
-          - typescript-eslint
-          - "@typescript-eslint/*"
-          - "eslint-plugin-*"
-          - globals
-        update-types: [major]
 
   - package-ecosystem: bun
     directory: /web
@@ -31,15 +20,6 @@ updates:
     groups:
       web-minor-and-patch:
         update-types: [minor, patch]
-      web-eslint:
-        patterns:
-          - eslint
-          - "@eslint/*"
-          - typescript-eslint
-          - "@typescript-eslint/*"
-          - "eslint-plugin-*"
-          - globals
-        update-types: [major]
 
   - package-ecosystem: github-actions
     directory: /
