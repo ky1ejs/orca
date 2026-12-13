@@ -29,9 +29,9 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "dataloader": "^2.2.3",
-    "graphql": "^16.10.0",
-    "graphql-ws": "^6.4.3",
-    "graphql-yoga": "^5.10.6",
+    "graphql": "17.1.0",
+    "graphql-ws": "6.4.3",
+    "graphql-yoga": "6.1.1",
     "jose": "^6.3.0",
     "prisma": "7.10.1",
     "zod": "4.6.7"

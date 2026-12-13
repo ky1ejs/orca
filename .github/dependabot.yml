@@ -5,10 +5,10 @@
 #
 # - Minor and patch bumps outside the families below are one pull request a
 #   week, covering both package directories.
-# - A family of packages that must move together (Prisma, GraphQL Code
-#   Generator, ESLint, zod, Vitest) has its own group for every update type,
-#   so it can pass CI in one go. Other majors come one pull request each, per
-#   directory.
+# - A family of packages that must move together (Prisma, GraphQL, GraphQL
+#   Code Generator, ESLint, zod, Vitest) has its own group for every update
+#   type, so it can pass CI in one go. Other majors come one pull request
+#   each, per directory.
 # - Security fixes get their own pull request and skip the cooldown, once
 #   Dependabot security updates are turned on in the repo's settings (they
 #   are off as of 2026-12-13, so these groups do nothing until then).
@@ -61,6 +61,11 @@ updates:
       zod:
         patterns: [zod]
         group-by: dependency-name
+      # graphql-yoga and graphql-ws peer on graphql, and Bun must load one
+      # graphql copy in each package, so a graphql major arrives with the
+      # server and client built for it.
+      graphql:
+        patterns: [graphql, graphql-yoga, graphql-ws, "@graphql-yoga/*"]
       # Both packages run their tests on Vitest, and a major changes how mocks
       # and hooks behave, so it lands in both at once. group-by makes it one
       # pull request for both directories (a major came as #280 and #290).
