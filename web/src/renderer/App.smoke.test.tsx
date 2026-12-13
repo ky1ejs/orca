@@ -11,6 +11,8 @@ const TEST_PORT = 4445;
 const TEST_JWT_SECRET = 'smoke-test-jwt-secret';
 let serverProcess: ChildProcess;
 let authToken: string;
+// Everything the backend writes to stdout, so the test can check its logs.
+let serverOutput = '';
 
 // Mock window.orca (normally provided by Electron preload)
 const mockOrca = {
@@ -159,10 +161,9 @@ describe('App smoke test', () => {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
 
-      let output = '';
       serverProcess.stdout!.on('data', (chunk: Buffer) => {
-        output += chunk.toString();
-        if (output.includes('Orca server running')) {
+        serverOutput += chunk.toString();
+        if (serverOutput.includes('Orca server running')) {
           resolve();
         }
       });
@@ -223,5 +224,15 @@ describe('App smoke test', () => {
     // Should show the welcome step of onboarding
     expect(screen.getByText('Welcome to Orca')).toBeInTheDocument();
     expect(screen.getByTestId('onboarding-get-started')).toBeInTheDocument();
-  }, 20000);
+
+    // The subscription WebSocket opened and the backend accepted its token.
+    // Onboarding renders over HTTP alone, so without this a socket that
+    // fails quietly would still pass.
+    await waitFor(
+      () => {
+        expect(serverOutput).toMatch(/ws:connect userId=\S+/);
+      },
+      { timeout: 10000 },
+    );
+  }, 30000);
 });
