@@ -1,6 +1,5 @@
 {
   "entry": ["src/scripts/*.ts"],
-  "project": ["src/**/*.ts"],
-  "ignoreBinaries": ["fly"],
-  "ignoreDependencies": ["@prisma/client"]
+  "project": ["src/**/*.ts", "prisma/**/*.prisma"],
+  "ignoreBinaries": ["fly"]
 }

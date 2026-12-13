@@ -68,7 +68,7 @@ Two codegen steps, both must be run after schema changes:
 
 Prisma 7, connected through the `@prisma/adapter-pg` driver adapter (decision record 0012).
 
-- **Import models, enums, `Prisma` and the `PrismaClient` type from `src/__generated__/prisma/client.js`** (a relative path), never from `@prisma/client`. `@prisma/client` is only the runtime the generated client loads, which is why `knip.json` ignores it.
+- **Import models, enums, `Prisma` and the `PrismaClient` type from `src/__generated__/prisma/client.js`** (a relative path), never from `@prisma/client`. `@prisma/client` is only the runtime the generated client loads; knip counts it as used from the schema's generator.
 - **Get a client from `src/db/`**: the server shares `prisma` from `client.ts`, which builds it on import; scripts and tests that need their own call `createPrismaClient()` from `create-prisma-client.ts`, which builds nothing on import, so a script can check its environment first. Don't call `new PrismaClient()` directly: it needs the adapter.
 - **`DATABASE_URL` keeps its Prisma 6 meaning, or the server stops at startup.** `prismaPgArgs()` in `create-prisma-client.ts` rewrites it for node-postgres and throws on anything it can't carry over:
   - `sslmode` is required unless the host is `localhost`, `127.0.0.1`, `::1` or a Unix socket: Prisma 6 used TLS when the server offered it and fell back to plaintext otherwise, which node-postgres can't do. Only `disable`, `prefer`, `require`, `verify-ca` (with `sslrootcert`) and `verify-full` are accepted. `prefer` and `require` keep libpq semantics (encrypt, don't verify; `sslaccept=strict` verifies), but `prefer` no longer falls back to plaintext. `verify-ca` and `verify-full` verify the certificate, which Prisma 6 didn't.

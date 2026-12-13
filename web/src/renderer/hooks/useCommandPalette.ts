@@ -3,7 +3,7 @@ import { useWorkspaceData } from '../workspace/workspace-data-context.js';
 import { fuzzyMatch, type SearchableItem } from '../utils/fuzzyMatch.js';
 import type { TaskStatus } from '../graphql/__generated__/generated.js';
 
-export interface TaskItem extends SearchableItem {
+interface TaskItem extends SearchableItem {
   type: 'task';
   displayId: string;
   status: TaskStatus;
@@ -11,11 +11,11 @@ export interface TaskItem extends SearchableItem {
   projectName?: string;
 }
 
-export interface ProjectItem extends SearchableItem {
+interface ProjectItem extends SearchableItem {
   type: 'project';
 }
 
-export interface InitiativeItem extends SearchableItem {
+interface InitiativeItem extends SearchableItem {
   type: 'initiative';
 }
 
@@ -28,7 +28,7 @@ export type ActionId =
   | 'members'
   | 'keyboard-shortcuts';
 
-export interface ActionItem extends SearchableItem {
+interface ActionItem extends SearchableItem {
   type: 'action';
   actionId: ActionId;
   shortcut?: string;
