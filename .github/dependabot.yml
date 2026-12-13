@@ -44,9 +44,11 @@ updates:
           - "@typescript-eslint/*"
           - "eslint-plugin-*"
           - globals
-      # The MCP tool manifest is generated from zod schemas, and the web
-      # parity test compares it with the web's copy, so zod moves on its own
-      # and the matching /web pull request merges with it.
+      # The MCP tool manifest is generated from zod schemas and the web
+      # parity test compares it with the web's copy, so both packages must be
+      # on one zod version (scripts/engineering/check-zod-pins.sh fails
+      # otherwise). zod gets its own pull request here and in /web; replace
+      # the pair with one that moves both, as docs/mcp.md says.
       backend-zod:
         patterns: [zod]
       backend-security:
@@ -56,8 +58,9 @@ updates:
         update-types: [minor, patch]
     ignore:
       # TypeScript 7.0 ships no compiler API, which typescript-eslint needs
-      # (its peer range is typescript <6.1.0); lint crashes on it. Lift when
-      # typescript-eslint's peer range includes typescript 7.
+      # (its peer range is typescript <6.1.0); lint crashes on it. knip 5's
+      # peer range also stops at <7 (knip 6 drops the peer). Lift when
+      # typescript-eslint allows 7 and knip is on 6 or later.
       - dependency-name: typescript
         versions: [">=7"]
 
@@ -87,8 +90,8 @@ updates:
       web-minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # Same reason as in /backend: typescript-eslint doesn't run on
-      # TypeScript 7.0 yet.
+      # Same reason as in /backend: typescript-eslint and knip 5 don't run
+      # on TypeScript 7.0.
       - dependency-name: typescript
         versions: [">=7"]
       # jsdom 30 and later need Node ^22.22.2 (their undici 8 needs 22.19+),
