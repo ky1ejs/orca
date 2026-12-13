@@ -73,7 +73,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "drizzle-kit": "^0.31.11",
     "electron": "45.6.1",
-    "electron-builder": "^25.1.8",
+    "electron-builder": "26.18.1",
     "electron-vite": "^5.0.0",
     "esbuild": "^0.28.2",
     "eslint": "10.16.0",
@@ -88,11 +88,5 @@
     "vite": "^7.3.8",
     "vitest": "5.1.2",
     "wonka": "^6.3.6"
-  },
-  "overrides": {
-    "node-gyp": "^12.4.0"
-  },
-  "patchedDependencies": {
-    "app-builder-lib@25.1.8": "patches/app-builder-lib@25.1.8.patch"
   }
 }
