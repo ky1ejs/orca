@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { ConfirmDeleteButton } from '../shared/ConfirmDeleteButton.js';
 
@@ -41,7 +41,7 @@ export function DetailHeader({
             onConfirm={onDelete}
             className="px-3 py-1.5 bg-error-muted hover:bg-error-strong text-error text-label-md rounded-md transition-colors inline-flex items-center"
           >
-            <Trash2 className={`${iconSize.sm} mr-1`} />
+            <Trash className={`${iconSize.sm} mr-1`} />
             Delete
           </ConfirmDeleteButton>
         </div>
