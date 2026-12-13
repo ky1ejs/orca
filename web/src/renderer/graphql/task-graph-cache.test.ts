@@ -110,14 +110,10 @@ interface Variables {
   subTasks?: SubTaskFields;
 }
 
-// urql sends queries as GET (variables in the URL) and mutations as POST.
-function requestOf(url: string, init?: RequestInit): { query: string; variables: Variables } {
-  if (init?.body) return JSON.parse(String(init.body));
-  const params = new URL(url).searchParams;
-  return {
-    query: params.get('query') ?? '',
-    variables: JSON.parse(params.get('variables') ?? '{}'),
-  };
+// The client sends every operation as POST, like the app's (client.test.ts
+// checks the app's client).
+function requestOf(init?: RequestInit): { query: string; variables: Variables } {
+  return JSON.parse(String(init?.body));
 }
 
 function respond(query: string, variables: Variables) {
@@ -147,8 +143,8 @@ function respond(query: string, variables: Variables) {
   return graph(variables.taskId!);
 }
 
-const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-  const { query, variables } = requestOf(url, init);
+const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+  const { query, variables } = requestOf(init);
   return new Response(JSON.stringify({ data: respond(query, variables) }), {
     headers: { 'content-type': 'application/json' },
   });
@@ -157,6 +153,7 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
 function makeClient() {
   return new Client({
     url: 'http://test/graphql',
+    preferGetMethod: false,
     exchanges: [
       cacheExchange({
         keys: taskGraphKeys,
