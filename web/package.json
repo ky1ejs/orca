@@ -78,7 +78,7 @@
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",
-    "jsdom": "^25.0.1",
+    "jsdom": "29.1.1",
     "knip": "^5.86.0",
     "prettier": "^3.5.3",
     "tailwindcss": "^4.1.0",
