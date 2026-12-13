@@ -1,6 +1,6 @@
 import { useState, memo } from 'react';
 import { useClient } from 'urql';
-import { Plus, Link2, Loader2 } from 'lucide-react';
+import { Plus, LinkHorizontal, LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
   type TaskQuery,
@@ -173,7 +173,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
       {showForm ? (
         <div className="mt-3">
           <div className="flex items-center gap-2">
-            <Link2 className={`${iconSize.sm} text-fg-faint flex-shrink-0`} />
+            <LinkHorizontal className={`${iconSize.sm} text-fg-faint flex-shrink-0`} />
             <select
               value={type}
               onChange={(e) => setType(e.target.value as TaskRelationshipType)}
@@ -202,7 +202,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
               disabled={creating || !targetDisplayId.trim()}
               className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 inline-flex items-center gap-1"
             >
-              {creating && <Loader2 className={`${iconSize.xs} animate-spin`} />}
+              {creating && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
               Add
             </button>
             <button

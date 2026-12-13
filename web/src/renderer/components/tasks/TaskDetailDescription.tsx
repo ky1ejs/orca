@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, memo } from 'react';
-import { Edit3 } from 'lucide-react';
+import { PenLine } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 import type { UpdateTaskInput } from '../../graphql/__generated__/generated.js';
@@ -129,7 +129,7 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
     >
       {isEmpty ? (
         <div className="flex items-center gap-2 text-fg-faint text-body-sm italic">
-          <Edit3 className={`${iconSize.sm} text-fg-faint`} />
+          <PenLine className={`${iconSize.sm} text-fg-faint`} />
           <span>Add a description...</span>
         </div>
       ) : (
