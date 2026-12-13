@@ -31,6 +31,12 @@ describe('taskInputSchema', () => {
   ])('rejects %s', (_name, input) => {
     expect(taskInputSchema.safeParse(input).success).toBe(false);
   });
+
+  it('counts the title in characters, not UTF-16 units', () => {
+    // Each emoji is two UTF-16 units, so this is 400 units but 200 characters.
+    expect(taskInputSchema.safeParse({ title: '\u{1F41B}'.repeat(200) }).success).toBe(true);
+    expect(taskInputSchema.safeParse({ title: '\u{1F41B}'.repeat(201) }).success).toBe(false);
+  });
 });
 
 describe('validateAttachment', () => {

@@ -1,6 +1,6 @@
 import { getSession } from '../../../daemon/sessions.js';
 
-export interface McpToolsLog {
+interface McpToolsLog {
   debug(msg: string): void;
   warn(msg: string): void;
 }

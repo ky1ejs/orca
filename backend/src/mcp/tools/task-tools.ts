@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import * as z from 'zod/v4';
+import * as z from 'zod';
 import { type McpToolsDeps, flagExternalTasks, toolError, toolSuccess } from './helpers.js';
 
 export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {

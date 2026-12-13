@@ -31,6 +31,48 @@ jobs:
       - name: Build Docker image
         run: docker build -t orca-api-ci backend/
 
+      # A DATABASE_URL the database refuses must fail the release command
+      # before it migrates, even though DIRECT_DATABASE_URL would work: that
+      # is what stops a deploy before any machine changes.
+      - name: Release command fails on a bad DATABASE_URL
+        run: |
+          set +e
+          OUTPUT=$(docker run --rm \
+            --network host \
+            -e DATABASE_URL=postgresql://postgres:wrong-password@localhost:5432/postgres \
+            -e DIRECT_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres \
+            orca-api-ci bun run release 2>&1)
+          STATUS=$?
+          set -e
+          echo "$OUTPUT"
+          if [ "$STATUS" -eq 0 ]; then
+            echo "The release command exited 0 with a bad DATABASE_URL"
+            exit 1
+          fi
+          # Bun adds the command line and an exit-code line; the check itself
+          # should print one line, its reason, as the server does.
+          REASON=$(echo "$OUTPUT" | grep -v -e '^\$ ' -e '^error: script ')
+          if [ "$(echo "$REASON" | grep -c .)" -ne 1 ] || ! echo "$REASON" | grep -q '^Could not query the database'; then
+            echo "The release command didn't fail with the database check's one-line reason"
+            exit 1
+          fi
+          MIGRATIONS=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 \
+            psql -h localhost -U postgres -d postgres -tAc "SELECT to_regclass('_prisma_migrations') IS NOT NULL")
+          if [ "$MIGRATIONS" != "f" ]; then
+            echo "Migrations ran despite the failed database check"
+            exit 1
+          fi
+
+      # The same command Fly runs before a deploy (release_command in
+      # backend/fly.toml): checks DATABASE_URL and the database, then migrates.
+      - name: Run release command
+        run: |
+          docker run --rm \
+            --network host \
+            -e DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres \
+            -e DIRECT_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres \
+            orca-api-ci bun run release
+
       - name: Start container
         run: |
           docker run -d --name orca-api \
@@ -60,8 +102,11 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"query":"mutation { login(email: \"ci@test.local\", password: \"test\") { token } }"}')
           echo "Response: $RESPONSE"
-          if echo "$RESPONSE" | grep -qE '"data"|"errors"'; then
-            echo "GraphQL endpoint is responding"
+          # No such user, so login must fail as UNAUTHENTICATED, which needs a
+          # query on the migrated users table. Any other error, such as a
+          # missing table, fails the check.
+          if echo "$RESPONSE" | grep -q '"code":"UNAUTHENTICATED"'; then
+            echo "GraphQL endpoint is responding and the database is migrated"
           else
             echo "Health check failed: unexpected response"
             exit 1
