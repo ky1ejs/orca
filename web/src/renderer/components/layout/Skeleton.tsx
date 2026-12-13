@@ -15,7 +15,7 @@ export function Skeleton({ className = '' }: SkeletonProps) {
 
 export function ProjectListSkeleton() {
   return (
-    <div className="p-6" data-testid="project-list-skeleton">
+    <div className="p-4 md:p-6" data-testid="project-list-skeleton">
       <div className="flex items-center justify-between mb-6">
         <Skeleton className="h-8 w-32" />
         <Skeleton className="h-8 w-28" />
@@ -34,11 +34,11 @@ export function ProjectListSkeleton() {
 
 export function ProjectDetailSkeleton() {
   return (
-    <div className="p-6" data-testid="project-detail-skeleton">
+    <div className="p-4 md:p-6" data-testid="project-detail-skeleton">
       <Skeleton className="h-4 w-24 mb-4" />
       <div className="mb-6">
         <Skeleton className="h-8 w-64 mb-2" />
-        <Skeleton className="h-4 w-96" />
+        <Skeleton className="h-4 w-96 max-w-full" />
       </div>
       <div className="space-y-2">
         <div className="flex items-center justify-between mb-4">

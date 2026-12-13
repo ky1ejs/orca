@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, Pencil, Trash2, Plus, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Plus, X } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
   useInitiative,
@@ -7,10 +7,11 @@ import {
   useArchiveInitiative,
   useCreateProject,
 } from '../../hooks/useGraphQL.js';
-import { useNavigation } from '../../navigation/context.js';
+import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
 import { ProjectDetailSkeleton } from '../layout/Skeleton.js';
 import { InitiativeActivityFeed } from '../activity/InitiativeActivityFeed.js';
+import { DetailHeader } from '../layout/DetailHeader.js';
 
 interface InitiativeDetailProps {
   initiativeId: string;
@@ -30,13 +31,19 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
   const [projectName, setProjectName] = useState('');
   const [projectDescription, setProjectDescription] = useState('');
 
+  // An initiative opened from its address has no name for the header until it loads.
+  const loadedName = data?.initiative?.name;
+  useNameCurrentPage(
+    useMemo(() => (loadedName ? { initiativeName: loadedName } : null), [loadedName]),
+  );
+
   if (fetching && !data) {
     return <ProjectDetailSkeleton />;
   }
 
   if (error) {
     return (
-      <div className="p-6 text-error">
+      <div className="p-4 md:p-6 text-error">
         <p>Error loading initiative: {error.message}</p>
       </div>
     );
@@ -49,7 +56,7 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
       return <ProjectDetailSkeleton />;
     }
     return (
-      <div className="p-6 text-fg-muted">
+      <div className="p-4 md:p-6 text-fg-muted">
         <p>Initiative not found.</p>
       </div>
     );
@@ -88,15 +95,7 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
   };
 
   return (
-    <div className="p-6">
-      <button
-        onClick={goToParent}
-        className="text-fg-muted hover:text-fg text-label-md mb-4 inline-flex items-center transition-colors"
-      >
-        <ArrowLeft className={`${iconSize.sm} mr-1`} />
-        Back to Initiatives
-      </button>
-
+    <div className="p-4 md:p-6">
       {editing ? (
         <div className="mb-6 p-4 bg-surface-secondary rounded-lg border border-edge">
           <div className="space-y-3">
@@ -130,35 +129,21 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
           </div>
         </div>
       ) : (
-        <div className="mb-6">
-          <div className="flex items-center justify-between">
-            <h1 className="text-heading-lg font-bold text-fg">{initiative.name}</h1>
-            <div className="flex gap-2">
-              <button
-                onClick={startEditing}
-                className="px-3 py-1.5 bg-surface-inset hover:bg-surface-hover text-fg text-label-md rounded-md transition-colors inline-flex items-center"
-              >
-                <Pencil className={`${iconSize.sm} mr-1`} />
-                Edit
-              </button>
-              <button
-                onClick={handleArchive}
-                className="px-3 py-1.5 bg-error-muted hover:bg-error-strong text-error text-label-md rounded-md transition-colors inline-flex items-center"
-              >
-                <Trash2 className={`${iconSize.sm} mr-1`} />
-                Delete
-              </button>
-            </div>
-          </div>
+        <DetailHeader
+          title={initiative.name}
+          onEdit={startEditing}
+          deleteQuestion="Delete this initiative?"
+          onDelete={handleArchive}
+        >
           {initiative.description && <p className="text-fg-muted mt-2">{initiative.description}</p>}
-        </div>
+        </DetailHeader>
       )}
 
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between gap-3 mb-4">
         <h2 className="text-heading-sm font-semibold text-fg-muted">Projects</h2>
         <button
           onClick={() => setShowCreateProject(!showCreateProject)}
-          className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors inline-flex items-center"
+          className="flex-shrink-0 whitespace-nowrap px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors inline-flex items-center"
         >
           {showCreateProject ? (
             <>

@@ -685,10 +685,12 @@ describe('TaskDetail', () => {
       expect(screen.queryByText(/Back to Test Project/)).not.toBeInTheDocument();
     });
 
-    it('delete calls goToParent', async () => {
+    it('asks before deleting, then calls goToParent', async () => {
       await importAndRender();
 
       fireEvent.click(screen.getByText('Delete Task'));
+      expect(mockArchiveTask).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
       await vi.waitFor(() => {
         expect(mockArchiveTask).toHaveBeenCalledWith('task-1');

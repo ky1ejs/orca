@@ -84,6 +84,8 @@ const PAGES = [
   ['home', '/acme', 'Relaunch the website'],
   ['projects', '/acme/projects', 'Support inbox'],
   ['my tasks', '/acme/my-tasks', 'My Tasks'],
+  ['decisions', '/acme/decisions', 'Waiting on you'],
+  ['decision', '/acme/decisions/ACME-D1', 'Keep until cleared'],
   ['task', '/acme/tasks/ACME-1', 'Customers drop off at this step.'],
   ['task graph', '/acme/tasks/ACME-1/graph', '2 links'],
   ['task with a long title', '/acme/tasks/ACME-8', 'Customers drop off at this step.'],
@@ -129,6 +131,10 @@ test('the menu reaches every kind of page', async ({ page }) => {
 
   await pick('My Tasks', /\/acme\/my-tasks$/);
   await pick('Relaunch the website', /\/acme\/initiatives\/[^/]+$/);
+  // The header names the page, and its back button replaces the page's own.
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(
+    'Relaunch the website',
+  );
   await pick('Support inbox', /\/acme\/projects\/[^/]+$/);
 
   // An initiative's projects are folded away under it.
@@ -191,4 +197,68 @@ test('a wide window keeps the sidebar and the full breadcrumb', async ({ page })
   await expect(
     page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Projects' }),
   ).toBeVisible();
+});
+
+/** Opens the Checkout project from the menu: its address holds a recorded ID. */
+async function openCheckout(page: Page) {
+  await page.goto(`${PHONE_ORIGIN}/acme`);
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const drawer = page.getByTestId('sidebar-drawer');
+  await drawer.getByRole('button', { name: 'Expand', exact: true }).first().click();
+  await drawer.getByRole('button', { name: /^Checkout/ }).click();
+  await expect(page.getByRole('grid', { name: 'Tasks' })).toBeVisible();
+}
+
+test('a task table shows each title in full, with its details under it', async ({ page }) => {
+  await openCheckout(page);
+  const row = page.getByRole('row').filter({ hasText: 'Show delivery dates before checkout' });
+  const title = row.getByRole('gridcell').filter({ hasText: 'Show delivery dates' });
+  // Not cut short: the title's text fits its box.
+  expect(
+    await title.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+    ),
+  ).toBe(true);
+  // The ID and label sit on a second line, under the title.
+  const titleBox = (await title.boundingBox())!;
+  const idBox = (await row.getByText('ACME-3').boundingBox())!;
+  expect(idBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
+  await expect(row.getByText('design')).toBeVisible();
+  // The table reaches the screen's edges, so its rows get the full width.
+  const grid = (await page.getByRole('grid', { name: 'Tasks' }).boundingBox())!;
+  expect(grid.x).toBe(0);
+  expect(grid.width).toBe(PHONE.width);
+  await expectNoSidewaysScroll(page);
+});
+
+test('My Tasks shows each task with its project', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/my-tasks`);
+  const row = page.getByRole('row').filter({ hasText: 'Pick the type scale' });
+  await expect(row.getByText('Design system')).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
+
+test('a new task can be added and cancelled without a keyboard', async ({ page }) => {
+  await openCheckout(page);
+  await page.getByRole('button', { name: 'Add task to Todo' }).click();
+  await expect(page.getByPlaceholder('Task title')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add task', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByPlaceholder('Task title')).toBeHidden();
+});
+
+test('delete asks first, so one tap deletes nothing', async ({ page }) => {
+  await openCheckout(page);
+  await page.getByRole('button', { name: 'Delete' }).click();
+  // Nothing was sent: the recording has no delete, so one would fail the test.
+  const question = page.getByRole('group', { name: 'Delete this project?' });
+  await expect(question).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toBeHidden();
+});
+
+test('settings opened from their address show the workspace', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/settings/general`);
+  await expect(page.locator('main input').first()).toHaveValue('Acme');
 });

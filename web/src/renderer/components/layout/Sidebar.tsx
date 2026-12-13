@@ -417,7 +417,13 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
                   return (
                     <li key={initiative.id}>
                       <button
-                        onClick={() => navigate({ view: 'initiative', id: initiative.id })}
+                        onClick={() =>
+                          navigate({
+                            view: 'initiative',
+                            id: initiative.id,
+                            initiativeName: initiative.name,
+                          })
+                        }
                         className={`w-full flex items-center px-2 py-1.5 touch:py-3 text-body-sm rounded transition-colors text-left ${
                           isActive
                             ? 'bg-surface-inset text-fg'

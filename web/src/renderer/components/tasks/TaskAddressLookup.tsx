@@ -29,14 +29,14 @@ export function TaskAddressLookup({ displayId }: { displayId: string }) {
 
   if (error) {
     return (
-      <div className="p-6 text-error">
+      <div className="p-4 md:p-6 text-error">
         <p>Error loading task: {error.message}</p>
       </div>
     );
   }
   if (!workspaceId || fetching || task) return <TaskDetailSkeleton />;
   return (
-    <div className="p-6 text-fg-muted" data-testid="task-address-not-found">
+    <div className="p-4 md:p-6 text-fg-muted" data-testid="task-address-not-found">
       <p>
         {displayId} isn't in {currentWorkspace?.name ?? 'this workspace'}.
       </p>

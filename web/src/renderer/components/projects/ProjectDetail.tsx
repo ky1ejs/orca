@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
-import { iconSize } from '../../tokens/icon-size.js';
 import { useProject, useUpdateProject, useArchiveProject } from '../../hooks/useGraphQL.js';
 import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { TaskTable } from '../tasks/TaskTable.js';
 import { ProjectDetailSkeleton } from '../layout/Skeleton.js';
 import { ProjectActivityFeed } from '../activity/ProjectActivityFeed.js';
+import { DetailHeader } from '../layout/DetailHeader.js';
 
 interface ProjectDetailProps {
   projectId: string;
@@ -36,7 +35,7 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
 
   if (error) {
     return (
-      <div className="p-6 text-error">
+      <div className="p-4 md:p-6 text-error">
         <p>Error loading project: {error.message}</p>
       </div>
     );
@@ -49,7 +48,7 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
       return <ProjectDetailSkeleton />;
     }
     return (
-      <div className="p-6 text-fg-muted">
+      <div className="p-4 md:p-6 text-fg-muted">
         <p>Project not found.</p>
       </div>
     );
@@ -81,7 +80,7 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
   };
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       {editing ? (
         <div className="mb-6 p-4 bg-surface-raised rounded-lg border border-edge">
           <div className="space-y-3">
@@ -134,49 +133,36 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
           </div>
         </div>
       ) : (
-        <div className="mb-6">
-          <div className="flex items-center justify-between">
-            <h1 className="text-heading-lg font-bold text-fg">{project.name}</h1>
-            <div className="flex gap-2">
-              <button
-                onClick={startEditing}
-                className="px-3 py-1.5 bg-surface-hover hover:bg-surface-hover text-fg text-label-md rounded-md transition-colors inline-flex items-center"
-              >
-                <Pencil className={`${iconSize.sm} mr-1`} />
-                Edit
-              </button>
-              <button
-                onClick={handleArchive}
-                className="px-3 py-1.5 bg-error-muted hover:bg-error-strong text-error text-label-md rounded-md transition-colors inline-flex items-center"
-              >
-                <Trash2 className={`${iconSize.sm} mr-1`} />
-                Delete
-              </button>
-            </div>
-          </div>
+        <DetailHeader
+          title={project.name}
+          onEdit={startEditing}
+          deleteQuestion="Delete this project?"
+          onDelete={handleArchive}
+        >
           {project.description && <p className="text-fg-muted mt-2">{project.description}</p>}
           {project.defaultDirectory && (
-            <p className="text-fg-faint text-body-sm font-mono mt-2">{project.defaultDirectory}</p>
+            <p className="text-fg-faint text-body-sm font-mono mt-2 break-all">
+              {project.defaultDirectory}
+            </p>
           )}
           {project.initiative && (
             <p className="text-fg-faint text-body-sm mt-2">Initiative: {project.initiative.name}</p>
           )}
-        </div>
+        </DetailHeader>
       )}
 
       <TaskTable
         projectId={projectId}
         tasks={project.tasks}
-        onTaskClick={(taskId) => {
-          const task = project.tasks.find((t) => t.id === taskId);
+        onTaskClick={(task) =>
           navigate({
             view: 'task',
-            id: taskId,
+            id: task.id,
             projectId,
             projectName: project.name,
-            taskName: task?.title,
-          });
-        }}
+            taskName: task.title,
+          })
+        }
       />
 
       <div className="mt-6">

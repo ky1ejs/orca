@@ -10,6 +10,7 @@ import { useHasVscode } from '../../hooks/useHasVscode.js';
 import { usePlatform } from '../../platform/usePlatform.js';
 import { WorktreeSafetyBadge } from '../shared/WorktreeSafetyBadge.js';
 import { RemoveWorktreeModal } from '../shared/RemoveWorktreeModal.js';
+import { ConfirmDeleteButton } from '../shared/ConfirmDeleteButton.js';
 import { PropertyRow } from './PropertyRow.js';
 import { StatusChip } from './StatusChip.js';
 import { PriorityChip } from './PriorityChip.js';
@@ -249,13 +250,14 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
           )}
         </div>
 
-        <button
-          onClick={handleArchive}
+        <ConfirmDeleteButton
+          question="Delete this task?"
+          onConfirm={handleArchive}
           className="tap-target inline-flex items-center gap-1 text-error hover:bg-error-muted/60 text-label-sm px-2 py-1 -mx-2 rounded-md transition-colors"
         >
           <Trash2 className={iconSize.xs} />
           Delete Task
-        </button>
+        </ConfirmDeleteButton>
       </div>
     </div>
   );

@@ -34,7 +34,7 @@ export function InitiativeList() {
 
   if (error) {
     return (
-      <div className="p-6 text-error">
+      <div className="p-4 md:p-6 text-error">
         <p>Error loading workspace: {error.message}</p>
       </div>
     );
@@ -43,12 +43,12 @@ export function InitiativeList() {
   const standaloneProjects = allProjects.filter((p) => !p.initiativeId);
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-heading-lg font-bold text-fg">Initiatives & Projects</h1>
+    <div className="p-4 md:p-6">
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <h1 className="min-w-0 text-heading-lg font-bold text-fg">Initiatives & Projects</h1>
         <button
           onClick={() => setShowCreate(!showCreate)}
-          className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors inline-flex items-center"
+          className="flex-shrink-0 whitespace-nowrap px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors inline-flex items-center"
         >
           {showCreate ? (
             <>
@@ -101,7 +101,13 @@ export function InitiativeList() {
             {initiatives.map((initiative) => (
               <button
                 key={initiative.id}
-                onClick={() => navigate({ view: 'initiative', id: initiative.id })}
+                onClick={() =>
+                  navigate({
+                    view: 'initiative',
+                    id: initiative.id,
+                    initiativeName: initiative.name,
+                  })
+                }
                 className="w-full text-left p-4 bg-surface-secondary hover:bg-surface-hover rounded-lg border border-edge transition-colors"
               >
                 <h3 className="text-fg font-medium">{initiative.name}</h3>

@@ -105,6 +105,9 @@ const titles = [
   'A task with a very long title that keeps going so we can see how it wraps on a narrow phone screen',
   'Tag messages by topic',
 ];
+const { me } = await run<{ me: { id: string } }>('{ me { id } }', {});
+// Assigned to Sam, so My Tasks has rows from more than one project.
+const assignedToSam = new Set([0, 1, 4, 7]);
 const taskIds: string[] = [];
 for (const [index, title] of titles.entries()) {
   const { createTask } = await run<{ createTask: { id: string } }>(
@@ -118,6 +121,7 @@ for (const [index, title] of titles.entries()) {
         projectId: projectIds[Math.floor(index / 3) % projectIds.length],
         workspaceId: workspace.id,
         labelIds: [labelIds[index % labelIds.length]],
+        ...(assignedToSam.has(index) ? { assigneeId: me.id } : {}),
       },
     },
   );
@@ -140,6 +144,30 @@ for (const [source, target, type] of [
     'mutation($i: CreateTaskRelationshipInput!) { createTaskRelationship(input: $i) { id } }',
     { i: { sourceTaskId: taskIds[source], targetTaskId: taskIds[target], type } },
   );
+}
+
+for (const decision of [
+  {
+    question: 'Should saved carts expire after 30 days or be kept until the customer clears them?',
+    background: 'Kept carts use storage, and old prices in them confuse customers.',
+    options: [
+      {
+        title: 'Expire after 30 days',
+        consequence: 'Less storage; returning customers lose items.',
+      },
+      { title: 'Keep until cleared', consequence: 'Prices are checked again at checkout.' },
+    ],
+    recommendedOption: 'B',
+    recommendationReason: 'Customers come back to carts weeks later.',
+    askerType: 'AGENT',
+    askerName: 'Checkout loop',
+    blockedTaskIds: [taskIds[0]],
+  },
+  { question: 'Which payment provider do we start with?' },
+]) {
+  await run('mutation($i: CreateDecisionInput!) { createDecision(input: $i) { id } }', {
+    i: { workspaceId: workspace.id, deciderId: me.id, ...decision },
+  });
 }
 
 console.log(token);

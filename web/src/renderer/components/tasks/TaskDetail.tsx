@@ -197,7 +197,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
 
   if (error) {
     return (
-      <div className="p-6 text-error">
+      <div className="p-4 md:p-6 text-error">
         <p>Error loading task: {error.message}</p>
       </div>
     );
@@ -208,7 +208,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
       return <TaskDetailSkeleton />;
     }
     return (
-      <div className="p-6 text-fg-muted">
+      <div className="p-4 md:p-6 text-fg-muted">
         <p>Task not found.</p>
       </div>
     );

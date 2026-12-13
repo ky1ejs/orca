@@ -124,7 +124,7 @@ describe('TaskTable', () => {
     const handler = vi.fn();
     render(<TaskTable projectId="p1" tasks={mockTasks} onTaskClick={handler} />);
     fireEvent.click(screen.getByText('In progress task'));
-    expect(handler).toHaveBeenCalledWith('1');
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }));
   });
 
   it('has a grid role with aria-label', () => {

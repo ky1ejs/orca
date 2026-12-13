@@ -43,10 +43,12 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
 
   if (!decision) {
     if (fetching || (!data && !error)) {
-      return <div className="px-6 text-body-sm text-fg-faint">Loading decision…</div>;
+      return (
+        <div className="px-4 max-md:pt-4 md:px-6 text-body-sm text-fg-faint">Loading decision…</div>
+      );
     }
     return (
-      <div className="px-6 text-body-sm text-error" role="alert">
+      <div className="px-4 max-md:pt-4 md:px-6 text-body-sm text-error" role="alert">
         {error ? `Couldn't load decision: ${error.message}` : 'Decision not found.'}
       </div>
     );
@@ -96,7 +98,7 @@ export function DecisionDetailContent({
   const canChoose = isOpen && isDecider && decision.options.length > 0;
 
   return (
-    <div className="px-6 pb-10 max-w-3xl" data-testid="decision-detail">
+    <div className="px-4 max-md:pt-4 md:px-6 pb-10 max-w-3xl" data-testid="decision-detail">
       <div className="flex items-center gap-2 mb-2">
         <span className="text-fg-muted font-mono text-code">{decision.displayId}</span>
         <DecisionStatusBadge status={decision.status} />
