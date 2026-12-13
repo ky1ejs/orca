@@ -5,8 +5,8 @@ generator client {
   output   = "../src/__generated__/prisma"
 }
 
-// Connection URLs live in prisma.config.ts (migrations) and src/db/client.ts
-// (the app's driver adapter).
+// Connection URLs live in prisma.config.ts (migrations) and
+// src/db/create-prisma-client.ts (the app's driver adapter).
 datasource db {
   provider = "postgresql"
 }

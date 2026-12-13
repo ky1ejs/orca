@@ -1,3 +1,4 @@
+import { accessSync, constants } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../__generated__/prisma/client.js';
 
@@ -24,6 +25,7 @@ const PRISMA_ONLY_PARAMS = [
   'max_connection_lifetime',
   'max_idle_connection_lifetime',
   'sslaccept',
+  'channel_binding',
   // The adapter doesn't cache prepared statements (no statementNameGenerator),
   // which is all these two changed, so they are safe to drop.
   'pgbouncer',
@@ -35,28 +37,58 @@ const UNSUPPORTED_PARAMS: Record<string, string> = {
   sslpassword: 'node-postgres takes no PKCS#12 identity; use sslcert and sslkey (PEM) instead',
 };
 
-function seconds(url: URL, name: string, fallback?: number): number | undefined {
+const SSL_MODES = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
+
+// Hosts where a URL without sslmode may connect in plaintext: local
+// development, CI and the Docker health check all reach Postgres here.
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+
+function wholeNumber(url: URL, name: string, unit: string, fallback?: number): number | undefined {
   const raw = url.searchParams.get(name);
   if (raw === null) return fallback;
   if (!/^\d+$/.test(raw)) {
-    throw new Error(`DATABASE_URL: ${name} must be a whole number of seconds, got "${raw}"`);
+    throw new Error(`DATABASE_URL: ${name} must be a whole number${unit}, got "${raw}"`);
   }
   return Number(raw);
 }
 
+const seconds = (url: URL, name: string, fallback?: number) =>
+  wholeNumber(url, name, ' of seconds', fallback);
+
+/** The host node-postgres connects to: the `host` parameter wins over the URL's host. */
+function effectiveHost(url: URL): string {
+  return (
+    url.searchParams.get('host') ?? decodeURIComponent(url.hostname).replace(/^\[(.+)\]$/, '$1')
+  );
+}
+
+function isLocalHost(host: string): boolean {
+  // A host starting with / is a Unix socket directory.
+  return LOOPBACK_HOSTS.has(host.toLowerCase()) || host.startsWith('/');
+}
+
 /**
  * Turns a DATABASE_URL written for Prisma 6's engine into the arguments for
- * `new PrismaPg(...)`, so the URL keeps its meaning on node-postgres:
+ * `new PrismaPg(...)`. The URL keeps its Prisma 6 meaning, or this throws so
+ * the server stops at startup:
  *
+ * - `sslmode` must be set unless the host is loopback or a Unix socket.
+ *   Prisma 6 used TLS when the server offered it; node-postgres either
+ *   always or never uses it, so the URL has to say which.
  * - `sslmode=prefer|require` keep libpq's meaning (encrypt, don't verify the
  *   certificate), which Prisma 6 used; node-postgres alone reads them as
  *   `verify-full`. `sslaccept=strict` asks for verification, as it did.
+ *   `verify-ca` and `verify-full`, which Prisma 6 read as `prefer`, now
+ *   verify, as they ask.
+ * - `channel_binding=prefer` (Prisma 6's default) uses channel binding when
+ *   the server offers it. node-postgres can't insist on it, so `require` is
+ *   refused.
  * - `schema` goes to the adapter, which qualifies table names, and to the
  *   connection's search_path, which raw SQL uses.
  * - `connection_limit`, the timeouts and connection lifetimes go to the pool.
  *
- * Throws on a parameter node-postgres can't honour, so a bad URL fails at
- * startup and not on the first query.
+ * A certificate or TLS problem only shows when a connection opens, so the
+ * server also runs `waitForDatabase()` before it listens.
  */
 export function prismaPgArgs(databaseUrl: string): [PoolConfig, AdapterOptions] {
   let url: URL;
@@ -77,6 +109,16 @@ export function prismaPgArgs(databaseUrl: string): [PoolConfig, AdapterOptions] 
         'node-postgres reads it as a client certificate. Use sslrootcert for the CA.',
     );
   }
+  // node-postgres reads these files when a connection opens; check them now.
+  for (const name of ['sslrootcert', 'sslcert', 'sslkey']) {
+    const path = url.searchParams.get(name);
+    if (path === null) continue;
+    try {
+      accessSync(path, constants.R_OK);
+    } catch {
+      throw new Error(`DATABASE_URL: ${name} file "${path}" can't be read`);
+    }
+  }
 
   const pool: PoolConfig = {};
   const adapter: AdapterOptions = {};
@@ -92,7 +134,7 @@ export function prismaPgArgs(databaseUrl: string): [PoolConfig, AdapterOptions] 
     url.searchParams.set('options', options ? `${options} ${searchPath}` : searchPath);
   }
 
-  const connectionLimit = seconds(url, 'connection_limit');
+  const connectionLimit = wholeNumber(url, 'connection_limit', '');
   if (connectionLimit !== undefined) {
     if (connectionLimit === 0) throw new Error('DATABASE_URL: connection_limit must be at least 1');
     pool.max = connectionLimit;
@@ -111,22 +153,76 @@ export function prismaPgArgs(databaseUrl: string): [PoolConfig, AdapterOptions] 
   const maxIdle = seconds(url, 'max_idle_connection_lifetime');
   if (maxIdle !== undefined) pool.idleTimeoutMillis = maxIdle * 1000;
 
+  applyTls(url);
+
+  // Prisma 6 used channel binding when the server offered it unless the URL
+  // said channel_binding=disable.
+  const channelBinding = url.searchParams.get('channel_binding') ?? 'prefer';
+  if (channelBinding === 'require') {
+    throw new Error(
+      'DATABASE_URL: channel_binding=require is not supported: node-postgres uses channel ' +
+        "binding when the server offers it but can't refuse a server that doesn't. To keep " +
+        'protection against a man in the middle, verify the certificate with ' +
+        'sslmode=verify-full and use channel_binding=prefer.',
+    );
+  }
+  if (channelBinding !== 'prefer' && channelBinding !== 'disable') {
+    throw new Error(
+      `DATABASE_URL: channel_binding must be prefer, disable or require, got "${channelBinding}"`,
+    );
+  }
+  pool.enableChannelBinding = channelBinding === 'prefer';
+
+  for (const name of PRISMA_ONLY_PARAMS) url.searchParams.delete(name);
+  pool.connectionString = url.toString();
+  return [pool, adapter];
+}
+
+/** Checks sslmode and sslaccept and rewrites them for node-postgres. */
+function applyTls(url: URL): void {
+  const sslmode = url.searchParams.get('sslmode');
+  if (sslmode === null) {
+    if (isLocalHost(effectiveHost(url))) return;
+    throw new Error(
+      'DATABASE_URL has no sslmode. Prisma 6 used TLS when the server offered it; ' +
+        'node-postgres connects in plaintext. Add sslmode=require to encrypt ' +
+        '(sslmode=verify-full to also verify the certificate), or sslmode=disable ' +
+        'if the connection must not use TLS.',
+    );
+  }
+  if (!SSL_MODES.includes(sslmode)) {
+    throw new Error(
+      `DATABASE_URL: sslmode must be one of ${SSL_MODES.join(', ')}, got "${sslmode}". ` +
+        'Prisma 6 read any other value as prefer.',
+    );
+  }
+
   const sslaccept = url.searchParams.get('sslaccept');
   if (sslaccept !== null && sslaccept !== 'strict' && sslaccept !== 'accept_invalid_certs') {
     throw new Error(
       `DATABASE_URL: sslaccept must be strict or accept_invalid_certs, got "${sslaccept}"`,
     );
   }
-  const sslmode = url.searchParams.get('sslmode');
-  if (sslmode === 'prefer' || sslmode === 'require') {
-    if (sslaccept === 'strict') url.searchParams.set('sslmode', 'verify-full');
-    else if (!url.searchParams.has('uselibpqcompat'))
-      url.searchParams.set('uselibpqcompat', 'true');
+  const verifies = sslmode === 'verify-ca' || sslmode === 'verify-full';
+  if (verifies && sslaccept === 'accept_invalid_certs') {
+    throw new Error(
+      `DATABASE_URL: sslmode=${sslmode} verifies the certificate, which ` +
+        'sslaccept=accept_invalid_certs contradicts. Use sslmode=require to skip verification.',
+    );
   }
-
-  for (const name of PRISMA_ONLY_PARAMS) url.searchParams.delete(name);
-  pool.connectionString = url.toString();
-  return [pool, adapter];
+  if (sslmode === 'verify-ca' && !url.searchParams.has('sslrootcert')) {
+    throw new Error(
+      'DATABASE_URL: sslmode=verify-ca needs sslrootcert, the CA to check the certificate ' +
+        'against. Use sslmode=verify-full for a certificate from a public CA.',
+    );
+  }
+  if ((sslmode === 'prefer' || sslmode === 'require') && sslaccept === 'strict') {
+    url.searchParams.set('sslmode', 'verify-full');
+    return;
+  }
+  // libpq semantics: prefer and require encrypt without verifying, verify-ca
+  // checks the chain but not the host name.
+  if (!url.searchParams.has('uselibpqcompat')) url.searchParams.set('uselibpqcompat', 'true');
 }
 
 /**
@@ -139,4 +235,61 @@ export function createPrismaClient(): PrismaClient {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error('DATABASE_URL is not set');
   return new PrismaClient({ adapter: new PrismaPg(...prismaPgArgs(databaseUrl)) });
+}
+
+interface Queryable {
+  $queryRaw(query: TemplateStringsArray, ...values: unknown[]): PromiseLike<unknown>;
+}
+
+// How long the server keeps trying the database before it gives up at
+// startup, and how long it waits between tries. Each try can itself take up
+// to the pool's connection timeout (10 s by default).
+const DATABASE_STARTUP_TIMEOUT_MS = 30_000;
+const DATABASE_STARTUP_RETRY_MS = 2_000;
+
+// Driver errors that waiting won't fix, so startup stops at once.
+const PERMANENT_ERROR_KINDS = new Set(['TlsConnectionError', 'AuthenticationFailed']);
+
+/** The driver's own message, without Prisma's "Invalid invocation" preamble, and whether a retry could help. */
+function describeDatabaseError(err: unknown): { message: string; permanent: boolean } {
+  const raw = err instanceof Error ? err.message : String(err);
+  const message = /Message: `(.*)`\s*$/s.exec(raw)?.[1] ?? raw.trim();
+  const kind = (err as { meta?: { driverAdapterError?: { cause?: { kind?: unknown } } } })?.meta
+    ?.driverAdapterError?.cause?.kind;
+  return { message, permanent: typeof kind === 'string' && PERMANENT_ERROR_KINDS.has(kind) };
+}
+
+/**
+ * Runs `SELECT 1` until it succeeds, retrying for up to 30 s so a database
+ * that is briefly unavailable during a deploy doesn't stop the server. With a
+ * driver adapter nothing connects until the first query, so without this a
+ * TLS, certificate or password problem would only show on the first request;
+ * those stop startup at once, without retrying. Throws with the last error.
+ */
+export async function waitForDatabase(
+  client: Queryable,
+  {
+    timeoutMs = DATABASE_STARTUP_TIMEOUT_MS,
+    retryMs = DATABASE_STARTUP_RETRY_MS,
+    log = console.warn,
+  }: { timeoutMs?: number; retryMs?: number; log?: (message: string) => void } = {},
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await client.$queryRaw`SELECT 1`;
+      return;
+    } catch (err) {
+      const { message, permanent } = describeDatabaseError(err);
+      if (permanent || Date.now() + retryMs >= deadline) {
+        throw new Error(
+          `Could not query the database (${attempt} ${attempt === 1 ? 'try' : 'tries'}): ${message}. ` +
+            "Check DATABASE_URL's host, credentials, sslmode and certificate settings.",
+          { cause: err },
+        );
+      }
+      log(`Database not reachable (try ${attempt}): ${message}. Retrying in ${retryMs} ms`);
+      await new Promise((resolve) => setTimeout(resolve, retryMs));
+    }
+  }
 }
