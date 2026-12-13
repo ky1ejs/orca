@@ -16,7 +16,7 @@ On 2026-12-13 the Prisma 7 release refused production's `DATABASE_URL` at startu
 
 ## Reason
 
-The release command catches a bad `DATABASE_URL` or an unreachable database before any machine changes, which is the failure that happened, and it runs migrations once per deploy instead of once per machine. The canary catches any other release that can't start, such as a missing environment variable or a crash on boot, before the existing machines, running or stopped, get it. Blue-green would also leave the old machines serving, but it boots a new machine beside every existing one; one canary is enough for two machines. Fly doesn't document whether the deploy that a plain `fly secrets set` starts runs either of them, so `backend/AGENTS.md` says to stage a changed secret and deploy.
+The release command catches a bad `DATABASE_URL` or an unreachable database before any machine changes, which is the failure that happened, and it runs migrations once per deploy instead of once per machine. The canary catches any other release that can't start, such as a missing environment variable or a crash on boot, before the existing machines, running or stopped, get it. Blue-green would also leave the old machines serving, but it boots a new machine beside every existing one; one canary is enough for two machines. Fly doesn't document whether the deploy that a plain `fly secrets set` starts runs either of them, so `backend/AGENTS.md` says to stage a changed secret and then run the deploy workflow on `main`, which can now be run by hand. CI's Docker check runs the release command in the built image, so it is tested before it reaches production.
 
 ## Would reopen it
 
