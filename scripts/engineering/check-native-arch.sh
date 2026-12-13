@@ -4,10 +4,11 @@
 # build/Release folder is built for another architecture. Checks .node
 # modules and helper executables such as node-pty's spawn-helper.
 #
-#   scripts/engineering/check-native-arch.sh x64 web/node_modules/better-sqlite3 web/node_modules/node-pty
+#   scripts/engineering/check-native-arch.sh x64 web/node_modules/node-pty
 #
 # Packages' prebuilds/ folders hold one binary per platform on purpose, so
-# they're skipped. macOS only (uses lipo).
+# they're skipped; check-sqlite-prebuild.sh checks the one better-sqlite3
+# loads. macOS only (uses lipo).
 
 set -euo pipefail
 
