@@ -1,6 +1,18 @@
 app = "orca-api"
 primary_region = "iad"
 
+[deploy]
+# Runs once per deploy, on a temporary machine with the new image and the
+# app's secrets, before any machine is touched: it checks DATABASE_URL the
+# way the server will, queries the database, then runs migrations. A
+# non-zero exit stops the deploy.
+release_command = "bun run release"
+# Boots one new machine and waits for its health check before updating the
+# others. The default, rolling, leaves a machine that fails its check on the
+# bad release and updates a stopped machine without starting it, which is
+# how one bad release took down both machines on 2026-12-13.
+strategy = "canary"
+
 [env]
 PORT = "4000"
 NODE_ENV = "production"

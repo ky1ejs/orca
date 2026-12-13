@@ -25,13 +25,21 @@ vi.mock('urql', () => ({
 
 const subTasks = [
   {
+    __typename: 'Task' as const,
     id: 's1',
     displayId: 'TST-2',
     title: 'Write the schema',
     status: TaskStatus.Done,
     parentId: 'p1',
   },
-  { id: 's2', displayId: 'TST-3', title: 'Build the UI', status: TaskStatus.Todo, parentId: 'p1' },
+  {
+    __typename: 'Task' as const,
+    id: 's2',
+    displayId: 'TST-3',
+    title: 'Build the UI',
+    status: TaskStatus.Todo,
+    parentId: 'p1',
+  },
 ];
 
 function renderList(list = subTasks, onMutate = vi.fn()) {

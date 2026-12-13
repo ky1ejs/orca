@@ -29,3 +29,12 @@ jobs:
           persist-credentials: false
       - name: Docker image matches .bun-version
         run: bash scripts/engineering/check-bun-pins.sh
+
+  zod-pins:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Backend and web resolve the same zod
+        run: bash scripts/engineering/check-zod-pins.sh
