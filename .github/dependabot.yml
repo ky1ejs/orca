@@ -6,14 +6,15 @@
 # - Minor and patch bumps are one pull request per package a week.
 # - Security fixes get their own pull request, so the rest can't hold them up.
 # - Majors come one pull request each, except a family of packages that must
-#   move together, which has its own group so it can pass CI in one go.
+#   move together (Prisma, GraphQL Code Generator, ESLint, zod), which has
+#   its own group for every update type so it can pass CI in one go.
 # - Nothing is proposed until it has been out seven days (cooldown), so a
 #   release that is pulled or compromised early never reaches a pull request.
 #   Security updates skip the wait.
 # - A major that can't be taken yet is ignored with the reason beside it.
 #
-# Dependabot puts a dependency in the first group it matches, so a family
-# group that takes every update type is listed before minor-and-patch.
+# Dependabot puts a dependency in the first group it matches, so the family
+# groups are listed before security and minor-and-patch.
 version: 2
 updates:
   - package-ecosystem: bun
@@ -23,21 +24,18 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      # The Prisma CLI, client and driver adapter must be on the same version,
-      # so every bump to them, minors included, is one pull request.
+      # Family groups come first and take every update type, so a family's
+      # minors and majors both stay in its own pull request whichever group
+      # Dependabot would otherwise match first.
+      #
+      # The Prisma CLI, client and driver adapter must be on the same version.
       backend-prisma:
         patterns: [prisma, "@prisma/*"]
-      backend-security:
-        applies-to: security-updates
-        patterns: ["*"]
-      backend-minor-and-patch:
-        update-types: [minor, patch]
       # GraphQL Code Generator's packages are released together and share
       # visitor-plugin-common.
       backend-graphql-codegen:
         patterns: ["@graphql-codegen/*"]
-        update-types: [major]
-      # ESLint majors arrive with the plugins and configs built for them.
+      # ESLint arrives with the plugins and configs built for it.
       backend-eslint:
         patterns:
           - eslint
@@ -46,12 +44,20 @@ updates:
           - "@typescript-eslint/*"
           - "eslint-plugin-*"
           - globals
-        update-types: [major]
+      # The MCP tool manifest is generated from zod schemas, and the web
+      # parity test compares it with the web's copy, so zod moves on its own
+      # and the matching /web pull request merges with it.
+      backend-zod:
+        patterns: [zod]
+      backend-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      backend-minor-and-patch:
+        update-types: [minor, patch]
     ignore:
-      # TypeScript 7.0 ships no compiler API, which typescript-eslint (peer
-      # typescript <6.1.0) and knip 5 (peer <7) need; lint crashes on it.
-      # Lift when typescript-eslint's peer range includes typescript 7 and
-      # knip is on a major that allows it.
+      # TypeScript 7.0 ships no compiler API, which typescript-eslint needs
+      # (its peer range is typescript <6.1.0); lint crashes on it. Lift when
+      # typescript-eslint's peer range includes typescript 7.
       - dependency-name: typescript
         versions: [">=7"]
 
@@ -62,14 +68,9 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      web-security:
-        applies-to: security-updates
-        patterns: ["*"]
-      web-minor-and-patch:
-        update-types: [minor, patch]
+      # Family groups first, as in /backend.
       web-graphql-codegen:
         patterns: ["@graphql-codegen/*"]
-        update-types: [major]
       web-eslint:
         patterns:
           - eslint
@@ -78,9 +79,15 @@ updates:
           - "@typescript-eslint/*"
           - "eslint-plugin-*"
           - globals
-        update-types: [major]
+      web-zod:
+        patterns: [zod]
+      web-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      web-minor-and-patch:
+        update-types: [minor, patch]
     ignore:
-      # Same reason as in /backend: typescript-eslint and knip don't run on
+      # Same reason as in /backend: typescript-eslint doesn't run on
       # TypeScript 7.0 yet.
       - dependency-name: typescript
         versions: [">=7"]
