@@ -6,10 +6,17 @@
 // release.
 import { createPrismaClient, waitForDatabase } from '../db/create-prisma-client.js';
 
-const prisma = createPrismaClient();
 try {
-  await waitForDatabase(prisma);
+  const prisma = createPrismaClient();
+  try {
+    await waitForDatabase(prisma);
+  } finally {
+    await prisma.$disconnect();
+  }
   console.log('DATABASE_URL is valid and the database answers');
-} finally {
-  await prisma.$disconnect();
+} catch (err) {
+  // Only the reason, as the server prints it: Bun's report of an uncaught
+  // error buries it in Prisma's error chain and source lines.
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
 }
