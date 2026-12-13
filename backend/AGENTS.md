@@ -65,7 +65,7 @@ Two codegen steps, both must be run after schema changes:
 
 ## Prisma
 
-Prisma 7, connected through the `@prisma/adapter-pg` driver adapter (decision record 0011).
+Prisma 7, connected through the `@prisma/adapter-pg` driver adapter (decision record 0012).
 
 - **Import models, enums, `Prisma` and the `PrismaClient` type from `src/__generated__/prisma/client.js`** (a relative path), never from `@prisma/client`. `@prisma/client` is only the runtime the generated client loads, which is why `knip.json` ignores it.
 - **Get a client from `src/db/client.ts`**: the server shares `prisma`; scripts and tests that need their own call `createPrismaClient()`. Don't call `new PrismaClient()` directly: it needs the adapter.

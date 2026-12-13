@@ -1,4 +1,4 @@
-# 0011: Prisma reaches Postgres through node-postgres, with its client generated into `src/`
+# 0012: Prisma reaches Postgres through node-postgres, with its client generated into `src/`
 
 - **Date:** 2026-12-13
 - **Status:** accepted
