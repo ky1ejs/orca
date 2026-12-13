@@ -117,3 +117,20 @@ test("a task's Show more opens the text, not the editor, and stays open after an
     'false',
   );
 });
+
+test("a task's border lights up when its text has focus, not its Show more", async ({ page }) => {
+  await open(page, 1100);
+  // Without transitions the computed colour is the end state at once.
+  await page.addStyleTag({ content: '* { transition: none !important; }' });
+  const card = page.getByTestId('task').getByTestId('task-description');
+  const border = () => card.evaluate((el) => getComputedStyle(el).borderTopColor);
+  // Keep the pointer off the card, whose hover lights the border too.
+  await page.mouse.move(0, 0);
+  const resting = await border();
+
+  await page.getByTestId('task').getByRole('button', { name: 'Show more' }).focus();
+  expect(await border()).toBe(resting);
+
+  await card.locator('[role="button"]').first().focus();
+  expect(await border()).not.toBe(resting);
+});

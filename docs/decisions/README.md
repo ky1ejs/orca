@@ -20,3 +20,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0012](0012-prisma-driver-adapter.md)           | Prisma reaches Postgres through node-postgres, with its client generated into `src/`            |
 | [0013](0013-channel-binding-require.md)         | `channel_binding=require` is met with a verified certificate (supersedes part of 0012)          |
 | [0014](0014-safe-backend-deploys.md)            | Backend deploys check the database in a release command and start with one canary machine       |
+| [0015](0015-long-descriptions-collapse.md)      | Long descriptions on entity pages collapse behind Show more, not tabs                           |

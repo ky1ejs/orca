@@ -117,11 +117,12 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
   const isEmpty = !description;
 
   // The frame holds the Show more button outside the clickable area, so
-  // pressing it doesn't open the editor.
+  // pressing it doesn't open the editor. The border lights up only when the
+  // click-to-edit area has focus, not when Show more does.
   return (
     <div
       data-testid="task-description"
-      className={`rounded-lg border border-edge-subtle transition-colors hover:border-edge focus-within:border-edge ${
+      className={`rounded-lg border border-edge-subtle transition-colors hover:border-edge hover:bg-surface-raised/40 has-[[role=button]:focus]:border-edge ${
         isEmpty ? 'bg-surface-raised/20' : 'bg-surface-raised/40'
       }`}
     >

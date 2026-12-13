@@ -14,6 +14,7 @@ import { InitiativeActivityFeed } from '../activity/InitiativeActivityFeed.js';
 import { DetailHeader } from '../layout/DetailHeader.js';
 import { CollapsibleContent } from '../shared/CollapsibleContent.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
+import { markdownPreview } from '../../utils/markdownPreview.js';
 
 interface InitiativeDetailProps {
   initiativeId: string;
@@ -212,7 +213,7 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
               <h3 className="text-fg font-medium">{project.name}</h3>
               {project.description && (
                 <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
-                  {project.description}
+                  {markdownPreview(project.description)}
                 </p>
               )}
               <p className="text-fg-faint text-label-sm mt-2">
