@@ -119,9 +119,6 @@ async function main(): Promise<void> {
   logger.info(`PATH: ${(process.env.PATH ?? '').split(':').length} entries`);
 
   // Create broadcast function — will be wired to server after creation
-  let server: DaemonServer;
-  let idleManager: IdleManager;
-
   const broadcast: BroadcastFn = (event, params) => {
     // eslint-disable-next-line no-restricted-syntax -- daemon protocol params are untyped at this boundary
     const p = params as Record<string, unknown>;
@@ -287,11 +284,11 @@ async function main(): Promise<void> {
     shutdown,
   });
 
-  server = new DaemonServer(handler);
+  const server = new DaemonServer(handler);
 
   // Idle manager — include in-flight bootstraps as "active" to prevent
   // premature shutdown while a background bootstrap is still running.
-  idleManager = new IdleManager(
+  const idleManager = new IdleManager(
     () => server.clientCount,
     () => ptyManager.activeCount + statusManager.bootstrapActiveCount(),
     () => {

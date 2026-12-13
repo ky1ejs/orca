@@ -12,6 +12,7 @@ const cdpUrl = process.env.ORCA_E2E_CDP_URL;
 
 export const test = cdpUrl
   ? base.extend<{ page: Page }>({
+      // eslint-disable-next-line no-empty-pattern -- Playwright reads a fixture's dependencies from this object pattern, so it must be one
       page: async ({}, use) => {
         const browser = await chromium.connectOverCDP(cdpUrl);
         const [context] = browser.contexts();
