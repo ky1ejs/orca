@@ -1,4 +1,9 @@
-import type { ApiKey, ApiKeyScope, PrismaClient, Workspace } from '@prisma/client';
+import type {
+  ApiKey,
+  ApiKeyScope,
+  PrismaClient,
+  Workspace,
+} from '../__generated__/prisma/client.js';
 import { hashToken, randomToken } from '../oauth/tokens.js';
 
 /**

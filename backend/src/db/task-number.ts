@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../__generated__/prisma/client.js';
 
 /**
  * Allocates the next task number in a workspace and its display ID (e.g.
