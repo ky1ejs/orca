@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "prisma migrate deploy && bun run src/index.ts",
+    "start": "bun run src/index.ts",
+    "release": "bun run src/scripts/check-database.ts && prisma migrate deploy",
     "dev": "bun run --watch src/index.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
