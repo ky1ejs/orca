@@ -24,7 +24,6 @@ vi.mock('../layout/Skeleton.js', () => ({
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
   mockQueryResult = { fetching: true };
 });
 

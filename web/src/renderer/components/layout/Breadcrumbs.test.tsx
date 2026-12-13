@@ -19,7 +19,6 @@ vi.mock('../../navigation/context.js', () => ({
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
   mockCurrent = { view: 'projects' as const };
   mockCanGoToParent = false;
 });

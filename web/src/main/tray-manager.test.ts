@@ -57,7 +57,6 @@ describe('TrayManager', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.clearAllMocks();
     manager = new TrayManager('/fake/icon.png', createWindowFn);
   });
 

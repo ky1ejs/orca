@@ -14,7 +14,6 @@ vi.mock('../../preferences/context.js', () => ({
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
 });
 
 const { TerminalSettings } = await import('./TerminalSettings.js');

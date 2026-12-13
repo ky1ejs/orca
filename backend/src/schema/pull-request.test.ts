@@ -75,7 +75,6 @@ function createMockContext() {
 
 describe('pull-request mutation resolvers', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     vi.stubEnv('PUBLIC_URL', 'https://orca.test/');
   });
 

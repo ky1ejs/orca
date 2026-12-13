@@ -36,7 +36,6 @@ const MOCK_PR = {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
 });
 
 async function importAndRender(pullRequests = [MOCK_PR], taskId = 'task-1', onMutate?: () => void) {
