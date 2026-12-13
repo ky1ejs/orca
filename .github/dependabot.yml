@@ -6,7 +6,7 @@
 # - Minor and patch bumps outside the families below are one pull request a
 #   week, covering both package directories.
 # - A family of packages that must move together (Prisma, GraphQL, GraphQL
-#   Code Generator, ESLint, zod, Vitest, Testing Library) has its own group
+#   Code Generator, ESLint, zod, Vite, Vitest, Testing Library) has its own group
 #   for every update type, so it can pass CI in one go. Other majors come one
 #   pull request each, per directory.
 # - Security fixes get their own pull request and skip the cooldown, once
@@ -66,6 +66,13 @@ updates:
       # server and client built for it.
       graphql:
         patterns: [graphql, graphql-yoga, graphql-ws, "@graphql-yoga/*"]
+      # electron-vite and the Vite plugins each accept one Vite major
+      # (electron-vite 6 and @vitejs/plugin-react 6 need Vite 8), so a Vite
+      # major arrives with the tools built for it (they came apart as #309,
+      # #310 and #312, and #309 failed CI alone). @tailwindcss/vite stays with
+      # tailwindcss, whose version it must match.
+      vite:
+        patterns: [vite, "@vitejs/*", electron-vite]
       # Both packages run their tests on Vitest, and a major changes how mocks
       # and hooks behave, so it lands in both at once. group-by makes it one
       # pull request for both directories (a major came as #280 and #290).
