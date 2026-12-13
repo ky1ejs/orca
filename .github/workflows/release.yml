@@ -178,7 +178,9 @@ jobs:
         run: |
           MANIFEST=web/dist-electron/latest-mac.yml
           [ -f "$MANIFEST" ] || exit 0
-          MINIMUM=$(sed -nE "s/^  minimumSystemVersion: '?([0-9.]+)'?$/\1/p" web/electron-builder.yml)
+          # Only the mac: block's value, from its line to the next top-level key.
+          MINIMUM=$(awk '/^[^ #]/ { mac = ($0 ~ /^mac:/) } mac' web/electron-builder.yml \
+            | sed -nE "s/^  minimumSystemVersion: '?([0-9.]+)'?$/\1/p")
           if [ -z "$MINIMUM" ]; then
             echo "web/electron-builder.yml sets no mac minimumSystemVersion"
             exit 1
