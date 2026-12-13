@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import * as z from 'zod/v4';
+import * as z from 'zod';
 import { type McpToolsDeps, runGraphqlTool, toolError } from './helpers.js';
 
 const WORKSPACE_FIELDS = 'id name slug role';

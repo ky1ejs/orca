@@ -142,10 +142,51 @@ describe('prismaPgArgs', () => {
       );
     });
 
-    it('refuses require, which node-postgres cannot enforce', () => {
-      expect(() => args('?sslmode=require&channel_binding=require')).toThrow(
-        /channel_binding=require is not supported.*sslmode=verify-full/s,
-      );
+    // node-postgres can't refuse a server that skips channel binding, so a
+    // verified certificate gives the protection against a man in the middle.
+    it.each(['prefer', 'require'])(
+      'verifies the certificate for require with sslmode=%s, as in Neon URLs',
+      (sslmode) => {
+        const { pool, params } = args(`?sslmode=${sslmode}&channel_binding=require`);
+        expect(pool.enableChannelBinding).toBe(true);
+        expect(params).toEqual({ sslmode: 'verify-full', ...LIBPQ });
+      },
+    );
+
+    it('verifies against sslrootcert for require with sslmode=require and a CA', () => {
+      expect(
+        args(`?sslmode=require&sslrootcert=${CA_FILE}&channel_binding=require`).params,
+      ).toEqual({ sslmode: 'verify-full', sslrootcert: CA_FILE, ...LIBPQ });
+    });
+
+    it('verifies the certificate for require with sslaccept=strict', () => {
+      expect(args('?sslmode=require&sslaccept=strict&channel_binding=require').params).toEqual({
+        sslmode: 'verify-full',
+        ...LIBPQ,
+      });
+    });
+
+    it.each([
+      ['verify-full', {}],
+      ['verify-ca', { sslrootcert: CA_FILE }],
+    ])('keeps sslmode=%s for require', (sslmode, extra) => {
+      const query = new URLSearchParams({ sslmode, ...extra, channel_binding: 'require' });
+      const { pool, params } = args(`?${query}`);
+      expect(pool.enableChannelBinding).toBe(true);
+      expect(params).toEqual({ sslmode, ...extra, ...LIBPQ });
+    });
+
+    it.each([
+      ['?sslmode=disable&channel_binding=require', BASE],
+      ['?channel_binding=require', 'postgresql://u:p@localhost/orca'],
+    ])('refuses require without TLS: %s', (query, base) => {
+      expect(() => args(query, base)).toThrow(/channel_binding=require needs TLS.*verify-full/);
+    });
+
+    it('refuses require with sslaccept=accept_invalid_certs', () => {
+      expect(() =>
+        args('?sslmode=require&sslaccept=accept_invalid_certs&channel_binding=require'),
+      ).toThrow(/channel_binding=require with sslaccept=accept_invalid_certs/);
     });
 
     it('refuses an unknown value', () => {

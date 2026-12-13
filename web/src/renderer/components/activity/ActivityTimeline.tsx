@@ -3,7 +3,7 @@ import { iconSize } from '../../tokens/icon-size.js';
 import {
   AuditAction,
   AuditActorType,
-  type AuditEventConnection,
+  type ActivityConnectionFragment,
 } from '../../graphql/__generated__/generated.js';
 import { Skeleton } from '../layout/Skeleton.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
@@ -11,7 +11,7 @@ import { STATUS_LABELS, PRIORITY_LABELS } from '../../utils/task-status.js';
 import { linkifyTaskIds } from '../../utils/linkifyTaskIds.js';
 import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 
-type ActivityEdge = AuditEventConnection['edges'][number];
+type ActivityEdge = ActivityConnectionFragment['edges'][number];
 type ActivityNode = ActivityEdge['node'];
 
 const ENUM_DISPLAY: Record<string, string> = { ...STATUS_LABELS, ...PRIORITY_LABELS };

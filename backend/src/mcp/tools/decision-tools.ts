@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import * as z from 'zod/v4';
+import * as z from 'zod';
 import { type McpToolsDeps, flagExternalTasks, runGraphqlTool, toolError } from './helpers.js';
 
 // This file is the same in backend/src/mcp/tools/ and web/src/shared/hooks/mcp-tools/.
