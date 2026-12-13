@@ -52,5 +52,5 @@ dmg:
 # Native modules are already rebuilt for Electron by scripts/rebuild-native.mjs
 # (runs as part of `bun run setup` / `bun run build`). Skip electron-builder's
 # own @electron/rebuild step, so the app ships the modules that script built
-# and checked rather than a second build of them.
+# rather than a second build of them.
 npmRebuild: false
