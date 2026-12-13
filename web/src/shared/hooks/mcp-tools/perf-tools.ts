@@ -1,6 +1,6 @@
 import { readFileSync, existsSync } from 'node:fs';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import * as z from 'zod/v4';
+import * as z from 'zod';
 import { type McpToolsDeps, toolSuccess } from './helpers.js';
 import { DAEMON_LOG_FILE, MAIN_LOG_FILE } from '../../daemon-protocol.js';
 
