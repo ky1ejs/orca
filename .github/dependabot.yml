@@ -69,9 +69,10 @@ updates:
       # electron-vite and the Vite plugins each accept one Vite major
       # (electron-vite 6 and @vitejs/plugin-react 6 need Vite 8), so a Vite
       # major arrives with the tools built for it (they came apart as #309,
-      # #310 and #312, and #309 failed CI alone).
+      # #310 and #312, and #309 failed CI alone). @tailwindcss/vite stays with
+      # tailwindcss, whose version it must match.
       vite:
-        patterns: [vite, "@vitejs/*", electron-vite, "@tailwindcss/vite"]
+        patterns: [vite, "@vitejs/*", electron-vite]
       # Both packages run their tests on Vitest, and a major changes how mocks
       # and hooks behave, so it lands in both at once. group-by makes it one
       # pull request for both directories (a major came as #280 and #290).
