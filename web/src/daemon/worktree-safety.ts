@@ -24,9 +24,9 @@ export async function checkWorktreeSafety(
   branchName: string,
   baseBranch: string,
 ): Promise<WorktreeSafetyStatus> {
-  let dirty = false;
-  let unpushedCommits = false;
-  let branchMerged = false;
+  let dirty: boolean;
+  let unpushedCommits: boolean;
+  let branchMerged: boolean;
 
   try {
     const status = await git(worktreePath, ['status', '--porcelain']);
