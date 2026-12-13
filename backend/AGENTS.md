@@ -117,7 +117,7 @@ src/
 
 ## Notification emails
 
-Orca emails a person when work waits on them (decision record 0009). Each event queues a `NotificationEmail` row naming one task or one decision (a check constraint allows exactly one):
+Orca emails a person when work waits on them (decision records 0009 and 0010). Each event queues a `NotificationEmail` row naming one task or one decision (a check constraint allows exactly one):
 
 - `createTask` and `updateTask` queue one for the new assignee.
 - `createDecision`, `updateDecision` when the decider changes, and `reopenDecision` queue one for the decider.
