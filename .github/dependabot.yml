@@ -5,8 +5,8 @@
 #
 # - Minor and patch bumps outside the families below are one pull request a
 #   week, covering both package directories.
-# - A family of packages that must move together (Prisma, GraphQL Code
-#   Generator, ESLint, zod) has its own group for every update type, so it
+# - A family of packages that must move together (Prisma, GraphQL, GraphQL
+#   Code Generator, ESLint, zod) has its own group for every update type, so it
 #   can pass CI in one go. Other majors come one pull request each, per
 #   directory.
 # - Security fixes get their own pull request and skip the cooldown, once
@@ -61,6 +61,11 @@ updates:
       zod:
         patterns: [zod]
         group-by: dependency-name
+      # graphql-yoga and graphql-ws peer on graphql, and Bun must load one
+      # graphql copy in each package, so a graphql major arrives with the
+      # server and client built for it.
+      graphql:
+        patterns: [graphql, graphql-yoga, graphql-ws, "@graphql-yoga/*"]
       security:
         applies-to: security-updates
         patterns: ["*"]
