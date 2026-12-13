@@ -1,11 +1,14 @@
+// Generated into src/__generated__/prisma (git-ignored, decision 0003).
+// Import from src/__generated__/prisma/client.js, not @prisma/client.
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/__generated__/prisma"
 }
 
+// Connection URLs live in prisma.config.ts (migrations) and
+// src/db/create-prisma-client.ts (the app's driver adapter).
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_DATABASE_URL")
+  provider = "postgresql"
 }
 
 enum TaskStatus {

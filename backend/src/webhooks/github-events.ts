@@ -1,4 +1,9 @@
-import { PullRequestStatus, ReviewStatus, TaskStatus, type PrismaClient } from '@prisma/client';
+import {
+  PullRequestStatus,
+  ReviewStatus,
+  TaskStatus,
+  type PrismaClient,
+} from '../__generated__/prisma/client.js';
 import type { PubSubLike } from '../context.js';
 import { extractDisplayIds } from './display-id-parser.js';
 import { fetchCombinedCheckStatus, getInstallationAccessToken } from './github-api.js';

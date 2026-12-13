@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql';
-import type { Prisma, Workspace, WorkspaceRole } from '@prisma/client';
+import type { Prisma, Workspace, WorkspaceRole } from '../__generated__/prisma/client.js';
 import type {
   WorkspaceResolvers,
   QueryResolvers,

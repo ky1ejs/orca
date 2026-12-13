@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../__generated__/prisma/client.js';
 
 /**
  * Takes a transaction-scoped lock on one external user in a workspace. Task
