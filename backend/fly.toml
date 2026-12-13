@@ -8,9 +8,10 @@ primary_region = "iad"
 # non-zero exit stops the deploy.
 release_command = "bun run release"
 # Updates one existing machine alone, starts it and waits for its health
-# check before updating the others (backend/AGENTS.md, Deploying). The default, rolling, leaves a machine that fails its check on the
-# bad release and updates a stopped machine without starting it, which is
-# how one bad release took down both machines on 2026-12-13.
+# check before updating the others (backend/AGENTS.md, Deploying). The
+# default, rolling, leaves a machine that fails its check on the bad release
+# and updates a stopped machine without starting it, which is how one bad
+# release took down both machines on 2026-12-13.
 strategy = "canary"
 
 [env]
