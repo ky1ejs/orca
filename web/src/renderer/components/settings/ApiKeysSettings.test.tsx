@@ -63,7 +63,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
   Object.defineProperty(navigator, 'clipboard', { value: originalClipboard, configurable: true });
 });
 

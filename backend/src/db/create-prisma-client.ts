@@ -99,8 +99,10 @@ function isLocalHost(host: string): boolean {
  *   `verify-ca` and `verify-full`, which Prisma 6 read as `prefer`, now
  *   verify, as they ask.
  * - `channel_binding=prefer` (Prisma 6's default) uses channel binding when
- *   the server offers it. node-postgres can't insist on it, so `require` is
- *   refused.
+ *   the server offers it. node-postgres can't insist on it, so `require`
+ *   (in Neon's URLs by default) uses it when offered and verifies the
+ *   certificate instead: `sslmode=prefer|require` become `verify-full`, and
+ *   a URL without TLS or with `sslaccept=accept_invalid_certs` is refused.
  * - `schema` goes to the adapter, which qualifies table names, and to the
  *   connection's search_path, which raw SQL uses.
  * - `connection_limit`, the timeouts and connection lifetimes go to the pool.
@@ -182,29 +184,48 @@ export function prismaPgArgs(databaseUrl: string): [PoolConfig, AdapterOptions] 
   const maxIdle = seconds(url, 'max_idle_connection_lifetime');
   if (maxIdle !== undefined) pool.idleTimeoutMillis = maxIdle * 1000;
 
-  applyTls(url);
-
   // Prisma 6 used channel binding when the server offered it unless the URL
   // said channel_binding=disable.
   const channelBinding = url.searchParams.get('channel_binding') ?? 'prefer';
-  if (channelBinding === 'require') {
-    throw new Error(
-      'DATABASE_URL: channel_binding=require is not supported: node-postgres uses channel ' +
-        "binding when the server offers it but can't refuse a server that doesn't. To keep " +
-        'protection against a man in the middle, verify the certificate with ' +
-        'sslmode=verify-full and use channel_binding=prefer.',
-    );
-  }
-  if (channelBinding !== 'prefer' && channelBinding !== 'disable') {
+  if (!['prefer', 'disable', 'require'].includes(channelBinding)) {
     throw new Error(
       `DATABASE_URL: channel_binding must be prefer, disable or require, got "${channelBinding}"`,
     );
   }
-  pool.enableChannelBinding = channelBinding === 'prefer';
+  if (channelBinding === 'require') requireVerifiedTls(url);
+  pool.enableChannelBinding = channelBinding !== 'disable';
+
+  applyTls(url);
 
   for (const name of PRISMA_ONLY_PARAMS) url.searchParams.delete(name);
   pool.connectionString = url.toString();
   return [pool, adapter];
+}
+
+/**
+ * Meets channel_binding=require with a verified certificate. Channel binding
+ * stops a man in the middle who presents their own certificate; node-postgres
+ * uses it when the server offers it but can't refuse a server that doesn't,
+ * so the certificate check does that job instead. sslmode=prefer|require
+ * become verify-full; a URL that rules out verification is refused.
+ */
+function requireVerifiedTls(url: URL): void {
+  const sslmode = url.searchParams.get('sslmode');
+  if (sslmode === null || sslmode === 'disable') {
+    throw new Error(
+      'DATABASE_URL: channel_binding=require needs TLS, which ' +
+        (sslmode === null ? 'a URL with no sslmode' : 'sslmode=disable') +
+        ' turns off. Use sslmode=verify-full.',
+    );
+  }
+  if (url.searchParams.get('sslaccept') === 'accept_invalid_certs') {
+    throw new Error(
+      'DATABASE_URL: channel_binding=require with sslaccept=accept_invalid_certs is not ' +
+        "supported: node-postgres can't insist on channel binding, so it needs to verify the " +
+        'certificate instead. Remove sslaccept, or use channel_binding=prefer.',
+    );
+  }
+  if (sslmode === 'prefer' || sslmode === 'require') url.searchParams.set('sslmode', 'verify-full');
 }
 
 /** Checks sslmode and sslaccept and rewrites them for node-postgres. */

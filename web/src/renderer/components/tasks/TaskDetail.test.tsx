@@ -268,7 +268,6 @@ beforeEach(() => {
   mockFetching = false;
   mockError = null;
   mockWorktreeData = null;
-  vi.clearAllMocks();
 });
 
 afterEach(cleanup);

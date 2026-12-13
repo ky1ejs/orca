@@ -33,33 +33,37 @@ const mockBuffer = { active: { viewportY: 0, baseY: 0, length: 100 } };
 const mockPaste = vi.fn();
 
 vi.mock('@xterm/xterm', () => ({
-  Terminal: vi.fn().mockImplementation(() => ({
-    write: mockWrite,
-    open: mockOpen,
-    dispose: mockDispose,
-    loadAddon: mockLoadAddon,
-    onData: mockOnData,
-    attachCustomKeyEventHandler: mockAttachCustomKeyEventHandler,
-    scrollToBottom: mockScrollToBottom,
-    refresh: mockRefresh,
-    reset: mockTerminalReset,
-    focus: mockFocus,
-    buffer: mockBuffer,
-    paste: mockPaste,
-    options: {},
-    cols: 80,
-    rows: 24,
-    unicode: { activeVersion: '' },
-  })),
+  Terminal: vi.fn(function () {
+    return {
+      write: mockWrite,
+      open: mockOpen,
+      dispose: mockDispose,
+      loadAddon: mockLoadAddon,
+      onData: mockOnData,
+      attachCustomKeyEventHandler: mockAttachCustomKeyEventHandler,
+      scrollToBottom: mockScrollToBottom,
+      refresh: mockRefresh,
+      reset: mockTerminalReset,
+      focus: mockFocus,
+      buffer: mockBuffer,
+      paste: mockPaste,
+      options: {},
+      cols: 80,
+      rows: 24,
+      unicode: { activeVersion: '' },
+    };
+  }),
 }));
 
 const mockFit = vi.fn();
 const mockProposeDimensions = vi.fn().mockReturnValue({ cols: 120, rows: 30 });
 vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: vi.fn().mockImplementation(() => ({
-    fit: mockFit,
-    proposeDimensions: mockProposeDimensions,
-  })),
+  FitAddon: vi.fn(function () {
+    return {
+      fit: mockFit,
+      proposeDimensions: mockProposeDimensions,
+    };
+  }),
 }));
 
 vi.mock('@xterm/addon-web-links', () => ({
@@ -69,19 +73,23 @@ vi.mock('@xterm/addon-web-links', () => ({
 const mockSerialize = vi.fn().mockReturnValue('serialized state');
 const mockSerializeDispose = vi.fn();
 vi.mock('@xterm/addon-serialize', () => ({
-  SerializeAddon: vi.fn().mockImplementation(() => ({
-    serialize: mockSerialize,
-    dispose: mockSerializeDispose,
-  })),
+  SerializeAddon: vi.fn(function () {
+    return {
+      serialize: mockSerialize,
+      dispose: mockSerializeDispose,
+    };
+  }),
 }));
 
 const mockWebglDispose = vi.fn();
 const mockWebglOnContextLoss = vi.fn();
 vi.mock('@xterm/addon-webgl', () => ({
-  WebglAddon: vi.fn().mockImplementation(() => ({
-    dispose: mockWebglDispose,
-    onContextLoss: mockWebglOnContextLoss,
-  })),
+  WebglAddon: vi.fn(function () {
+    return {
+      dispose: mockWebglDispose,
+      onContextLoss: mockWebglOnContextLoss,
+    };
+  }),
 }));
 
 const mockSearchFindNext = vi.fn();
@@ -89,19 +97,23 @@ const mockSearchFindPrevious = vi.fn();
 const mockSearchClearDecorations = vi.fn();
 const mockSearchDispose = vi.fn();
 vi.mock('@xterm/addon-search', () => ({
-  SearchAddon: vi.fn().mockImplementation(() => ({
-    findNext: mockSearchFindNext,
-    findPrevious: mockSearchFindPrevious,
-    clearDecorations: mockSearchClearDecorations,
-    dispose: mockSearchDispose,
-  })),
+  SearchAddon: vi.fn(function () {
+    return {
+      findNext: mockSearchFindNext,
+      findPrevious: mockSearchFindPrevious,
+      clearDecorations: mockSearchClearDecorations,
+      dispose: mockSearchDispose,
+    };
+  }),
 }));
 
 const mockCanvasDispose = vi.fn();
 vi.mock('@xterm/addon-canvas', () => ({
-  CanvasAddon: vi.fn().mockImplementation(() => ({
-    dispose: mockCanvasDispose,
-  })),
+  CanvasAddon: vi.fn(function () {
+    return {
+      dispose: mockCanvasDispose,
+    };
+  }),
 }));
 
 vi.mock('@xterm/addon-unicode11', () => ({
@@ -153,7 +165,7 @@ beforeEach(() => {
   resizeObserverCallback = null;
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = vi
     .fn()
-    .mockImplementation((cb: ResizeObserverCallback) => {
+    .mockImplementation(function (cb: ResizeObserverCallback) {
       resizeObserverCallback = cb;
       return {
         observe: vi.fn(),
@@ -164,7 +176,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
 });
 
 /** Simulate the first ResizeObserver callback (initial layout completion). */
@@ -444,7 +455,7 @@ describe('AgentTerminal', () => {
   it('falls back to Canvas when WebGL fails to load', async () => {
     const { WebglAddon } = await import('@xterm/addon-webgl');
     const { CanvasAddon } = await import('@xterm/addon-canvas');
-    (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+    (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
       throw new Error('WebGL not supported');
     });
 
@@ -469,10 +480,10 @@ describe('AgentTerminal', () => {
   it('falls back to DOM when both WebGL and Canvas fail', async () => {
     const { WebglAddon } = await import('@xterm/addon-webgl');
     const { CanvasAddon } = await import('@xterm/addon-canvas');
-    (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+    (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
       throw new Error('WebGL not supported');
     });
-    (CanvasAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+    (CanvasAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
       throw new Error('Canvas not supported');
     });
 
@@ -483,7 +494,7 @@ describe('AgentTerminal', () => {
 
   it('disposes Canvas addon on unmount when Canvas is active', async () => {
     const { WebglAddon } = await import('@xterm/addon-webgl');
-    (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+    (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
       throw new Error('WebGL not supported');
     });
     mockCanvasDispose.mockClear();
@@ -499,7 +510,7 @@ describe('AgentTerminal', () => {
     vi.useFakeTimers();
     try {
       const { WebglAddon } = await import('@xterm/addon-webgl');
-      (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
         throw new Error('WebGL not supported');
       });
       mockCanvasDispose.mockClear();
@@ -523,7 +534,7 @@ describe('AgentTerminal', () => {
     try {
       const { WebglAddon } = await import('@xterm/addon-webgl');
       // First attempt: WebGL fails
-      (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      (WebglAddon as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
         throw new Error('WebGL not supported');
       });
 

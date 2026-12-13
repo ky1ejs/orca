@@ -298,8 +298,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
             },
             projectChanged(_result, _args, cache) {
               const project = _result.projectChanged as
-                | { id: string; initiativeId: string | null }
-                | undefined;
+                { id: string; initiativeId: string | null } | undefined;
               if (project) {
                 // Read old initiativeId before invalidating so we can update
                 // both old and new initiative when a project moves between them.
@@ -333,8 +332,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
             },
             taskChanged(_result, _args, cache) {
               const task = _result.taskChanged as
-                | (ChangedTaskLinks & { projectId: string | null })
-                | undefined;
+                (ChangedTaskLinks & { projectId: string | null }) | undefined;
               if (task) {
                 // Adding or removing a link sends this event for both of its
                 // tasks. Other edits reach a graph through the Task entity, so

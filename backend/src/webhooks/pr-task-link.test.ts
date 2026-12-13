@@ -119,7 +119,6 @@ describe('syncPullRequestTaskLink', () => {
   beforeEach(() => {
     __resetTaskLinkWriteLimitForTests();
     fetchMock.mockReset();
-    vi.mocked(getInstallationAccessToken).mockClear();
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });

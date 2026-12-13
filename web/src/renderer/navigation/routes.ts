@@ -7,7 +7,7 @@ import { getPlatform } from '../platform/usePlatform.js';
  * and reached with the browser's back and forward buttons.
  */
 
-export type ViewType =
+type ViewType =
   | 'initiatives'
   | 'initiative'
   | 'projects'
@@ -23,7 +23,7 @@ const TASK_TABS = ['details', 'graph'] as const;
 
 export type TaskTab = (typeof TASK_TABS)[number];
 
-export const SETTINGS_TABS = [
+const SETTINGS_TABS = [
   'general',
   'members',
   'labels',

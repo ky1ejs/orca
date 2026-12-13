@@ -14,7 +14,6 @@ vi.mock('../../navigation/context.js', () => ({
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
 });
 
 function renderDecision(

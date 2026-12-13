@@ -6,9 +6,9 @@
 # - Minor and patch bumps outside the families below are one pull request a
 #   week, covering both package directories.
 # - A family of packages that must move together (Prisma, GraphQL, GraphQL
-#   Code Generator, ESLint, zod) has its own group for every update type, so it
-#   can pass CI in one go. Other majors come one pull request each, per
-#   directory.
+#   Code Generator, ESLint, zod, Vitest) has its own group for every update
+#   type, so it can pass CI in one go. Other majors come one pull request
+#   each, per directory.
 # - Security fixes get their own pull request and skip the cooldown, once
 #   Dependabot security updates are turned on in the repo's settings (they
 #   are off as of 2026-12-13, so these groups do nothing until then).
@@ -66,6 +66,12 @@ updates:
       # server and client built for it.
       graphql:
         patterns: [graphql, graphql-yoga, graphql-ws, "@graphql-yoga/*"]
+      # Both packages run their tests on Vitest, and a major changes how mocks
+      # and hooks behave, so it lands in both at once. group-by makes it one
+      # pull request for both directories (a major came as #280 and #290).
+      vitest:
+        patterns: [vitest, "@vitest/*"]
+        group-by: dependency-name
       security:
         applies-to: security-updates
         patterns: ["*"]
@@ -73,9 +79,8 @@ updates:
         update-types: [minor, patch]
     ignore:
       # TypeScript 7.0 ships no compiler API, which typescript-eslint needs
-      # (its peer range is typescript <6.1.0); lint crashes on it. knip 5's
-      # peer range also stops at <7 (knip 6 drops the peer). Lift when
-      # typescript-eslint allows 7 and knip is on 6 or later.
+      # (its peer range is typescript <6.1.0); lint crashes on it. Lift when
+      # typescript-eslint allows 7.
       - dependency-name: typescript
         versions: [">=7"]
       # Web only. jsdom 30 and later need Node ^22.22.2 (their undici 8 needs

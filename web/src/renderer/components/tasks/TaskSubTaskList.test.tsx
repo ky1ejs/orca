@@ -62,7 +62,6 @@ function lookupReturns(task: { id: string; parentId: string | null } | null) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   mockCreateTask.mockResolvedValue({});
   mockUpdateTask.mockResolvedValue({});
 });

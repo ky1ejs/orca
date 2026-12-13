@@ -20,7 +20,6 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
 });
 
 const { NotificationSettings } = await import('./NotificationSettings.js');

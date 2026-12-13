@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createMcpServer, type McpToolsDeps } from './mcp-tools.js';
 
-export type HookEventName = 'Stop' | 'PermissionRequest' | 'UserPromptSubmit';
+type HookEventName = 'Stop' | 'PermissionRequest' | 'UserPromptSubmit';
 
 export interface HookEvent {
   sessionId: string;
