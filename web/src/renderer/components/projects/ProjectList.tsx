@@ -7,6 +7,7 @@ import { useWorkspace } from '../../workspace/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { ProjectListSkeleton } from '../layout/Skeleton.js';
 import { EmptyProjectList } from '../layout/EmptyState.js';
+import { markdownPreview } from '../../utils/markdownPreview.js';
 
 export function ProjectList() {
   const { currentWorkspace } = useWorkspace();
@@ -107,7 +108,7 @@ export function ProjectList() {
               <h3 className="text-fg font-medium">{project.name}</h3>
               {project.description && (
                 <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
-                  {project.description}
+                  {markdownPreview(project.description)}
                 </p>
               )}
               <p className="text-fg-faint text-label-sm mt-2">
