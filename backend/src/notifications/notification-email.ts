@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '../__generated__/prisma/client.js';
 import type { ServerContext } from '../context.js';
 import { httpOrigin } from '../http-origin.js';
 import { decisionDisplayId } from '../schema/decision-display-id.js';

@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../../__generated__/prisma/client.js';
 import type { AttachmentStorage } from '../../attachments/storage.js';
 
 /** A request that has held its key this long without finishing has crashed. */

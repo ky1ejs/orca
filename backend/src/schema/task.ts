@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql';
-import type { Task, Prisma } from '@prisma/client';
+import type { Task, Prisma } from '../__generated__/prisma/client.js';
 import type {
   TaskResolvers,
   QueryResolvers,

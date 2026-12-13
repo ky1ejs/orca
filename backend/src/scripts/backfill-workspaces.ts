@@ -8,9 +8,9 @@
  *
  * Usage: bun run src/scripts/backfill-workspaces.ts
  */
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../db/client.js';
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 function generateSlug(name: string): string {
   let slug = name

@@ -14,7 +14,7 @@
  * `bun run dev-bootstrap`).
  */
 
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../db/client.js';
 import { decodeJwt } from 'jose';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -119,7 +119,7 @@ async function main() {
   const port = process.env.PORT!;
   const backendUrl = `http://localhost:${port}`;
 
-  const prisma = new PrismaClient();
+  const prisma = createPrismaClient();
   let user: { id: string; email: string };
   try {
     try {

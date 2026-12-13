@@ -1,4 +1,9 @@
-import type { AuditAction, AuditActorType, AuditEntityType, PrismaClient } from '@prisma/client';
+import type {
+  AuditAction,
+  AuditActorType,
+  AuditEntityType,
+  PrismaClient,
+} from '../__generated__/prisma/client.js';
 import { z } from 'zod';
 
 const auditChangeSchema = z.array(

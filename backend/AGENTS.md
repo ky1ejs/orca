@@ -50,8 +50,8 @@ bun run seed:dev
 | `bun run validate`      | All checks: lint + format:check + knip + typecheck + test |
 | `bun run codegen`       | Generate GraphQL TypeScript types                         |
 | `bun run db:generate`   | Generate Prisma client                                    |
-| `bun run db:migrate`    | Create/run Prisma migrations                              |
-| `bun run db:push`       | Push schema to DB without migration                       |
+| `bun run db:migrate`    | Create/run Prisma migrations, then regenerate the client  |
+| `bun run db:push`       | Push schema to DB without migration, then regenerate      |
 | `bun run seed`          | Create/update a user (`--email`, `--name`, `--password`)  |
 | `bun run seed:dev`      | Create default dev user                                   |
 | `bun run dev-bootstrap` | Seed dev user + (re)mint JWT + write web/.env             |
@@ -60,8 +60,18 @@ bun run seed:dev
 
 Two codegen steps, both must be run after schema changes:
 
-1. **Prisma** (`bun run db:generate`) — generates `@prisma/client` types from `prisma/schema.prisma`
+1. **Prisma** (`bun run db:generate`) — generates the Prisma client into `src/__generated__/prisma/` from `prisma/schema.prisma`
 2. **GraphQL** (`bun run codegen`) — generates `src/__generated__/graphql.ts` from `src/schema/schema.graphql` using `codegen.ts` config. Maps Prisma models to GraphQL types.
+
+## Prisma
+
+Prisma 7, connected through the `@prisma/adapter-pg` driver adapter (decision record 0011).
+
+- **Import models, enums, `Prisma` and the `PrismaClient` type from `src/__generated__/prisma/client.js`** (a relative path), never from `@prisma/client`. `@prisma/client` is only the runtime the generated client loads, which is why `knip.json` ignores it.
+- **Get a client from `src/db/client.ts`**: the server shares `prisma`; scripts and tests that need their own call `createPrismaClient()`. Don't call `new PrismaClient()` directly: it needs the adapter.
+- **`prisma.config.ts`** gives the CLI the schema, the migrations folder and the database URL (`DIRECT_DATABASE_URL`, else `DATABASE_URL`). The schema's `datasource` block has no URL.
+- **`.env`**: Prisma no longer loads it. Bun loads it for `bun run src/...`; `prisma.config.ts` (CLI) and `vitest.config.ts` (tests, which run on Node) load it with `process.loadEnvFile`. Variables already set win.
+- `prisma migrate dev` and `prisma db push` no longer run `prisma generate`; the `db:migrate` and `db:push` scripts do it after them.
 
 After changing `schema.graphql`, run `bun run codegen`. After changing `schema.prisma`, run `bun run db:generate` (and `bun run db:migrate` if schema changed).
 
@@ -70,13 +80,14 @@ After changing `schema.graphql`, run `bun run codegen`. After changing `schema.p
 ```
 src/
 ├── __generated__/graphql.ts   — Generated GraphQL types (do not edit)
+├── __generated__/prisma/      — Generated Prisma client (do not edit; see Prisma)
 ├── index.ts                   — Server entry point
 ├── context.ts                 — GraphQL context (auth, Prisma client)
 ├── pubsub.ts                  — Pub/Sub for subscriptions
 ├── api/v1/                    — Public API for other services, authenticated with API keys (see docs/api.md)
 ├── attachments/               — Task attachment storage (S3 or a local folder) and GET /attachments/:id
 ├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
-├── db/                        — Prisma client init; task number allocation (task-number.ts)
+├── db/                        — Prisma client on the pg driver adapter (client.ts); task number allocation (task-number.ts)
 ├── notifications/            — Notification emails: queue and batching sender (notification-email.ts), Resend client (mailer.ts)
 ├── mcp/
 │   ├── server.ts              — Remote MCP endpoint (`/mcp`, Streamable HTTP, OAuth or JWT auth)
