@@ -69,9 +69,7 @@ try {
   fs.unlinkSync(testDbPath);
 } catch (err) {
   console.error(`  ✗ better-sqlite3 failed: ${err.message}`);
-  try {
-    fs.unlinkSync(testDbPath);
-  } catch {}
+  fs.rmSync(testDbPath, { force: true });
   process.exit(1);
 }
 
@@ -98,9 +96,7 @@ try {
           console.log(`  Received: ${data.trim()}`);
           console.log('  ✓ Unix domain socket works');
           server.close(() => {
-            try {
-              fs.unlinkSync(testSockPath);
-            } catch {}
+            fs.rmSync(testSockPath, { force: true });
             resolve();
           });
         });
@@ -111,9 +107,7 @@ try {
   });
 } catch (err) {
   console.error(`  ✗ Unix domain socket failed: ${err.message}`);
-  try {
-    fs.unlinkSync(testSockPath);
-  } catch {}
+  fs.rmSync(testSockPath, { force: true });
   process.exit(1);
 }
 

@@ -19,7 +19,8 @@
  * constant inflation in visible length that is absorbed by the resume threshold.
  */
 const ANSI_RE =
-  /[\u001B\u009B][\[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><~]|[\u001B\u009B][P\]^_](?:.*?)(?:\u0007|\u001B\\)|[\u0000-\u0008\u000B\u000C\u000E-\u001A]/g;
+  // eslint-disable-next-line no-control-regex -- matching escape sequences and control characters is the point
+  /[\u001B\u009B][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><~]|[\u001B\u009B][P\]^_](?:.*?)(?:\u0007|\u001B\\)|[\u0000-\u0008\u000B\u000C\u000E-\u001A]/g;
 
 /** Strip all ANSI escape sequences from a string, returning only visible text. */
 export function stripAnsi(text: string): string {

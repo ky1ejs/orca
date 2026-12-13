@@ -1,4 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../__generated__/prisma/client.js';
+import { createPrismaClient } from '../db/create-prisma-client.js';
 import { hashPassword } from '../auth/password.js';
 
 export const DEV_USER_EMAIL = 'dev@orca.local';
@@ -88,7 +89,7 @@ export async function seedDevUser(
 }
 
 async function main() {
-  const prisma = new PrismaClient();
+  const prisma = createPrismaClient();
   try {
     const seeded = await seedDevUser(prisma, { forceResetPassword: true });
     console.log('');

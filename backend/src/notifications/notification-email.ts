@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '../__generated__/prisma/client.js';
 import type { ServerContext } from '../context.js';
 import { httpOrigin } from '../http-origin.js';
 import { decisionDisplayId } from '../schema/decision-display-id.js';
@@ -74,7 +74,7 @@ interface EmailDecision {
 
 /** Collapses whitespace and strips control characters, so a title stays on one line. */
 function oneLine(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
+  return text.replace(/[\p{Cc}\s]+/gu, ' ').trim();
 }
 
 function count(n: number, noun: string): string {

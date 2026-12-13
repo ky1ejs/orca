@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '../../__generated__/prisma/client.js';
 import type { PubSubLike } from '../../context.js';
 import { recordAuditEvent } from '../../audit/record-event.js';
 import { allocateTaskNumber } from '../../db/task-number.js';

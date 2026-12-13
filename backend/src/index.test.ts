@@ -2,7 +2,7 @@ import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from './db/create-prisma-client.js';
 import { chromium, type Browser } from 'playwright-core';
 import { resolve, dirname, join } from 'node:path';
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -537,7 +537,7 @@ describe('server integration', () => {
   });
 
   it('serves task attachments to workspace members only, over HTTP, GraphQL and MCP', async () => {
-    const prisma = new PrismaClient();
+    const prisma = createPrismaClient();
     try {
       const created = await gql(
         `mutation Create($input: CreateTaskInput!) { createTask(input: $input) { id displayId } }`,
@@ -790,7 +790,7 @@ describe('server integration', () => {
       );
       expect(new Uint8Array(await download.arrayBuffer())).toEqual(PNG);
 
-      const prisma = new PrismaClient();
+      const prisma = createPrismaClient();
       try {
         expect(await prisma.task.count({ where: { externalUserRef: task.externalUserRef } })).toBe(
           1,
@@ -862,7 +862,7 @@ describe('server integration', () => {
         { title: 'To purge', externalUserRef: `ref-purge-${runId}` },
         [{ bytes: PNG, type: 'image/png' }],
       );
-      const prisma = new PrismaClient();
+      const prisma = createPrismaClient();
       try {
         const attachment = await prisma.taskAttachment.findFirstOrThrow({
           where: { taskId: made.body.id as string },
@@ -904,7 +904,7 @@ describe('server integration', () => {
       }
       expect(failed.status).toBe(500);
 
-      const prisma = new PrismaClient();
+      const prisma = createPrismaClient();
       try {
         expect(
           await prisma.apiIdempotencyKey.findUnique({
@@ -966,7 +966,7 @@ describe('server integration', () => {
       expect((await postTask(creator.key, `gone-${runId}`, task)).status).toBe(410);
       expect((await postTask(creator.key, `gone-new-${runId}`, task)).status).toBe(410);
 
-      const prisma = new PrismaClient();
+      const prisma = createPrismaClient();
       try {
         expect(await prisma.auditEvent.count({ where: { entityId: made.body.id as string } })).toBe(
           0,
@@ -1372,7 +1372,7 @@ describe('server integration', () => {
         { input: { name: 'Decision mail', slug } },
       )
     ).data!.createWorkspace.id;
-    const prisma = new PrismaClient();
+    const prisma = createPrismaClient();
     const sent: EmailMessage[] = [];
     setMailer({ send: async (email) => void sent.push(email) });
     try {
@@ -1472,7 +1472,7 @@ describe('server integration', () => {
       expect(await sendDueNotificationEmails(prisma, mailer, at(3 * 60_000 + 30_000))).toBe(0);
 
       // After the delay, senders on several machines at once send each user one email.
-      const machines = [prisma, new PrismaClient(), new PrismaClient()];
+      const machines = [prisma, createPrismaClient(), createPrismaClient()];
       try {
         const counts = await Promise.all(
           machines.map((machine) => sendDueNotificationEmails(machine, mailer, at(5 * 60_000))),
@@ -1793,7 +1793,7 @@ describe('server integration', () => {
 
   describe('MCP OAuth flow details', () => {
     const base = `http://127.0.0.1:${TEST_PORT}`;
-    const prisma = new PrismaClient();
+    const prisma = createPrismaClient();
 
     afterAll(async () => {
       await prisma.$disconnect();

@@ -1,12 +1,12 @@
 import { GraphQLError } from 'graphql';
-import type { Project, Prisma } from '@prisma/client';
+import type { Project, Prisma } from '../__generated__/prisma/client.js';
 import type {
   ProjectResolvers,
   QueryResolvers,
   MutationResolvers,
   SubscriptionResolvers,
 } from '../__generated__/graphql.js';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../__generated__/prisma/client.js';
 import type { ServerContext } from '../context.js';
 import {
   requireInitiativeAccess,

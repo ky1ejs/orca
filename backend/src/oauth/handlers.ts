@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../__generated__/prisma/client.js';
 import { SignJWT, jwtVerify } from 'jose';
 import { getSecret } from '../auth/jwt.js';
 import { clientIpFromRequest, signInWithPassword } from '../auth/sign-in-limiter.js';

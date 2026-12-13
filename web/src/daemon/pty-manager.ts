@@ -136,6 +136,7 @@ export class DaemonPtyManager {
     const proc = this.processes.get(sessionId);
     if (!proc) return;
     // Log CSI u sequences (e.g. Shift+Enter, CMD+Backspace) for debugging
+    // eslint-disable-next-line no-control-regex -- matching an escape sequence is the point
     if (/^\x1b\[\d+;\d+u$/.test(data)) {
       logger.debug(`[pty-write] CSI u → PTY: ${JSON.stringify(data)}`);
     }

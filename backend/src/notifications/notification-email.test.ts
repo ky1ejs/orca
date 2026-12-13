@@ -203,6 +203,11 @@ describe('buildNotificationEmail', () => {
     expect(email.text).not.toContain('\r');
   });
 
+  it('strips control characters from a title', () => {
+    const email = build([{ ...task, title: 'Ring\u0007 the\u0000bell\u007f\u0085now' }], null);
+    expect(email.subject).toBe('Assigned to you: PILLAR-2 Ring the bell now');
+  });
+
   it('names the decision in the subject when there is one', () => {
     const email = build([], null, [decision]);
     expect(email.subject).toBe('Decision for you: PILLAR-D3 Which token store?');

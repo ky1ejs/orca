@@ -1,8 +1,8 @@
 import { parseArgs } from 'node:util';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../db/create-prisma-client.js';
 import { hashPassword } from '../auth/password.js';
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 async function seed() {
   const { values } = parseArgs({

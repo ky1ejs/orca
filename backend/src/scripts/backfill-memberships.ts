@@ -1,6 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../db/create-prisma-client.js';
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 async function backfill() {
   // Step 1: Create OWNER memberships for all workspace creators
