@@ -4,6 +4,9 @@ primary_region = "iad"
 [env]
 PORT = "4000"
 NODE_ENV = "production"
+# One JSON line per log entry from GraphQL Yoga's logger (@graphql-hive/logger),
+# instead of multi-line coloured output.
+LOG_JSON = "1"
 PUBLIC_URL = "https://orca-api.fly.dev"
 
 [http_service]

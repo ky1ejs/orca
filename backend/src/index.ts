@@ -1,3 +1,4 @@
+import './graphql-dev-mode.js';
 import { createYoga, type Plugin } from 'graphql-yoga';
 import { GraphQLError, type DefinitionNode, type SelectionNode } from 'graphql';
 import { makeHandler, handleProtocols } from 'graphql-ws/use/bun';

@@ -11,15 +11,15 @@ function parseDate(value: string): Date {
 export const DateTimeScalar = new GraphQLScalarType<Date, string>({
   name: 'DateTime',
   description: 'ISO 8601 date-time string',
-  serialize(value: unknown): string {
+  coerceOutputValue(value: unknown): string {
     if (value instanceof Date) return value.toISOString();
     throw new TypeError(`DateTime cannot serialize non-Date value: ${value}`);
   },
-  parseValue(value: unknown): Date {
+  coerceInputValue(value: unknown): Date {
     if (typeof value === 'string') return parseDate(value);
     throw new TypeError(`DateTime cannot parse non-string value: ${value}`);
   },
-  parseLiteral(ast): Date {
+  coerceInputLiteral(ast): Date {
     if (ast.kind === Kind.STRING) return parseDate(ast.value);
     throw new TypeError(`DateTime cannot represent non-string type: ${ast.kind}`);
   },
