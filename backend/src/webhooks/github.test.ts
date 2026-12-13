@@ -59,7 +59,6 @@ function createRequest(body: string, headers: Record<string, string> = {}): Requ
 describe('handleGitHubWebhook', () => {
   beforeEach(() => {
     vi.stubEnv('GITHUB_WEBHOOK_SECRET', SECRET);
-    vi.clearAllMocks();
     (prisma.webhookDelivery.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(null);
   });
 

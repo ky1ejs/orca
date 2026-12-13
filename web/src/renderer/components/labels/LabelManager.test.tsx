@@ -28,7 +28,6 @@ vi.mock('../../workspace/context.js', () => ({
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
 });
 
 async function importAndRender() {

@@ -23,7 +23,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
 });
 
 async function importAndRender(attachments = ATTACHMENTS) {

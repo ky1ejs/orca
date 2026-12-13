@@ -137,6 +137,7 @@ src/
 - **Framework**: Vitest
 - **Pattern**: `*.test.ts` co-located next to source files
 - **Run**: `bun run test`
+- **Mocks**: Vitest clears every mock's calls before each test, so don't clear mocks in hooks, neither `vi.clearAllMocks()` nor `mockClear()` on one mock. Clearing keeps return values, implementations and `*Once` queues, so they carry over to later tests unless you reset them (`mockReset()`) or set them again. `vi.restoreAllMocks()` only restores `vi.spyOn` spies; it no longer resets `vi.fn()` mocks. A mock that code calls with `new` needs a `function` or `class` implementation (`vi.fn(function () { return {...}; })`); an arrow function throws "is not a constructor"
 - The OAuth browser test in `src/index.test.ts` drives Chrome through `playwright-core` (`channel: 'chrome'`, or `CHROME_PATH`). It is skipped locally when Chrome can't start, and fails in CI.
 
 ## Sign-in attempt limits

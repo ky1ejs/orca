@@ -14,7 +14,6 @@ vi.mock('../../navigation/context.js', () => ({
 
 afterEach(() => {
   cleanup();
-  mockNavigate.mockClear();
 });
 
 function makeEntry(overrides: Partial<ActiveTerminalEntry> = {}): ActiveTerminalEntry {
