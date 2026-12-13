@@ -2,8 +2,7 @@
 # pins in bun.lock, the workflows and the Dockerfile keep moving. Rule: "Have
 # an update bot propose version bumps" (kstack engineering rules, any-tech.md,
 # Dependencies). Minor and patch bumps are grouped per package to keep the
-# number of pull requests down; majors come one at a time, except where a
-# group below keeps packages that must move together in one pull request.
+# number of pull requests down; majors come one at a time.
 version: 2
 updates:
   - package-ecosystem: bun
@@ -11,11 +10,6 @@ updates:
     schedule:
       interval: weekly
     groups:
-      # The CLI, the client and the driver adapter must be on the same
-      # version, so every bump to them, majors included, is one pull request.
-      # Listed first: Dependabot puts a dependency in the first group it matches.
-      prisma:
-        patterns: [prisma, '@prisma/*']
       backend-minor-and-patch:
         update-types: [minor, patch]
 
