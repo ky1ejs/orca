@@ -18,13 +18,13 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --production --frozen-lockfile
 
-# Copy generated Prisma client from build stage
-COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=build /app/node_modules/@prisma/client ./node_modules/@prisma/client
-
-# Copy source and Prisma schema (needed for migrations)
+# Copy source, Prisma schema and config (needed for migrations), then the
+# Prisma client generated in the build stage (src/__generated__ is git-ignored
+# and kept out of the build context)
 COPY src/ ./src/
 COPY prisma/ ./prisma/
+COPY prisma.config.ts ./
+COPY --from=build /app/src/__generated__/prisma ./src/__generated__/prisma
 
 EXPOSE 4000
 CMD ["bun", "run", "start"]

@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { GraphQLSchema } from 'graphql';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../__generated__/prisma/client.js';
 import { createYoga, type YogaServerInstance } from 'graphql-yoga';
 import type { ServerContext } from '../context.js';
 import { createLoaders } from '../loaders.js';

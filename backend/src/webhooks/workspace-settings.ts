@@ -1,4 +1,4 @@
-import type { PrismaClient, WorkspaceSettings } from '@prisma/client';
+import type { PrismaClient, WorkspaceSettings } from '../__generated__/prisma/client.js';
 
 export async function getWorkspaceSettings(
   prisma: PrismaClient,

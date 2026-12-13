@@ -1,4 +1,9 @@
-import type { ApiKey, ApiKeyScope, PrismaClient, Workspace } from '@prisma/client';
+import type {
+  ApiKey,
+  ApiKeyScope,
+  PrismaClient,
+  Workspace,
+} from '../../__generated__/prisma/client.js';
 import { authenticateApiKey, hasScopes } from '../../auth/api-key.js';
 
 /** The public API's error codes, returned as `{ "error": { "code", "message" } }`. */

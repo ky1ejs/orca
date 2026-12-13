@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
-import { PullRequestStatus } from '@prisma/client';
+import { PullRequestStatus } from '../__generated__/prisma/client.js';
 import { pullRequestMutationResolvers } from './pull-request.js';
 import { syncPullRequestTaskLink } from '../webhooks/pr-task-link.js';
 
