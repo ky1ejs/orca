@@ -211,7 +211,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  fetchMock.mockClear();
 });
 
 describe('task graph cache', () => {

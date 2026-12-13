@@ -467,10 +467,6 @@ describe('syncTaskLinkForPullRequestEvent', () => {
     installation: { id: 77 },
   };
 
-  beforeEach(() => {
-    vi.mocked(syncPullRequestTaskLink).mockClear();
-  });
-
   it('syncs the link to the linked task, even when the title names no task', async () => {
     const prisma = createMockPrisma({
       pullRequest: {
