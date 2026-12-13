@@ -118,9 +118,10 @@ html:has(.z-modal-backdrop) {
 }
 
 /* A row of tabs that scrolls sideways when it doesn't fit, with no scrollbar
- * under it. */
+ * under it. Tailwind's own `scrollbar-none` sets `scrollbar-width: none`; this
+ * adds the hidden WebKit scrollbar for Safari before 18.2, which lacks
+ * `scrollbar-width`. Chromium ignores it once `scrollbar-width` is set. */
 @utility scrollbar-none {
-  scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
   }
