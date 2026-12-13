@@ -1,4 +1,4 @@
-import { PullRequestStatus } from '@prisma/client';
+import { PullRequestStatus } from '../__generated__/prisma/client.js';
 import { GraphQLError } from 'graphql';
 import type { MutationResolvers, TaskResolvers } from '../__generated__/graphql.js';
 import { requireTaskAccess } from '../auth/workspace.js';
@@ -9,7 +9,7 @@ import {
 } from '../webhooks/github-api.js';
 import { syncPullRequestTaskLink } from '../webhooks/pr-task-link.js';
 import { configuredPublicOrigin } from '../oauth/config.js';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../__generated__/prisma/client.js';
 
 export const pullRequestFieldResolvers = {
   pullRequests: (parent, _args, context) => {

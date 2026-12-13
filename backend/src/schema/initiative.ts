@@ -1,4 +1,4 @@
-import type { Initiative, Prisma } from '@prisma/client';
+import type { Initiative, Prisma } from '../__generated__/prisma/client.js';
 import { GraphQLError } from 'graphql';
 import type {
   InitiativeResolvers,

@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../__generated__/prisma/client.js';
 import { verifyJwt } from '../auth/jwt.js';
 import { requireTaskAccess } from '../auth/workspace.js';
 import { ATTACHMENT_MIME_TYPES, getAttachmentStorage } from './storage.js';

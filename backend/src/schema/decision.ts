@@ -6,7 +6,7 @@ import type {
   PrismaClient,
   Task,
   Workspace,
-} from '@prisma/client';
+} from '../__generated__/prisma/client.js';
 import type {
   DecisionResolvers,
   MutationResolvers,

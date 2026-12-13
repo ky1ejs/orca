@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient, Task } from '@prisma/client';
+import type { Prisma, PrismaClient, Task } from '../__generated__/prisma/client.js';
 import type { QueryResolvers, TaskGraphEdgeKind } from '../__generated__/graphql.js';
 import { requireTaskAccess } from '../auth/workspace.js';
 import { invalidInput } from './errors.js';
