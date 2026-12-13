@@ -61,6 +61,12 @@ export async function useFakeBackend(page: Page): Promise<string[]> {
 
   await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, async (route) => {
     const request = route.request();
+    // The app sends every operation as POST. Fail a GET here so a client
+    // change shows up as a missing fixture, not as a timeout.
+    if (request.method() === 'GET') {
+      missing.push(`GET ${request.url()}`);
+      return route.fulfill({ status: 405, json: { errors: [{ message: 'GraphQL over GET' }] } });
+    }
     if (request.method() !== 'POST') return route.fallback();
     const key = fixtureKey(request.postDataJSON());
 

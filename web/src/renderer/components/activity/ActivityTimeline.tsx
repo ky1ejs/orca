@@ -1,4 +1,4 @@
-import { Trash2, FilePlus } from 'lucide-react';
+import { Trash, FilePlus } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
   AuditAction,
@@ -102,7 +102,7 @@ function EventIcon({ action }: { action: AuditAction }) {
     case AuditAction.Created:
       return <FilePlus className={`${iconSize.xs} text-success`} />;
     case AuditAction.Archived:
-      return <Trash2 className={`${iconSize.xs} text-error`} />;
+      return <Trash className={`${iconSize.xs} text-error`} />;
     case AuditAction.Updated:
       return <div className="w-1.5 h-1.5 rounded-full bg-fg-faint" />;
   }

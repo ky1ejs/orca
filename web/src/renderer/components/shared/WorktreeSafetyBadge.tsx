@@ -1,4 +1,4 @@
-import { CheckCircle, AlertTriangle } from 'lucide-react';
+import { CircleCheckBig, TriangleExclamationPoint } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import type { WorktreeSafetyResult } from '../../../shared/daemon-protocol.js';
 
@@ -12,7 +12,7 @@ export function WorktreeSafetyBadge({ safety }: WorktreeSafetyBadgeProps) {
   if (isClean) {
     return (
       <div className="flex items-center gap-1.5 text-body-xs">
-        <CheckCircle className={`${iconSize.xs} text-success`} />
+        <CircleCheckBig className={`${iconSize.xs} text-success`} />
         <span className="text-success">Clean and merged</span>
       </div>
     );
@@ -20,7 +20,7 @@ export function WorktreeSafetyBadge({ safety }: WorktreeSafetyBadgeProps) {
 
   return (
     <div className="flex items-center gap-1.5 text-body-xs">
-      <AlertTriangle className={`${iconSize.xs} text-warning`} />
+      <TriangleExclamationPoint className={`${iconSize.xs} text-warning`} />
       <span className="text-warning">
         {[
           safety.dirty && 'Uncommitted changes',

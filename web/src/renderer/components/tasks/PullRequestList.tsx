@@ -1,5 +1,5 @@
 import { useState, memo } from 'react';
-import { ExternalLink, X, Plus, Link, Loader2 } from 'lucide-react';
+import { ExternalLink, X, Plus, Link, LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { type TaskQuery } from '../../graphql/__generated__/generated.js';
 import { CIStatusBadge } from './CIStatusBadge.js';
@@ -118,7 +118,7 @@ export const PullRequestList = memo(function PullRequestList({
               disabled={linking || !url.trim()}
               className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 inline-flex items-center gap-1"
             >
-              {linking && <Loader2 className={`${iconSize.xs} animate-spin`} />}
+              {linking && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
               Link
             </button>
             <button
