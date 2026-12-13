@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../../__generated__/prisma/client.js';
 import type { PubSubLike } from '../../context.js';
 import { getAttachmentStorage } from '../../attachments/storage.js';
 import { apiError, authenticateApiRequest, jsonResponse } from './http.js';

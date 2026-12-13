@@ -9,7 +9,7 @@ import {
   signInBlockedReason,
   signInWithPassword,
 } from './sign-in-limiter.js';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../__generated__/prisma/client.js';
 
 // Bun.password isn't available under vitest; 'right' is the only good password.
 vi.mock('./password.js', () => ({

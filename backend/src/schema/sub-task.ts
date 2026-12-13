@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql';
-import type { Prisma, Task } from '@prisma/client';
+import type { Prisma, Task } from '../__generated__/prisma/client.js';
 import type { TaskResolvers } from '../__generated__/graphql.js';
 import type { ServerContext } from '../context.js';
 import { recordAuditEvent } from '../audit/record-event.js';

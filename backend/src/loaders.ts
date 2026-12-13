@@ -1,5 +1,5 @@
 import DataLoader from 'dataloader';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from './__generated__/prisma/client.js';
 
 function byId<T extends { id: string }>(
   fetch: (ids: readonly string[]) => Promise<T[]>,

@@ -6,6 +6,7 @@ dist
 *.test.ts
 *.test.tsx
 src/scripts/
+src/__generated__/
 eslint.config.js
 codegen.ts
 tsconfig.json
