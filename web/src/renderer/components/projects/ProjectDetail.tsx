@@ -6,6 +6,8 @@ import { TaskTable } from '../tasks/TaskTable.js';
 import { ProjectDetailSkeleton } from '../layout/Skeleton.js';
 import { ProjectActivityFeed } from '../activity/ProjectActivityFeed.js';
 import { DetailHeader } from '../layout/DetailHeader.js';
+import { CollapsibleContent } from '../shared/CollapsibleContent.js';
+import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 
 interface ProjectDetailProps {
   projectId: string;
@@ -94,7 +96,8 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm focus:outline-none focus:border-edge-subtle resize-none"
+              placeholder="Description (Markdown supported)"
+              className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge-subtle resize-y field-sizing-content min-h-24 max-h-[60vh]"
               rows={3}
             />
             <input
@@ -139,7 +142,11 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
           deleteQuestion="Delete this project?"
           onDelete={handleArchive}
         >
-          {project.description && <p className="text-fg-muted mt-2">{project.description}</p>}
+          {project.description && (
+            <CollapsibleContent key={projectId} className="mt-4" toggleClassName="mt-1">
+              <MarkdownRenderer content={project.description} />
+            </CollapsibleContent>
+          )}
           {project.defaultDirectory && (
             <p className="text-fg-faint text-body-sm font-mono mt-2 break-all">
               {project.defaultDirectory}

@@ -6,6 +6,7 @@ import { useNavigation } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { ProjectListSkeleton } from '../layout/Skeleton.js';
+import { markdownPreview } from '../../utils/markdownPreview.js';
 
 export function InitiativeList() {
   const { currentWorkspace } = useWorkspace();
@@ -113,7 +114,7 @@ export function InitiativeList() {
                 <h3 className="text-fg font-medium">{initiative.name}</h3>
                 {initiative.description && (
                   <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
-                    {initiative.description}
+                    {markdownPreview(initiative.description)}
                   </p>
                 )}
                 <p className="text-fg-faint text-label-sm mt-2">
@@ -142,7 +143,7 @@ export function InitiativeList() {
                 <h3 className="text-fg font-medium">{project.name}</h3>
                 {project.description && (
                   <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
-                    {project.description}
+                    {markdownPreview(project.description)}
                   </p>
                 )}
                 <p className="text-fg-faint text-label-sm mt-2">

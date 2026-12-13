@@ -189,6 +189,9 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
 
   const client = new Client({
     url: GRAPHQL_URL,
+    // @urql/core 6 sends queries as GET by default. Keep them as POST so query
+    // variables (task ids, search text) stay out of URLs and proxy logs.
+    preferGetMethod: false,
     fetchOptions: () => ({
       headers: authHeaders(cachedToken),
     }),
