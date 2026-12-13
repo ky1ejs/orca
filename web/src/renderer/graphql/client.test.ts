@@ -74,6 +74,28 @@ describe('fetchAttachment', () => {
   });
 });
 
+describe('createGraphQLClient', () => {
+  it('sends queries as POST, with the variables in the body', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ data: { ping: true } }), {
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const { createGraphQLClient, GRAPHQL_URL } = await loadClient();
+    const { client, dispose } = await createGraphQLClient();
+
+    await client
+      .query('query Ping($taskId: ID!) { ping(taskId: $taskId) }', { taskId: 't1' })
+      .toPromise();
+    dispose();
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(GRAPHQL_URL);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body).variables).toEqual({ taskId: 't1' });
+  });
+});
+
 describe('session token in the browser', () => {
   beforeEach(() => {
     platformKind = 'browser';

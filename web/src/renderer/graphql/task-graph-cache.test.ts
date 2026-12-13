@@ -110,15 +110,10 @@ interface Variables {
   subTasks?: SubTaskFields;
 }
 
-// The app's client sends every operation as POST; a GET (variables in the
-// URL) is read too, in case a client here leaves @urql/core's GET default on.
-function requestOf(url: string, init?: RequestInit): { query: string; variables: Variables } {
-  if (init?.body) return JSON.parse(String(init.body));
-  const params = new URL(url).searchParams;
-  return {
-    query: params.get('query') ?? '',
-    variables: JSON.parse(params.get('variables') ?? '{}'),
-  };
+// The client sends every operation as POST, like the app's (client.test.ts
+// checks the app's client).
+function requestOf(init?: RequestInit): { query: string; variables: Variables } {
+  return JSON.parse(String(init?.body));
 }
 
 function respond(query: string, variables: Variables) {
@@ -148,8 +143,8 @@ function respond(query: string, variables: Variables) {
   return graph(variables.taskId!);
 }
 
-const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-  const { query, variables } = requestOf(url, init);
+const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+  const { query, variables } = requestOf(init);
   return new Response(JSON.stringify({ data: respond(query, variables) }), {
     headers: { 'content-type': 'application/json' },
   });

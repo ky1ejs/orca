@@ -6,7 +6,7 @@
 # - Minor and patch bumps outside the families below are one pull request a
 #   week, covering both package directories.
 # - A family of packages that must move together (Prisma, GraphQL, GraphQL
-#   Code Generator, ESLint, zod, Vitest, Testing Library) has its own group
+#   Code Generator, ESLint, zod, Vitest, Testing Library, urql) has its own group
 #   for every update type, so it can pass CI in one go. Other majors come one
 #   pull request each, per directory.
 # - Security fixes get their own pull request and skip the cooldown, once
@@ -78,6 +78,11 @@ updates:
       # for a jest-dom release that supports it.
       testing-library:
         patterns: ["@testing-library/*"]
+      # urql and @urql/exchange-graphcache each depend on one @urql/core
+      # major, so moving one alone leaves two cores in the bundle (main held
+      # @urql/core 5 and 6 side by side before #317).
+      urql:
+        patterns: [urql, "@urql/*"]
       security:
         applies-to: security-updates
         patterns: ["*"]
