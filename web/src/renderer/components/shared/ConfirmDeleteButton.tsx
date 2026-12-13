@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 interface ConfirmDeleteButtonProps {
   /** The button's content before it is pressed, such as an icon and "Delete". */
@@ -23,10 +23,19 @@ export function ConfirmDeleteButton({
 }: ConfirmDeleteButtonProps) {
   const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const hasAsked = useRef(false);
+
+  // After Cancel, or a delete that failed, put focus back on the button, which
+  // is a new element by then, so keyboard users don't land on the page body.
+  useEffect(() => {
+    if (asking) hasAsked.current = true;
+    else if (hasAsked.current) triggerRef.current?.focus();
+  }, [asking]);
 
   if (!asking) {
     return (
-      <button type="button" onClick={() => setAsking(true)} className={className}>
+      <button ref={triggerRef} type="button" onClick={() => setAsking(true)} className={className}>
         {children}
       </button>
     );

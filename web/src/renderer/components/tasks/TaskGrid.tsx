@@ -70,11 +70,9 @@ export function TaskGrid<T extends TaskGridTask>({
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      // Don't intercept keys when typing in an input/textarea/contenteditable
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
-        return;
-      }
+      // Only when the grid itself has focus: a key in a field or on a button
+      // inside it, such as a group's add button, belongs to that element.
+      if (e.target !== e.currentTarget) return;
       if (visibleTasks.length === 0) return;
 
       switch (e.key) {
@@ -269,7 +267,7 @@ function TaskGridRow({ task, isFocused, showAssignee, onClick }: TaskGridRowProp
         {showAssignee && task.assignee && (
           <div
             role="gridcell"
-            className="min-w-0 truncate text-fg-muted md:max-w-[10rem] md:mr-2 md:order-7"
+            className="min-w-0 truncate text-fg-muted md:flex-shrink-0 md:max-w-[10rem] md:mr-2 md:order-7"
             title={task.assignee.name}
           >
             {task.assignee.name}

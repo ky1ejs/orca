@@ -127,6 +127,17 @@ describe('TaskTable', () => {
     expect(handler).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }));
   });
 
+  it('leaves Enter on a button inside the grid to that button', () => {
+    const handler = vi.fn();
+    const { container } = render(
+      <TaskTable projectId="p1" tasks={mockTasks} onTaskClick={handler} />,
+    );
+    fireEvent.focus(container.querySelector('[role="grid"]') as HTMLElement);
+    const button = screen.getByRole('button', { name: 'Add task to Todo' });
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it('has a grid role with aria-label', () => {
     const { container } = render(
       <TaskTable projectId="p1" tasks={mockTasks} onTaskClick={vi.fn()} />,
