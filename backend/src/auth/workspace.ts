@@ -8,7 +8,7 @@ import type {
   Project,
   Task,
   WorkspaceRole,
-} from '@prisma/client';
+} from '../__generated__/prisma/client.js';
 
 /**
  * Verifies that the given workspace exists, is not soft-deleted,

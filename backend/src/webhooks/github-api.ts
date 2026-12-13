@@ -1,4 +1,4 @@
-import { type CheckStatus } from '@prisma/client';
+import { type CheckStatus } from '../__generated__/prisma/client.js';
 import { SignJWT, importPKCS8 } from 'jose';
 
 function getAppConfig() {

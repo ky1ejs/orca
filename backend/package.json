@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate dev && prisma generate",
+    "db:push": "prisma db push && prisma generate",
     "codegen": "graphql-codegen --config codegen.ts",
     "seed": "bun run src/scripts/seed.ts",
     "seed:dev": "bun run src/scripts/seed-dev.ts",
@@ -25,13 +25,14 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@prisma/client": "^6.4.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "dataloader": "^2.2.3",
     "graphql": "17.1.0",
     "graphql-ws": "6.4.3",
     "graphql-yoga": "6.1.1",
     "jose": "^6.2.1",
-    "prisma": "^6.4.1",
+    "prisma": "7.10.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {
