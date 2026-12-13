@@ -68,9 +68,8 @@ updates:
         update-types: [minor, patch]
     ignore:
       # TypeScript 7.0 ships no compiler API, which typescript-eslint needs
-      # (its peer range is typescript <6.1.0); lint crashes on it. knip 5's
-      # peer range also stops at <7 (knip 6 drops the peer). Lift when
-      # typescript-eslint allows 7 and knip is on 6 or later.
+      # (its peer range is typescript <6.1.0); lint crashes on it. Lift when
+      # typescript-eslint allows 7.
       - dependency-name: typescript
         versions: [">=7"]
       # Web only. jsdom 30 and later need Node ^22.22.2 (their undici 8 needs
