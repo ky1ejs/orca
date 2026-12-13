@@ -1,6 +1,5 @@
 /**
- * Session CRUD for the daemon. Same logic as main/db/sessions.ts
- * but uses the daemon's DB instance.
+ * Session CRUD for the daemon, on the daemon's DB instance.
  */
 import { eq, desc, sql, and, inArray, isNotNull } from 'drizzle-orm';
 import type { InferSelectModel, InferInsertModel } from 'drizzle-orm';

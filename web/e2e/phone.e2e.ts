@@ -46,10 +46,11 @@ test.afterEach(async ({ page }) => {
 test.afterAll(() => saveRecording());
 
 /**
- * Fails if the page, or its scrolling main area, is wider than the screen, or
+ * Fails if the page, or its main area, is wider than the screen, or
  * if anything shown (the header and the open menu included) reaches past the
- * screen's right edge, where a column that clips would hide it. Elements in a
- * box that scrolls sideways on purpose don't count.
+ * screen's right edge, where the main area, which clips, would hide it.
+ * Elements in a box that scrolls sideways or hides its overflow on purpose,
+ * such as the task graph, don't count.
  */
 async function expectNoSidewaysScroll(page: Page) {
   const result = await page.evaluate(() => {
@@ -58,7 +59,7 @@ async function expectNoSidewaysScroll(page: Page) {
     if (!main) return { overflow: Infinity, offenders: ['the page has no <main>'] };
     const inScroller = (el: Element) => {
       for (let p = el.parentElement; p; p = p.parentElement) {
-        if (['auto', 'scroll'].includes(getComputedStyle(p).overflowX)) return true;
+        if (['auto', 'scroll', 'hidden'].includes(getComputedStyle(p).overflowX)) return true;
       }
       return false;
     };
@@ -199,6 +200,100 @@ test('a wide window keeps the sidebar and the full breadcrumb', async ({ page })
   ).toBeVisible();
 });
 
+/** How far the page has scrolled, and every other element that has scrolled. */
+async function scrollState(page: Page) {
+  return page.evaluate(() => ({
+    page: document.scrollingElement!.scrollTop,
+    inner: [...document.body.querySelectorAll('*')]
+      .filter((el) => el.scrollTop > 0)
+      .map((el) => el.tagName.toLowerCase()),
+  }));
+}
+
+test('the page scrolls as a whole, under a header that stays put', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
+  await expect(page.locator('main').getByText('Customers drop off at this step.')).toBeVisible();
+  await page.mouse.move(PHONE.width / 2, PHONE.height / 2);
+  await page.mouse.wheel(0, 900);
+  // The document scrolls, not a box inside it that a swipe can get caught in,
+  // so a phone's browser bars can shrink as the page moves.
+  await expect.poll(async () => (await scrollState(page)).page).toBeGreaterThan(0);
+  expect((await scrollState(page)).inner).toEqual([]);
+  const header = (await page.getByRole('button', { name: 'Open menu' }).boundingBox())!;
+  expect(header.y).toBeGreaterThanOrEqual(0);
+  expect(header.y).toBeLessThan(10);
+
+  // Another page opens at its top, not where this one was left.
+  await page.getByRole('button', { name: /Build the button component/ }).click();
+  await expect(page).toHaveURL(/ACME-4$/);
+  expect((await scrollState(page)).page).toBe(0);
+});
+
+test('the page stays still behind the open menu', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
+  await expect(page.locator('main').getByText('Customers drop off at this step.')).toBeVisible();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await expect(page.getByTestId('sidebar-drawer-backdrop')).toBeVisible();
+  await page.mouse.move(PHONE.width - 20, PHONE.height / 2);
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(300);
+  expect((await scrollState(page)).page).toBe(0);
+});
+
+test('the background reaches past the app, under the status bar and browser bars', async ({
+  page,
+}) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/my-tasks`);
+  await expect(page.locator('main').getByText('My Tasks').first()).toBeVisible();
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    const colours = await page.evaluate(() => {
+      const root = document.documentElement;
+      const surface = getComputedStyle(root).getPropertyValue('--surface').trim();
+      // The same colour as an rgb() string, to compare with a computed background.
+      const probe = document.createElement('div');
+      probe.style.color = surface;
+      document.body.append(probe);
+      const surfaceRgb = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        surface,
+        surfaceRgb,
+        page: getComputedStyle(root).backgroundColor,
+      };
+    });
+    // The browser paints the page's own background in the strips the app
+    // doesn't cover (status bar, notch, Safari's bars, an overscroll).
+    expect(colours.page, theme).toBe(colours.surfaceRgb);
+    // Browsers that colour their bars with theme-color get the same colour,
+    // once the app has seen the theme change.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map(
+            (meta) => meta.content,
+          ),
+        ),
+      )
+      .toEqual([colours.surface, colours.surface]);
+  }
+});
+
+test('a wide window keeps the sidebar and header in place as the page scrolls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 600 });
+  await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
+  await expect(page.locator('main').getByText('Customers drop off at this step.')).toBeVisible();
+  await page.mouse.move(550, 300);
+  await page.mouse.wheel(0, 900);
+  await expect.poll(async () => (await scrollState(page)).page).toBeGreaterThan(0);
+  expect((await scrollState(page)).inner).toEqual([]);
+  expect((await page.getByTestId('sidebar').boundingBox())!.y).toBeCloseTo(0, 0);
+  const breadcrumb = (await page.getByRole('navigation', { name: 'Breadcrumb' }).boundingBox())!;
+  expect(breadcrumb.y).toBeLessThan(10);
+});
+
 /** Opens the Checkout project from the menu: its address holds a recorded ID. */
 async function openCheckout(page: Page) {
   await page.goto(`${PHONE_ORIGIN}/acme`);
@@ -227,7 +322,8 @@ test('a task table shows each title in full, with its details under it', async (
   // The table reaches the screen's edges, so its rows get the full width.
   const grid = (await page.getByRole('grid', { name: 'Tasks' }).boundingBox())!;
   expect(grid.x).toBe(0);
-  expect(grid.width).toBe(PHONE.width);
+  // The page's width: a browser with a classic scrollbar keeps a gutter for it.
+  expect(grid.width).toBe(await page.evaluate(() => document.body.clientWidth));
   await expectNoSidewaysScroll(page);
 });
 

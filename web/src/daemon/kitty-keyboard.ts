@@ -44,6 +44,7 @@ interface FilterResult {
 //   \x1b[<N u      — kitty keyboard: pop mode (with optional count)
 //   \x1b[>4;2m     — modifyOtherKeys: enable mode 2
 //   \x1b[>4m       — modifyOtherKeys: disable
+// eslint-disable-next-line no-control-regex -- matching escape sequences is the point
 const PROTOCOL_RE = /\x1b\[\?u|\x1b\[>[0-9;]*u|\x1b\[<[0-9]*u|\x1b\[>4;?2?m/g;
 
 export function processTerminalProtocol(data: string): FilterResult {
