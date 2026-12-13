@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { backendUrl, buildCsp, buildDefines, cspInjectPlugin } from './build-config';
+import { backendUrl, buildCsp, buildDefines, cspInjectPlugin } from './build-config.ts';
 
 /**
  * The web app: the same React renderer as the desktop app, built as a static
@@ -11,7 +11,7 @@ import { backendUrl, buildCsp, buildDefines, cspInjectPlugin } from './build-con
  * Deployed to Cloudflare by .github/workflows/deploy-web-app.yml.
  */
 
-const OUT_DIR = resolve(__dirname, 'dist/web');
+const OUT_DIR = resolve(import.meta.dirname, 'dist/web');
 
 /**
  * Page addresses start with a workspace slug, and a slug can't start with `_`,
@@ -56,11 +56,11 @@ export default defineConfig(({ command }) => {
   const csp = buildCsp(backendUrl, { allowLocalhost: command === 'serve' });
 
   return {
-    root: resolve(__dirname, 'src/renderer'),
+    root: resolve(import.meta.dirname, 'src/renderer'),
     // The dev server reads web/.env like the desktop app does. A build reads
     // the process environment only, so a local .env with a dev token can't
     // end up in the bundle.
-    envDir: command === 'serve' ? __dirname : false,
+    envDir: command === 'serve' ? import.meta.dirname : false,
     plugins: [react(), tailwindcss(), cspInjectPlugin(csp), securityHeadersPlugin(csp)],
     define: buildDefines,
     build: {

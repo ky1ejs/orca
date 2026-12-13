@@ -1,8 +1,8 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { backendUrl, buildCsp, buildDefines, cspInjectPlugin } from './build-config';
-import { E2E_PORT } from './e2e/origin';
+import { backendUrl, buildCsp, buildDefines, cspInjectPlugin } from './build-config.ts';
+import { E2E_PORT } from './e2e/origin.ts';
 
 /**
  * Serves the pages under e2e/ that the browser tests open, with fake data and
@@ -10,7 +10,7 @@ import { E2E_PORT } from './e2e/origin';
  * root is web/ so Tailwind finds the classes the app uses.
  */
 export default defineConfig({
-  root: __dirname,
+  root: import.meta.dirname,
   plugins: [
     react(),
     tailwindcss(),
