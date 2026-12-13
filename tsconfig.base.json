@@ -4,19 +4,12 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "strict": true,
-    "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "declaration": true,
     "declarationMap": true,
-    "sourceMap": true,
-    "paths": {
-      "@orca/backend": ["./backend/src"],
-      "@orca/backend/*": ["./backend/src/*"],
-      "@orca/web": ["./web/src"],
-      "@orca/web/*": ["./web/src/*"]
-    }
+    "sourceMap": true
   },
   "exclude": ["node_modules", "dist"]
 }

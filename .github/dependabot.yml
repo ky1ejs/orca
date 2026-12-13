@@ -101,6 +101,11 @@ updates:
       # typescript-eslint allows 7.
       - dependency-name: typescript
         versions: [">=7"]
+      # Web's @types/node matches the Node that Electron bundles (24 for
+      # Electron 45), so its major moves by hand with Electron's major (see
+      # AGENTS.md). Minors and patches still come in minor-and-patch.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   # Every action update, majors included, is one pull request a week. Each
   # waits for a person, because an action's code runs with this repo's

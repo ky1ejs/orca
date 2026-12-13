@@ -46,7 +46,7 @@
     "knip": "6.53.0",
     "playwright-core": "1.65.2",
     "prettier": "^3.10.2",
-    "typescript": "^5.8.2",
+    "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
     "vitest": "5.1.2"
   }

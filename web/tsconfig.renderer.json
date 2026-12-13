@@ -5,7 +5,8 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "composite": true
+    "composite": true,
+    "types": ["vite/client"]
   },
   "include": ["src/renderer", "e2e"]
 }
