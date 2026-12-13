@@ -1,6 +1,5 @@
 import tseslint from '@typescript-eslint/eslint-plugin';
 import tsparser from '@typescript-eslint/parser';
-import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default [
@@ -57,7 +56,6 @@ export default [
     },
     plugins: {
       '@typescript-eslint': tseslint,
-      react,
       'react-hooks': reactHooks,
     },
     rules: {
@@ -66,7 +64,6 @@ export default [
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
-      'react/react-in-jsx-scope': 'off',
       ...reactHooks.configs.recommended.rules,
       'no-restricted-syntax': [
         'error',
@@ -77,11 +74,6 @@ export default [
             'Avoid Record<string, unknown>. Use a concrete type (e.g., Prisma input types, InferInsertModel, or a specific interface).',
         },
       ],
-    },
-    settings: {
-      react: {
-        version: 'detect',
-      },
     },
   },
   {
