@@ -3,6 +3,21 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
+// Mock matchMedia for color scheme listener
+Object.defineProperty(window, 'matchMedia', {
+  writable: true,
+  value: vi.fn().mockImplementation((query: string) => ({
+    matches: query === '(prefers-color-scheme: dark)',
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })),
+});
+
 // Mock xterm.js
 const mockWrite = vi.fn((_data: string, cb?: () => void) => cb?.());
 const mockOpen = vi.fn();
@@ -119,7 +134,7 @@ beforeEach(() => {
   mockBuffer.active.viewportY = 0;
   mockBuffer.active.baseY = 0;
   mockProposeDimensions.mockReturnValue({ cols: 120, rows: 30 });
-  // Add orca to the existing window rather than replacing it
+  // Add orca to existing window (don't overwrite — preserves matchMedia mock)
   (window as unknown as { orca: unknown }).orca = {
     pty: {
       replay: mockReplay,
