@@ -71,7 +71,7 @@ export function LoginScreen({ onLogin, onRegister, sessionExpired }: LoginScreen
   }
 
   return (
-    <div className="flex h-dvh items-center justify-center bg-surface text-fg">
+    <div className="flex min-h-dvh items-center justify-center bg-surface text-fg">
       <div className="w-full max-w-sm px-6">
         <h1 className="text-heading-lg font-bold text-center mb-8">Orca</h1>
         <form onSubmit={handleSubmit} className="space-y-4">

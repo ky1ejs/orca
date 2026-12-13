@@ -154,7 +154,7 @@ export function ApiKeysSettings() {
             onChange={(e) => setName(e.target.value)}
             placeholder="Key name, e.g. cut-api"
             maxLength={64}
-            className="flex-1 bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
+            className="flex-1 min-w-0 bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
             data-testid="api-key-name-input"
             required
           />

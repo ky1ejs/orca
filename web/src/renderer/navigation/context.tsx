@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -123,6 +124,15 @@ export function NavigationProvider({
   const onWorkspaceRef = useRef(onWorkspaceFromLocation);
   onWorkspaceRef.current = onWorkspaceFromLocation;
 
+  // A page opened by navigate starts at its top once it has rendered. Back
+  // and forward leave the scroll position to the browser, which restores it.
+  const openAtTopRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!openAtTopRef.current) return;
+    openAtTopRef.current = false;
+    (document.scrollingElement ?? document.documentElement).scrollTop = 0;
+  }, [position]);
+
   /** The address for `entry`, in the open workspace, or in the one the address names until workspaces load. */
   const urlFor = useCallback(
     (entry: NavigationState) => {
@@ -224,6 +234,7 @@ export function NavigationProvider({
       const entry = normalizeEntry(state);
       const index = prev.index + 1;
       window.history.pushState(withNav(entry, index), '', urlFor(entry));
+      openAtTopRef.current = true;
       setPosition({ entry, index });
     },
     [replace, urlFor, setPosition],

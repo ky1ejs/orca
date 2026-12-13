@@ -1,24 +1,17 @@
-import tseslint from '@typescript-eslint/eslint-plugin';
-import tsparser from '@typescript-eslint/parser';
+import js from '@eslint/js';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import tseslint from 'typescript-eslint';
 
-export default [
+export default defineConfig(
+  globalIgnores(['**/dist/**', '**/__generated__/**']),
   {
-    ignores: ['**/node_modules/**', '**/dist/**', '**/__generated__/**'],
+    files: ['**/*.{js,mjs}'],
+    extends: [js.configs.recommended],
   },
   {
     files: ['**/*.ts'],
-    languageOptions: {
-      parser: tsparser,
-      parserOptions: {
-        ecmaVersion: 2022,
-        sourceType: 'module',
-      },
-    },
-    plugins: {
-      '@typescript-eslint': tseslint,
-    },
+    extends: [js.configs.recommended, tseslint.configs.recommended],
     rules: {
-      ...tseslint.configs.recommended.rules,
       '@typescript-eslint/no-unused-vars': [
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
@@ -40,4 +33,4 @@ export default [
       'no-restricted-syntax': 'off',
     },
   },
-];
+);

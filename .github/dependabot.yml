@@ -1,33 +1,96 @@
 # Proposes version bumps on a schedule, with CI on each pull request, so the
-# pins in bun.lock, the workflows and the Dockerfile keep moving. Rule: "Have
-# an update bot propose version bumps" (kstack engineering rules, any-tech.md,
-# Dependencies). Minor and patch bumps are grouped per package to keep the
-# number of pull requests down; majors come one at a time.
+# pins in bun.lock, the workflows and the Dockerfile keep moving. Rules: "Have
+# an update bot propose version bumps" (kstack engineering rules, any-tech.md)
+# and the Dependencies section of github.md.
+#
+# - Minor and patch bumps outside the families below are one pull request a
+#   week, covering both package directories.
+# - A family of packages that must move together (Prisma, GraphQL Code
+#   Generator, ESLint, zod) has its own group for every update type, so it
+#   can pass CI in one go. Other majors come one pull request each, per
+#   directory.
+# - Security fixes get their own pull request and skip the cooldown, once
+#   Dependabot security updates are turned on in the repo's settings (they
+#   are off as of 2026-12-13, so these groups do nothing until then).
+# - Nothing else is proposed until it has been out seven days (cooldown), so
+#   a release that is pulled or compromised early never reaches a pull
+#   request.
+# - A major that can't be taken yet is ignored with the reason beside it.
+#
+# Dependabot puts a dependency in the first group it matches. The family
+# groups take every update type and come before minor-and-patch, so a
+# family's minors stay in its own pull request. (The security group takes
+# only security updates and the others only version updates, so their order
+# doesn't matter.)
 version: 2
 updates:
+  # One entry for both packages: each group is one pull request covering
+  # both directories, so zod moves in backend and web together. Ungrouped
+  # updates (majors outside the families) come one per directory.
   - package-ecosystem: bun
-    directory: /backend
+    directories: [/backend, /web]
     schedule:
       interval: weekly
+    # Two entries had five open pull requests each before they became one.
+    # Ten keeps room for majors such as Electron's.
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 7
     groups:
-      backend-minor-and-patch:
+      # The Prisma CLI and client must be on the same version.
+      prisma:
+        patterns: [prisma, "@prisma/*"]
+      # GraphQL Code Generator's packages are released together and share
+      # visitor-plugin-common.
+      graphql-codegen:
+        patterns: ["@graphql-codegen/*"]
+      # ESLint arrives with the plugins and configs built for it.
+      eslint:
+        patterns:
+          - eslint
+          - "@eslint/*"
+          - typescript-eslint
+          - "@typescript-eslint/*"
+          - "eslint-plugin-*"
+          - globals
+      # The backend writes the MCP tool manifest from zod schemas and the web
+      # parity test compares it with the schemas the web's zod renders, so
+      # both packages need one zod version. group-by puts a zod update for
+      # both directories in one pull request (while their ranges are
+      # compatible; until then Dependabot opens one per directory).
+      zod:
+        patterns: [zod]
+        group-by: dependency-name
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+      minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # TypeScript 7.0 ships no compiler API, which typescript-eslint needs
+      # (its peer range is typescript <6.1.0); lint crashes on it. knip 5's
+      # peer range also stops at <7 (knip 6 drops the peer). Lift when
+      # typescript-eslint allows 7 and knip is on 6 or later.
+      - dependency-name: typescript
+        versions: [">=7"]
+      # Web only. jsdom 30 and later need Node ^22.22.2 (their undici 8 needs
+      # 22.19+), and the web tests run on Electron 35's Node 22.16.0. Lift
+      # once the app is on an Electron whose Node meets jsdom's engines.
+      - dependency-name: jsdom
+        versions: [">=30"]
 
-  - package-ecosystem: bun
-    directory: /web
-    schedule:
-      interval: weekly
-    groups:
-      web-minor-and-patch:
-        update-types: [minor, patch]
-
+  # Every action update, majors included, is one pull request a week. Each
+  # waits for a person, because an action's code runs with this repo's
+  # secrets.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
-        update-types: [minor, patch]
+        patterns: ["*"]
 
   # Bumps the oven/bun image tag and digest. Bump .bun-version in the same
   # pull request; scripts/engineering/check-bun-pins.sh fails until it matches.
@@ -35,3 +98,5 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
