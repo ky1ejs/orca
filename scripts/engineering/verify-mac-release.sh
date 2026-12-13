@@ -54,5 +54,17 @@ case " $archs " in
   *" $want "*) echo "ok: Contents/MacOS/$(basename "$exe"): $archs" ;;
   *) echo "FAIL: Contents/MacOS/$(basename "$exe"): built for $archs, not $want"; exit 1 ;;
 esac
-bash "$here/check-native-arch.sh" "$2" "$app/Contents/Resources/app.asar.unpacked"
+unpacked="$app/Contents/Resources/app.asar.unpacked"
+bash "$here/check-native-arch.sh" "$2" "$unpacked"
+# better-sqlite3 isn't compiled: it ships a prebuilt binary for each platform
+# and loads the one for the running architecture, so that one must be there.
+sqlite="node_modules/better-sqlite3/prebuilds/darwin-$2.node"
+sqlite_archs=$(lipo -archs "$unpacked/$sqlite" 2>/dev/null) || {
+  echo "FAIL: $sqlite is missing from the app"
+  exit 1
+}
+case " $sqlite_archs " in
+  *" $want "*) echo "ok: $sqlite: $sqlite_archs" ;;
+  *) echo "FAIL: $sqlite: built for $sqlite_archs, not $want"; exit 1 ;;
+esac
 echo "ok: ${dmgs[0]} contains a verified app"

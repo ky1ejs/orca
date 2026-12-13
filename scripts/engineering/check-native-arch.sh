@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Fail if any binary that node-gyp or prebuild-install left in a package's
+# Fail if any binary that node-gyp left in a package's
 # build/Release folder is built for another architecture. Checks .node
 # modules and helper executables such as node-pty's spawn-helper.
 #
