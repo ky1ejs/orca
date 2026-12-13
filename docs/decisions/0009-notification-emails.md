@@ -1,7 +1,7 @@
 # 0009: Orca emails a person when a decision or task waits on them
 
 - **Date:** 2026-12-12
-- **Status:** accepted
+- **Status:** superseded by [0010](0010-notification-email-links.md)
 
 ## Context
 

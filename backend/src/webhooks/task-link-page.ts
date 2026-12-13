@@ -1,20 +1,8 @@
 import { escapeHtml, renderPage } from './render-page.js';
 import { isDisplayId } from './display-id-parser.js';
+import { httpOrigin } from '../http-origin.js';
 
 export const TASK_LINK_PATH_PREFIX = '/tasks/';
-
-/** The web app's origin from `WEB_APP_URL`, or null when it is unset or not http(s). */
-function webAppOrigin(): string | null {
-  const configured = process.env.WEB_APP_URL;
-  if (!configured) return null;
-  try {
-    const url = new URL(configured);
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-    return url.origin;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * GET /tasks/:displayId — the page a PR's task link opens. GitHub only makes
@@ -40,7 +28,7 @@ export function handleTaskLinkPage(request: Request, pathname: string): Response
 
   const id = displayId.toUpperCase();
   const appLink = `orca://task/${encodeURIComponent(id)}`;
-  const webOrigin = webAppOrigin();
+  const webOrigin = httpOrigin(process.env.WEB_APP_URL);
   const webLink = webOrigin ? `${webOrigin}/?task=${encodeURIComponent(id)}` : null;
 
   const buttons = [

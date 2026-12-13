@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { ServerContext } from '../context.js';
+import { httpOrigin } from '../http-origin.js';
 import { decisionDisplayId } from '../schema/decision-display-id.js';
 import { getMailer, type Mailer } from './mailer.js';
 
@@ -57,6 +58,7 @@ export function queueDecisionEmail(context: QueueContext, decisionId: string, de
 
 interface EmailTask {
   displayId: string;
+  workspaceSlug: string;
   title: string;
   workspaceName: string;
   projectName: string | null;
@@ -64,6 +66,7 @@ interface EmailTask {
 
 interface EmailDecision {
   displayId: string;
+  workspaceSlug: string;
   question: string;
   workspaceName: string;
   askedBy: string;
@@ -76,6 +79,19 @@ function oneLine(text: string): string {
 
 function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+/**
+ * The web app's page for a task or decision. Matches `toPath` in
+ * `web/src/renderer/navigation/routes.ts`, such as `/orca/decisions/ORCA-D3`.
+ */
+function pageUrl(
+  origin: string,
+  item: { workspaceSlug: string; displayId: string },
+  section: 'tasks' | 'decisions',
+): string {
+  const enc = encodeURIComponent;
+  return `${origin}/${enc(item.workspaceSlug)}/${section}/${enc(item.displayId)}`;
 }
 
 export function buildNotificationEmail(
@@ -96,6 +112,7 @@ export function buildNotificationEmail(
     subject = `${parts.join(' and ')} waiting on you in Orca`;
   }
 
+  const origin = httpOrigin(appUrl);
   const lines: string[] = [];
   if (decisions.length) {
     lines.push(
@@ -107,6 +124,7 @@ export function buildNotificationEmail(
     for (const decision of decisions) {
       lines.push(`${decision.displayId}  ${oneLine(decision.question)}`);
       lines.push(`${oneLine(decision.workspaceName)}, asked by ${oneLine(decision.askedBy)}`);
+      if (origin) lines.push(pageUrl(origin, decision, 'decisions'));
       lines.push('');
     }
   }
@@ -124,10 +142,10 @@ export function buildNotificationEmail(
           ? `${oneLine(task.workspaceName)} / ${oneLine(task.projectName)}`
           : oneLine(task.workspaceName),
       );
+      if (origin) lines.push(pageUrl(origin, task, 'tasks'));
       lines.push('');
     }
   }
-  if (appUrl) lines.push(`Open Orca: ${appUrl}`, '');
   lines.push(
     'You get this email when someone else, or an agent signed in as you, assigns you a task or puts a decision to you.',
     "Turn these emails off in Orca's settings, under Notifications.",
@@ -293,6 +311,7 @@ async function takeDueBatches(prisma: PrismaClient, now: Date): Promise<Batch[]>
           displayId: task.displayId,
           title: task.title,
           workspaceName: task.workspace.name,
+          workspaceSlug: task.workspace.slug,
           projectName: task.project?.name ?? null,
         });
       }
@@ -302,6 +321,7 @@ async function takeDueBatches(prisma: PrismaClient, now: Date): Promise<Batch[]>
           displayId: decisionDisplayId(decision.workspace.slug, decision.number),
           question: decision.question,
           workspaceName: decision.workspace.name,
+          workspaceSlug: decision.workspace.slug,
           // An agent or bot asker has a name; a person asker is the account that filed it.
           askedBy: decision.askerName ?? decision.createdBy.name,
         });
