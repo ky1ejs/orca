@@ -110,7 +110,8 @@ interface Variables {
   subTasks?: SubTaskFields;
 }
 
-// urql sends queries as GET (variables in the URL) and mutations as POST.
+// The app's client sends every operation as POST; a GET (variables in the
+// URL) is read too, in case a client here leaves @urql/core's GET default on.
 function requestOf(url: string, init?: RequestInit): { query: string; variables: Variables } {
   if (init?.body) return JSON.parse(String(init.body));
   const params = new URL(url).searchParams;
@@ -157,6 +158,7 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
 function makeClient() {
   return new Client({
     url: 'http://test/graphql',
+    preferGetMethod: false,
     exchanges: [
       cacheExchange({
         keys: taskGraphKeys,
