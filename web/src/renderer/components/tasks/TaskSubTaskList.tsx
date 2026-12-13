@@ -1,6 +1,6 @@
 import { useState, memo } from 'react';
 import { useClient } from 'urql';
-import { Plus, ListTree, Loader2 } from 'lucide-react';
+import { Plus, ListTree, LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import type { TaskQuery } from '../../graphql/__generated__/generated.js';
 import { TaskSectionHeading } from './TaskSectionHeading.js';
@@ -189,7 +189,7 @@ export const TaskSubTaskList = memo(function TaskSubTaskList({
             disabled={saving || !value.trim()}
             className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 inline-flex items-center gap-1"
           >
-            {saving && <Loader2 className={`${iconSize.xs} animate-spin`} />}
+            {saving && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
             Add
           </button>
           <button

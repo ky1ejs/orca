@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
   DecisionStatus,
@@ -325,7 +325,7 @@ function OpenDecisionActions({
           onClick={() => void onAnswer(trimmed)}
           className={PRIMARY_BUTTON}
         >
-          {busy && <Loader2 className={`${iconSize.xs} animate-spin`} />}
+          {busy && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
           {chosen ? `Choose ${chosen}` : 'Record answer'}
         </button>
         <button type="button" onClick={onCancel} disabled={busy} className={SECONDARY_BUTTON}>

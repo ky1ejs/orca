@@ -170,6 +170,35 @@ jobs:
       - name: Verify release artifacts
         run: scripts/engineering/verify-mac-release.sh web/dist-electron ${{ matrix.arch }}
 
+      # electron-updater skips an update whose manifest names a
+      # minimumSystemVersion above the Mac's own, which it reads from
+      # os.release() (the Darwin version). Without it, a Mac below the app's
+      # minimum installs a release that macOS then won't open.
+      - name: Add the macOS minimum to the update manifest
+        run: |
+          MANIFEST=web/dist-electron/latest-mac.yml
+          [ -f "$MANIFEST" ] || exit 0
+          # Only the mac: block's value, from its line to the next top-level key.
+          MINIMUM=$(awk '/^[^ #]/ { mac = ($0 ~ /^mac:/) } mac' web/electron-builder.yml \
+            | sed -nE "s/^  minimumSystemVersion: '?([0-9.]+)'?$/\1/p")
+          if [ -z "$MINIMUM" ]; then
+            echo "web/electron-builder.yml sets no mac minimumSystemVersion"
+            exit 1
+          fi
+          # macOS minor versions don't map one to one to Darwin minor versions,
+          # so only a whole major version (13.0) can be written here.
+          if ! echo "$MINIMUM" | grep -Eq '^[0-9]+(\.0)*$'; then
+            echo "web/electron-builder.yml's minimumSystemVersion $MINIMUM isn't a whole macOS version such as 13.0"
+            exit 1
+          fi
+          MACOS=${MINIMUM%%.*}
+          # macOS 11 to 15 are Darwin 20 to 24, and macOS 26 is Darwin 25.
+          if [ "$MACOS" -ge 26 ]; then DARWIN=$((MACOS - 1)); else DARWIN=$((MACOS + 9)); fi
+          # Start a new line if the file doesn't end with one.
+          [ -z "$(tail -c 1 "$MANIFEST")" ] || echo >> "$MANIFEST"
+          echo "minimumSystemVersion: $DARWIN.0.0" >> "$MANIFEST"
+          cat "$MANIFEST"
+
       - name: Upload assets to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -254,6 +283,7 @@ jobs:
                 else if (line.startsWith('path:')) result.path = line.split(': ')[1].trim();
                 else if (line.startsWith('sha512:') && !currentFile) result.sha512 = line.split(': ')[1].trim();
                 else if (line.startsWith('releaseDate:')) result.releaseDate = line.replace('releaseDate: ', '').trim();
+                else if (line.startsWith('minimumSystemVersion:')) result.minimumSystemVersion = line.split(': ')[1].trim();
                 else if (line.trim() === '- url:' || line.trim().startsWith('- url: ')) {
                   currentFile = { url: line.trim().replace('- url: ', '') };
                   result.files.push(currentFile);
@@ -277,6 +307,7 @@ jobs:
               path: x64.path || arm64.path,
               sha512: x64.sha512 || arm64.sha512,
               releaseDate: x64.releaseDate || arm64.releaseDate,
+              minimumSystemVersion: x64.minimumSystemVersion || arm64.minimumSystemVersion,
             };
 
             let yml = 'version: ' + merged.version + '\n';
@@ -289,6 +320,7 @@ jobs:
             yml += 'path: ' + merged.path + '\n';
             yml += 'sha512: ' + merged.sha512 + '\n';
             yml += 'releaseDate: ' + merged.releaseDate + '\n';
+            if (merged.minimumSystemVersion) yml += 'minimumSystemVersion: ' + merged.minimumSystemVersion + '\n';
 
             fs.writeFileSync('latest-mac.yml', yml);
             console.log('Merged latest-mac.yml:');
