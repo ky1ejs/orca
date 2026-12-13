@@ -49,8 +49,11 @@ jobs:
             echo "The release command exited 0 with a bad DATABASE_URL"
             exit 1
           fi
-          if ! echo "$OUTPUT" | grep -q 'Could not query the database'; then
-            echo "The release command failed without the database check's reason"
+          # Bun adds the command line and an exit-code line; the check itself
+          # should print one line, its reason, as the server does.
+          REASON=$(echo "$OUTPUT" | grep -v -e '^\$ ' -e '^error: script ')
+          if [ "$(echo "$REASON" | grep -c .)" -ne 1 ] || ! echo "$REASON" | grep -q '^Could not query the database'; then
+            echo "The release command didn't fail with the database check's one-line reason"
             exit 1
           fi
           MIGRATIONS=$(docker run --rm --network host -e PGPASSWORD=postgres postgres:16 \

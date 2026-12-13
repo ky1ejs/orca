@@ -7,8 +7,8 @@ primary_region = "iad"
 # way the server will, queries the database, then runs migrations. A
 # non-zero exit stops the deploy.
 release_command = "bun run release"
-# Boots one new machine and waits for its health check before updating the
-# others. The default, rolling, leaves a machine that fails its check on the
+# Updates one existing machine alone, starts it and waits for its health
+# check before updating the others (backend/AGENTS.md, Deploying). The default, rolling, leaves a machine that fails its check on the
 # bad release and updates a stopped machine without starting it, which is
 # how one bad release took down both machines on 2026-12-13.
 strategy = "canary"
