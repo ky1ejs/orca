@@ -4,10 +4,11 @@
 # and the Dependencies section of github.md.
 #
 # - Minor and patch bumps outside the families below are one pull request a
-#   week for each package directory.
+#   week, covering both package directories.
 # - A family of packages that must move together (Prisma, GraphQL Code
 #   Generator, ESLint, zod) has its own group for every update type, so it
-#   can pass CI in one go. Other majors come one pull request each.
+#   can pass CI in one go. Other majors come one pull request each, per
+#   directory.
 # - Security fixes get their own pull request and skip the cooldown, once
 #   Dependabot security updates are turned on in the repo's settings (they
 #   are off as of 2026-12-13, so these groups do nothing until then).
@@ -23,13 +24,16 @@
 # doesn't matter.)
 version: 2
 updates:
-  # One entry for both packages, so the zod group below can move backend and
-  # web in one pull request. Groups without group-by still open one pull
-  # request per directory.
+  # One entry for both packages: each group is one pull request covering
+  # both directories, so zod moves in backend and web together. Ungrouped
+  # updates (majors outside the families) come one per directory.
   - package-ecosystem: bun
     directories: [/backend, /web]
     schedule:
       interval: weekly
+    # Two entries had five open pull requests each before they became one.
+    # Ten keeps room for majors such as Electron's.
+    open-pull-requests-limit: 10
     cooldown:
       default-days: 7
     groups:
