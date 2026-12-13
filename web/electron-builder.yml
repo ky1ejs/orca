@@ -51,5 +51,6 @@ dmg:
       path: /Applications
 # Native modules are already rebuilt for Electron by scripts/rebuild-native.mjs
 # (runs as part of `bun run setup` / `bun run build`). Skip electron-builder's
-# own @electron/rebuild step which uses an old node-gyp incompatible with Python 3.14+.
+# own @electron/rebuild step, so the app ships the modules that script built
+# and checked rather than a second build of them.
 npmRebuild: false
