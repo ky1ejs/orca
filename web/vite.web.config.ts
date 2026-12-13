@@ -64,6 +64,10 @@ export default defineConfig(({ command }) => {
     plugins: [react(), tailwindcss(), cspInjectPlugin(csp), securityHeadersPlugin(csp)],
     define: buildDefines,
     build: {
+      // Vite 7's default. Vite 8 raised it (Safari 16.4, Chrome 111, Firefox
+      // 114), which leaves Safari 16.0 to 16.3 with a blank page instead of
+      // only older-looking styles.
+      target: ['chrome107', 'edge107', 'firefox104', 'safari16'],
       outDir: OUT_DIR,
       assetsDir: ASSETS_DIR,
       emptyOutDir: true,

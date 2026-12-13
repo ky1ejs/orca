@@ -12,6 +12,7 @@ export default defineConfig({
       rolldownOptions: {
         output: {
           format: 'cjs',
+          strict: true,
           entryFileNames: '[name].js',
         },
       },
