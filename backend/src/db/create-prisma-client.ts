@@ -37,6 +37,24 @@ const UNSUPPORTED_PARAMS: Record<string, string> = {
   sslpassword: 'node-postgres takes no PKCS#12 identity; use sslcert and sslkey (PEM) instead',
 };
 
+// Every parameter a DATABASE_URL may carry: the ones Prisma 6 read, plus the
+// TLS file parameters, which are checked below. node-postgres reads other
+// parameters (statement_timeout, lock_timeout, binary, port...) that Prisma 6
+// ignored, so a URL carrying one would quietly change meaning; it is refused.
+const ALLOWED_PARAMS = new Set<string>([
+  ...PRISMA_ONLY_PARAMS,
+  ...Object.keys(UNSUPPORTED_PARAMS),
+  'sslmode',
+  'sslcert',
+  'sslkey',
+  'sslrootcert',
+  'host',
+  'application_name',
+  'options',
+  // An explicit opt out of the libpq TLS semantics applied below.
+  'uselibpqcompat',
+]);
+
 const SSL_MODES = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
 
 // Hosts where a URL without sslmode may connect in plaintext: local
@@ -99,6 +117,17 @@ export function prismaPgArgs(databaseUrl: string): [PoolConfig, AdapterOptions] 
     throw new Error('DATABASE_URL is not a valid URL');
   }
 
+  const seen = new Set<string>();
+  for (const name of url.searchParams.keys()) {
+    if (!ALLOWED_PARAMS.has(name)) {
+      throw new Error(
+        `DATABASE_URL: ${name} is not supported. Prisma 6 ignored it and node-postgres ` +
+          'would apply it, so remove it or set it another way.',
+      );
+    }
+    if (seen.has(name)) throw new Error(`DATABASE_URL: ${name} appears more than once`);
+    seen.add(name);
+  }
   for (const [name, reason] of Object.entries(UNSUPPORTED_PARAMS)) {
     if (url.searchParams.has(name))
       throw new Error(`DATABASE_URL: ${name} is not supported: ${reason}`);

@@ -225,7 +225,26 @@ describe('prismaPgArgs', () => {
     });
   });
 
-  it('keeps parameters node-postgres reads', () => {
+  it.each([
+    'statement_timeout=1234',
+    'idle_in_transaction_session_timeout=500',
+    'lock_timeout=100',
+    'query_timeout=100',
+    'binary=true',
+    'port=6543',
+  ])('refuses %s, which Prisma 6 ignored and node-postgres would apply', (param) => {
+    expect(() => args(`?sslmode=require&${param}`)).toThrow(
+      `DATABASE_URL: ${param.split('=')[0]} is not supported`,
+    );
+  });
+
+  it('refuses a parameter given twice', () => {
+    expect(() => args('?sslmode=require&sslmode=disable')).toThrow(
+      'DATABASE_URL: sslmode appears more than once',
+    );
+  });
+
+  it('keeps parameters both Prisma 6 and node-postgres read', () => {
     expect(args('?application_name=orca&sslmode=disable').params).toEqual({
       application_name: 'orca',
       sslmode: 'disable',
