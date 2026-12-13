@@ -3,40 +3,45 @@
 # an update bot propose version bumps" (kstack engineering rules, any-tech.md)
 # and the Dependencies section of github.md.
 #
-# - Minor and patch bumps are one pull request per package a week.
-# - Security fixes get their own pull request, so the rest can't hold them up.
-# - Majors come one pull request each, except a family of packages that must
-#   move together (Prisma, GraphQL Code Generator, ESLint, zod), which has
-#   its own group for every update type so it can pass CI in one go.
-# - Nothing is proposed until it has been out seven days (cooldown), so a
-#   release that is pulled or compromised early never reaches a pull request.
-#   Security updates skip the wait.
+# - Minor and patch bumps outside the families below are one pull request a
+#   week for each package directory.
+# - A family of packages that must move together (Prisma, GraphQL Code
+#   Generator, ESLint, zod) has its own group for every update type, so it
+#   can pass CI in one go. Other majors come one pull request each.
+# - Security fixes get their own pull request and skip the cooldown, once
+#   Dependabot security updates are turned on in the repo's settings (they
+#   are off as of 2026-12-13, so these groups do nothing until then).
+# - Nothing else is proposed until it has been out seven days (cooldown), so
+#   a release that is pulled or compromised early never reaches a pull
+#   request.
 # - A major that can't be taken yet is ignored with the reason beside it.
 #
-# Dependabot puts a dependency in the first group it matches, so the family
-# groups are listed before security and minor-and-patch.
+# Dependabot puts a dependency in the first group it matches. The family
+# groups take every update type and come before minor-and-patch, so a
+# family's minors stay in its own pull request. (The security group takes
+# only security updates and the others only version updates, so their order
+# doesn't matter.)
 version: 2
 updates:
+  # One entry for both packages, so the zod group below can move backend and
+  # web in one pull request. Groups without group-by still open one pull
+  # request per directory.
   - package-ecosystem: bun
-    directory: /backend
+    directories: [/backend, /web]
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
     groups:
-      # Family groups come first and take every update type, so a family's
-      # minors and majors both stay in its own pull request whichever group
-      # Dependabot would otherwise match first.
-      #
-      # The Prisma CLI, client and driver adapter must be on the same version.
-      backend-prisma:
+      # The Prisma CLI and client must be on the same version.
+      prisma:
         patterns: [prisma, "@prisma/*"]
       # GraphQL Code Generator's packages are released together and share
       # visitor-plugin-common.
-      backend-graphql-codegen:
+      graphql-codegen:
         patterns: ["@graphql-codegen/*"]
       # ESLint arrives with the plugins and configs built for it.
-      backend-eslint:
+      eslint:
         patterns:
           - eslint
           - "@eslint/*"
@@ -44,17 +49,18 @@ updates:
           - "@typescript-eslint/*"
           - "eslint-plugin-*"
           - globals
-      # The MCP tool manifest is generated from zod schemas and the web
-      # parity test compares it with the web's copy, so both packages must be
-      # on one zod version (scripts/engineering/check-zod-pins.sh fails
-      # otherwise). zod gets its own pull request here and in /web; replace
-      # the pair with one that moves both, as docs/mcp.md says.
-      backend-zod:
+      # The backend writes the MCP tool manifest from zod schemas and the web
+      # parity test compares it with the schemas the web's zod renders, so
+      # both packages need one zod version. group-by puts a zod update for
+      # both directories in one pull request (while their ranges are
+      # compatible; until then Dependabot opens one per directory).
+      zod:
         patterns: [zod]
-      backend-security:
+        group-by: dependency-name
+      security:
         applies-to: security-updates
         patterns: ["*"]
-      backend-minor-and-patch:
+      minor-and-patch:
         update-types: [minor, patch]
     ignore:
       # TypeScript 7.0 ships no compiler API, which typescript-eslint needs
@@ -63,40 +69,9 @@ updates:
       # typescript-eslint allows 7 and knip is on 6 or later.
       - dependency-name: typescript
         versions: [">=7"]
-
-  - package-ecosystem: bun
-    directory: /web
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    groups:
-      # Family groups first, as in /backend.
-      web-graphql-codegen:
-        patterns: ["@graphql-codegen/*"]
-      web-eslint:
-        patterns:
-          - eslint
-          - "@eslint/*"
-          - typescript-eslint
-          - "@typescript-eslint/*"
-          - "eslint-plugin-*"
-          - globals
-      web-zod:
-        patterns: [zod]
-      web-security:
-        applies-to: security-updates
-        patterns: ["*"]
-      web-minor-and-patch:
-        update-types: [minor, patch]
-    ignore:
-      # Same reason as in /backend: typescript-eslint and knip 5 don't run
-      # on TypeScript 7.0.
-      - dependency-name: typescript
-        versions: [">=7"]
-      # jsdom 30 and later need Node ^22.22.2 (their undici 8 needs 22.19+),
-      # and the web tests run on Electron 35's Node 22.16.0. Lift once the
-      # app is on an Electron whose Node meets jsdom's engines.
+      # Web only. jsdom 30 and later need Node ^22.22.2 (their undici 8 needs
+      # 22.19+), and the web tests run on Electron 35's Node 22.16.0. Lift
+      # once the app is on an Electron whose Node meets jsdom's engines.
       - dependency-name: jsdom
         versions: [">=30"]
 
