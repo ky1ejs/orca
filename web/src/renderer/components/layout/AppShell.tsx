@@ -1,14 +1,4 @@
-import {
-  useState,
-  useEffect,
-  useCallback,
-  useMemo,
-  useRef,
-  memo,
-  lazy,
-  Suspense,
-  type CSSProperties,
-} from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo, lazy, Suspense } from 'react';
 import { Download } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { isActiveSessionStatus, SessionStatus } from '../../../shared/session-status.js';
@@ -207,6 +197,33 @@ export function AppShell({ onLogout }: AppShellProps) {
     minHeight: 120,
     maxHeightFraction: 0.8,
   });
+  const terminalDockRef = useRef<HTMLDivElement>(null);
+
+  // The terminal sits over the bottom of the scrolling page. Its height (and
+  // its h-1.5 handle) is what a sticky panel, or a focused field the page
+  // scrolls to, leaves room for (index.css).
+  useEffect(() => {
+    if (!showTerminal) return;
+    const root = document.documentElement.style;
+    root.setProperty('--page-footer-height', `calc(${terminalPanelHeight}px + 0.375rem)`);
+    return () => root.removeProperty('--page-footer-height');
+  }, [showTerminal, terminalPanelHeight]);
+
+  // A wheel over the terminal scrolls its history, never the page under it.
+  // xterm stops the event only while its own position changes, so at the top
+  // or bottom of its history the page would move instead.
+  useEffect(() => {
+    const dock = terminalDockRef.current;
+    if (!dock) return;
+    const keepInTerminal = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest('.xterm')) {
+        event.preventDefault();
+      }
+    };
+    dock.addEventListener('wheel', keepInTerminal, { passive: false });
+    return () => dock.removeEventListener('wheel', keepInTerminal);
+  }, [showTerminal]);
+
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
@@ -467,17 +484,7 @@ export function AppShell({ onLogout }: AppShellProps) {
     // collapse as it scrolls and no inner scroller can catch a swipe. The
     // header, the desktop sidebar and the desktop app's terminal stay put by
     // being sticky.
-    <div
-      className="flex min-h-dvh bg-surface text-fg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-      style={
-        showTerminal
-          ? // The terminal and its h-1.5 handle, which sticky panels leave room for.
-            ({
-              '--page-footer-height': `calc(${terminalPanelHeight}px + 0.375rem)`,
-            } as CSSProperties)
-          : undefined
-      }
-    >
+    <div className="flex min-h-dvh bg-surface text-fg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {narrowScreen && drawerOpen && (
         <div
           className="fixed inset-0 bg-surface-overlay z-modal-backdrop animate-fade-in"
@@ -526,7 +533,10 @@ export function AppShell({ onLogout }: AppShellProps) {
             <MainContent sessions={sessions} refreshSessions={refresh} />
           </main>
           {showTerminal && (
-            <div className="sticky bottom-0 z-sticky flex flex-col bg-surface">
+            <div
+              ref={terminalDockRef}
+              className="sticky bottom-0 z-sticky flex flex-col bg-surface"
+            >
               <div
                 {...resizeHandleProps}
                 className={`h-1.5 shrink-0 cursor-row-resize border-t border-edge hover:bg-accent-muted active:bg-accent-muted${isResizingTerminal ? ' bg-accent-muted' : ''}`}

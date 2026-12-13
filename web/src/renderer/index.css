@@ -37,8 +37,10 @@
  * included, so nothing shows white past the app in dark mode. */
 html {
   background-color: var(--surface);
-  /* A link or focus that scrolls the page stops below the sticky header. */
+  /* A link or focus that scrolls the page stops clear of the sticky header
+   * and, under a task in the desktop app, the terminal (AppShell). */
   scroll-padding-top: var(--page-header-height);
+  scroll-padding-bottom: var(--page-footer-height, 0px);
   /* Room for a scrollbar always, so locking the page (below) doesn't shift it. */
   scrollbar-gutter: stable;
 }

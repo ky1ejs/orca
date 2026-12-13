@@ -102,7 +102,7 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
   );
 
   return (
-    <div className="flex h-full items-center justify-center p-8" data-testid="onboarding-flow">
+    <div className="flex flex-1 items-center justify-center p-8" data-testid="onboarding-flow">
       <div className="w-full max-w-lg">
         {stepIndicator}
 

@@ -18,7 +18,7 @@
  *   Text     → text-label-sm, text-body, text-heading-lg, text-code-sm, etc.
  *   Icons    → size-icon-xs, size-icon-sm, size-icon-md, size-icon-lg
  *   Shadows  → shadow-xs, shadow-sm, shadow-dropdown, shadow-modal
- *   Z-index  → z-dropdown, z-sticky, z-modal-backdrop, z-modal, z-tooltip, z-toast
+ *   Z-index  → z-sticky, z-dropdown, z-modal-backdrop, z-modal, z-tooltip, z-toast
  *   Motion   → animate-fade-in, animate-scale-in, duration-fast, ease-default
  *   Focus    → .focus-ring, .focus-ring-offset (utility classes)
  *   Spacing  → standard Tailwind scale (p-4, gap-2, m-6, etc.)
@@ -447,15 +447,18 @@
    * z-* utilities from the --z-index-* namespace, so the names keep it.
    * Each layer has enough room for internal stacking.
    *
-   *   dropdown       → menus, popovers, autocomplete
-   *   sticky         → sticky headers, floating toolbars
+   *   sticky         → sticky headers, floating toolbars, the desktop
+   *                    app's terminal
+   *   dropdown       → menus, popovers, autocomplete; above sticky bars, so
+   *                    a menu opened in the page shows over the header or
+   *                    the terminal instead of under it
    *   modal-backdrop → dark overlay behind modals
    *   modal          → modal dialog content
    *   tooltip        → tooltips, title attributes
    *   toast          → notifications, snackbars
    * ----------------------------------------------------------- */
-  --z-index-dropdown: 10;
-  --z-index-sticky: 20;
+  --z-index-sticky: 10;
+  --z-index-dropdown: 20;
   --z-index-modal-backdrop: 30;
   --z-index-modal: 40;
   --z-index-tooltip: 50;
