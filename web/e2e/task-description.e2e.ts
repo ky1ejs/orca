@@ -69,7 +69,8 @@ for (const theme of ['light', 'dark'] as const) {
     });
 
     // The raw editor shows the text exactly as stored, one line per line.
-    await rendered.click();
+    // Near the top: a long description is collapsed, so its middle may be cut off.
+    await rendered.click({ position: { x: 10, y: 10 } });
     const editor = page.getByRole('textbox');
     await expect(editor).toHaveValue(description);
     expect(await editor.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('pre-wrap');
@@ -131,7 +132,8 @@ function textContrasts(root: Element) {
   };
 
   const page = rgba(getComputedStyle(document.body).backgroundColor);
-  const card = over(rgba(getComputedStyle(root.parentElement!).backgroundColor), page);
+  const cardElement = root.closest('[data-testid="task-description"]')!;
+  const card = over(rgba(getComputedStyle(cardElement).backgroundColor), page);
   const colorOf = (el: Element, pseudo?: string) =>
     over(rgba(getComputedStyle(el, pseudo).color), card);
   return {

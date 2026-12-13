@@ -17,6 +17,7 @@ import { useWorkspace } from '../../workspace/context.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
+import { CollapsibleContent } from '../shared/CollapsibleContent.js';
 import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 import { TaskLinkRow } from '../tasks/TaskLinkRow.js';
 import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
@@ -124,7 +125,9 @@ export function DecisionDetailContent({
         {decision.background && (
           <section>
             <TaskSectionHeading title="Background" />
-            <MarkdownRenderer content={decision.background} />
+            <CollapsibleContent key={decision.id} toggleClassName="mt-1">
+              <MarkdownRenderer content={decision.background} />
+            </CollapsibleContent>
           </section>
         )}
 
