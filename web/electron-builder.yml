@@ -31,9 +31,10 @@ mac:
       schemes:
         - orca
   # Set explicitly so an Electron upgrade can't change who can install Orca
-  # without anyone deciding. Electron 33 to 37 support macOS 11 and later;
-  # raise this when an upgrade raises Electron's minimum.
-  minimumSystemVersion: '11.0'
+  # without anyone deciding. Electron 44 and later support macOS 13 and later
+  # (Electron's own Info.plist says 13.0); raise this when an upgrade raises
+  # Electron's minimum.
+  minimumSystemVersion: '13.0'
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: entitlements.mac.plist

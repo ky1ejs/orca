@@ -3,17 +3,24 @@ import { app } from 'electron';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
+// Encrypted with the OS key store (Keychain on macOS). Electron 45 deprecates
+// safeStorage's synchronous methods and Electron 46 removes them; the
+// asynchronous ones decrypt what the synchronous ones wrote.
 const AUTH_FILE = () => join(app.getPath('userData'), 'auth');
 
-export function storeToken(token: string): void {
-  const encrypted = safeStorage.encryptString(token);
+export async function storeToken(token: string): Promise<void> {
+  const encrypted = await safeStorage.encryptStringAsync(token);
   writeFileSync(AUTH_FILE(), encrypted);
 }
 
-export function readToken(): string | null {
+export async function readToken(): Promise<string | null> {
   try {
     const encrypted = readFileSync(AUTH_FILE());
-    return safeStorage.decryptString(encrypted);
+    const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(encrypted);
+    // The key changed since the token was saved: save it again under the
+    // current key.
+    if (shouldReEncrypt) await storeToken(result);
+    return result;
   } catch {
     return null;
   }
