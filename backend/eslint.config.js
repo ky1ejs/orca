@@ -5,6 +5,10 @@ import tseslint from 'typescript-eslint';
 export default defineConfig(
   globalIgnores(['**/dist/**', '**/__generated__/**']),
   {
+    files: ['**/*.{js,mjs}'],
+    extends: [js.configs.recommended],
+  },
+  {
     files: ['**/*.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     rules: {
