@@ -837,6 +837,11 @@ describe('server integration', () => {
       expect((await postTask(key, null, task)).status).toBe(400);
       expect((await postTask(key, 'k2', '{not json')).status).toBe(400);
       expect((await postTask(key, 'k3', { title: '' })).status).toBe(400);
+      const unknownField = await postTask(key, 'k3b', { title: 'x', status: 'DONE' });
+      expect(unknownField.status).toBe(400);
+      expect(unknownField.body).toEqual({
+        error: { code: 'invalid_request', message: 'task: Unrecognized key: "status"' },
+      });
       expect(
         (await postTask(key, 'k4', task, [{ bytes: new Uint8Array([1, 2, 3]), type: 'image/png' }]))
           .status,

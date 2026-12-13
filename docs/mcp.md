@@ -125,4 +125,6 @@ After changing a tool in both places, regenerate the manifest:
 cd backend && UPDATE_MCP_MANIFEST=1 bunx vitest run src/mcp && bunx prettier --write src/mcp/tools.manifest.json
 ```
 
+Each package renders its tools' input schemas to JSON Schema with its own `zod`, through the MCP SDK, so both `package.json` files pin the same `zod` version. A `zod` release can change how a schema renders without changing what it accepts (4.5 renders a nullable string as `"type": ["string", "null"]` rather than `anyOf`), and the web test then fails until both packages are on that version and the manifest is regenerated. Move `zod` in both packages in one pull request.
+
 The manifest covers definitions, not behavior. Tool handler bodies can still drift. `backend/src/mcp/tools/queries.test.ts` and the `GraphQL documents` test in `web/src/shared/hooks/mcp-tools.test.ts` run every remote tool on each server and fail if a GraphQL document it sends does not validate against `schema.graphql`.

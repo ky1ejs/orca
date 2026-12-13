@@ -11,19 +11,17 @@ const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
 const FILE_EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg' };
 
 /** The JSON in the request's `task` part. */
-export const taskInputSchema = z
-  .object({
-    title: z.string().trim().min(1).max(200),
-    description: z.string().max(50_000).nullish(),
-    priority: z.nativeEnum(TaskPriority).optional(),
-    projectId: z.string().min(1).nullish(),
-    labelIds: z.array(z.string().min(1)).max(20).optional(),
-    externalUserRef: z
-      .string()
-      .regex(/^[A-Za-z0-9_-]{1,128}$/, 'Use 1-128 letters, digits, "-" or "_"')
-      .nullish(),
-  })
-  .strict();
+export const taskInputSchema = z.strictObject({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().max(50_000).nullish(),
+  priority: z.enum(TaskPriority).optional(),
+  projectId: z.string().min(1).nullish(),
+  labelIds: z.array(z.string().min(1)).max(20).optional(),
+  externalUserRef: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,128}$/, 'Use 1-128 letters, digits, "-" or "_"')
+    .nullish(),
+});
 
 export interface ValidatedAttachment {
   /** The uploaded file, passed to storage as is rather than copied. */

@@ -6,8 +6,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The decision ID, or its display ID such as ORCA-D3",
-          "type": "string"
+          "type": "string",
+          "description": "The decision ID, or its display ID such as ORCA-D3"
         },
         "chosenOption": {
           "description": "The key of the chosen option, such as A",
@@ -29,8 +29,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The decision ID, or its display ID such as ORCA-D3",
-          "type": "string"
+          "type": "string",
+          "description": "The decision ID, or its display ID such as ORCA-D3"
         }
       },
       "required": ["id"],
@@ -44,8 +44,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The invitation ID, from list_workspace_invitations",
-          "type": "string"
+          "type": "string",
+          "description": "The invitation ID, from list_workspace_invitations"
         }
       },
       "required": ["id"],
@@ -59,27 +59,26 @@
       "type": "object",
       "properties": {
         "workspaceId": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "question": {
-          "description": "What is being asked, as one question",
-          "type": "string"
+          "type": "string",
+          "description": "What is being asked, as one question"
         },
         "background": {
           "description": "Markdown the decider needs to answer: what happened and what was tried",
           "type": "string"
         },
         "options": {
-          "description": "The choices, in order. They get the keys A, B, C and so on.",
           "maxItems": 10,
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
               "title": {
-                "description": "The choice, in a few words",
-                "type": "string"
+                "type": "string",
+                "description": "The choice, in a few words"
               },
               "consequence": {
                 "description": "What choosing it sets off",
@@ -87,7 +86,8 @@
               }
             },
             "required": ["title"]
-          }
+          },
+          "description": "The choices, in order. They get the keys A, B, C and so on."
         },
         "recommendedOption": {
           "description": "The key of the option you recommend, such as A",
@@ -107,8 +107,8 @@
           "type": "string"
         },
         "deciderId": {
-          "description": "The user ID of the member who answers it, from list_workspace_members",
-          "type": "string"
+          "type": "string",
+          "description": "The user ID of the member who answers it, from list_workspace_members"
         },
         "blockedTaskIds": {
           "description": "IDs of tasks in the same workspace that wait on the answer",
@@ -129,12 +129,12 @@
       "type": "object",
       "properties": {
         "workspaceId": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "name": {
-          "description": "Initiative name",
-          "type": "string"
+          "type": "string",
+          "description": "Initiative name"
         },
         "description": {
           "description": "Initiative description",
@@ -152,12 +152,12 @@
       "type": "object",
       "properties": {
         "workspaceId": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "name": {
-          "description": "Label name, up to 50 characters",
-          "type": "string"
+          "type": "string",
+          "description": "Label name, up to 50 characters"
         },
         "color": {
           "description": "Hex color, e.g. #FF5733 (default #6366F1)",
@@ -175,12 +175,12 @@
       "type": "object",
       "properties": {
         "workspaceId": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "name": {
-          "description": "Project name",
-          "type": "string"
+          "type": "string",
+          "description": "Project name"
         },
         "description": {
           "description": "Project description",
@@ -202,12 +202,12 @@
       "type": "object",
       "properties": {
         "workspaceId": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "title": {
-          "description": "Task title",
-          "type": "string"
+          "type": "string",
+          "description": "Task title"
         },
         "description": {
           "description": "Task description",
@@ -258,12 +258,12 @@
       "type": "object",
       "properties": {
         "name": {
-          "description": "Workspace name",
-          "type": "string"
+          "type": "string",
+          "description": "Workspace name"
         },
         "slug": {
-          "description": "Workspace URL slug, also the prefix of task display IDs. 3-64 characters: lowercase letters, numbers and single hyphens, starting and ending with a letter or number.",
-          "type": "string"
+          "type": "string",
+          "description": "Workspace URL slug, also the prefix of task display IDs. 3-64 characters: lowercase letters, numbers and single hyphens, starting and ending with a letter or number."
         }
       },
       "required": ["name", "slug"],
@@ -277,8 +277,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The initiative ID to delete",
-          "type": "string"
+          "type": "string",
+          "description": "The initiative ID to delete"
         }
       },
       "required": ["id"],
@@ -292,8 +292,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The label ID",
-          "type": "string"
+          "type": "string",
+          "description": "The label ID"
         }
       },
       "required": ["id"],
@@ -307,8 +307,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The project ID to delete",
-          "type": "string"
+          "type": "string",
+          "description": "The project ID to delete"
         }
       },
       "required": ["id"],
@@ -322,8 +322,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The task ID to delete",
-          "type": "string"
+          "type": "string",
+          "description": "The task ID to delete"
         }
       },
       "required": ["id"],
@@ -337,12 +337,12 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "confirmSlug": {
-          "description": "The workspace's current slug, as a safety check",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace's current slug, as a safety check"
         }
       },
       "required": ["id", "confirmSlug"],
@@ -356,8 +356,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The decision ID, or its display ID such as ORCA-D3",
-          "type": "string"
+          "type": "string",
+          "description": "The decision ID, or its display ID such as ORCA-D3"
         }
       },
       "required": ["id"],
@@ -386,8 +386,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The initiative ID",
-          "type": "string"
+          "type": "string",
+          "description": "The initiative ID"
         }
       },
       "required": ["id"],
@@ -401,8 +401,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The project ID",
-          "type": "string"
+          "type": "string",
+          "description": "The project ID"
         }
       },
       "required": ["id"],
@@ -438,8 +438,8 @@
       "type": "object",
       "properties": {
         "attachmentId": {
-          "description": "The attachment ID, from the attachments list of get_task",
-          "type": "string"
+          "type": "string",
+          "description": "The attachment ID, from the attachments list of get_task"
         }
       },
       "required": ["attachmentId"],
@@ -453,12 +453,12 @@
       "type": "object",
       "properties": {
         "workspaceId": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "email": {
-          "description": "Email address to invite",
-          "type": "string"
+          "type": "string",
+          "description": "Email address to invite"
         },
         "role": {
           "description": "Role to give them (default MEMBER)",
@@ -477,17 +477,17 @@
       "type": "object",
       "properties": {
         "sourceTaskId": {
-          "description": "The source task UUID",
-          "type": "string"
+          "type": "string",
+          "description": "The source task UUID"
         },
         "targetTaskId": {
-          "description": "The target task UUID",
-          "type": "string"
+          "type": "string",
+          "description": "The target task UUID"
         },
         "type": {
-          "description": "Relationship type: BLOCKS (source blocks target), RELATES_TO (bidirectional), DUPLICATES (source duplicates target)",
           "type": "string",
-          "enum": ["BLOCKS", "RELATES_TO", "DUPLICATES"]
+          "enum": ["BLOCKS", "RELATES_TO", "DUPLICATES"],
+          "description": "Relationship type: BLOCKS (source blocks target), RELATES_TO (bidirectional), DUPLICATES (source duplicates target)"
         }
       },
       "required": ["sourceTaskId", "targetTaskId", "type"],
@@ -526,8 +526,8 @@
       "type": "object",
       "properties": {
         "workspaceSlug": {
-          "description": "The workspace slug",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace slug"
         }
       },
       "required": ["workspaceSlug"],
@@ -541,8 +541,8 @@
       "type": "object",
       "properties": {
         "workspaceId": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         }
       },
       "required": ["workspaceId"],
@@ -565,8 +565,8 @@
       "type": "object",
       "properties": {
         "workspaceSlug": {
-          "description": "The workspace slug",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace slug"
         }
       },
       "required": ["workspaceSlug"],
@@ -580,8 +580,8 @@
       "type": "object",
       "properties": {
         "taskId": {
-          "description": "The task UUID",
-          "type": "string"
+          "type": "string",
+          "description": "The task UUID"
         },
         "depth": {
           "description": "How many levels of sub-tasks to include (1 to 5, default 1). The deepest level lists only the IDs of its own sub-tasks.",
@@ -601,8 +601,8 @@
       "type": "object",
       "properties": {
         "taskId": {
-          "description": "The task UUID to list relationships for",
-          "type": "string"
+          "type": "string",
+          "description": "The task UUID to list relationships for"
         }
       },
       "required": ["taskId"],
@@ -650,8 +650,8 @@
       "type": "object",
       "properties": {
         "workspaceSlug": {
-          "description": "The workspace slug",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace slug"
         }
       },
       "required": ["workspaceSlug"],
@@ -665,8 +665,8 @@
       "type": "object",
       "properties": {
         "workspaceSlug": {
-          "description": "The workspace slug",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace slug"
         },
         "includeEmail": {
           "description": "Include member email addresses in the response (default false)",
@@ -693,12 +693,12 @@
       "type": "object",
       "properties": {
         "workspaceId": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "userId": {
-          "description": "The user ID, from list_workspace_members",
-          "type": "string"
+          "type": "string",
+          "description": "The user ID, from list_workspace_members"
         }
       },
       "required": ["workspaceId", "userId"],
@@ -712,8 +712,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The decision ID, or its display ID such as ORCA-D3",
-          "type": "string"
+          "type": "string",
+          "description": "The decision ID, or its display ID such as ORCA-D3"
         }
       },
       "required": ["id"],
@@ -727,12 +727,12 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The invitation ID, from list_my_invitations",
-          "type": "string"
+          "type": "string",
+          "description": "The invitation ID, from list_my_invitations"
         },
         "accept": {
-          "description": "true to join the workspace, false to decline",
-          "type": "boolean"
+          "type": "boolean",
+          "description": "true to join the workspace, false to decline"
         }
       },
       "required": ["id", "accept"],
@@ -746,12 +746,12 @@
       "type": "object",
       "properties": {
         "workspaceSlug": {
-          "description": "The workspace slug",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace slug"
         },
         "query": {
-          "description": "Search term to match against initiative names",
-          "type": "string"
+          "type": "string",
+          "description": "Search term to match against initiative names"
         }
       },
       "required": ["workspaceSlug", "query"],
@@ -765,12 +765,12 @@
       "type": "object",
       "properties": {
         "workspaceSlug": {
-          "description": "The workspace slug",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace slug"
         },
         "query": {
-          "description": "Search term to match against project names",
-          "type": "string"
+          "type": "string",
+          "description": "Search term to match against project names"
         }
       },
       "required": ["workspaceSlug", "query"],
@@ -784,12 +784,12 @@
       "type": "object",
       "properties": {
         "workspaceSlug": {
-          "description": "The workspace slug",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace slug"
         },
         "query": {
-          "description": "Search term to match against task titles",
-          "type": "string"
+          "type": "string",
+          "description": "Search term to match against task titles"
         },
         "projectId": {
           "description": "Filter to tasks in this project",
@@ -823,8 +823,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The relationship ID to remove",
-          "type": "string"
+          "type": "string",
+          "description": "The relationship ID to remove"
         }
       },
       "required": ["id"],
@@ -838,8 +838,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The decision ID, or its display ID such as ORCA-D3",
-          "type": "string"
+          "type": "string",
+          "description": "The decision ID, or its display ID such as ORCA-D3"
         },
         "question": {
           "description": "The new question",
@@ -850,15 +850,14 @@
           "type": "string"
         },
         "options": {
-          "description": "The choices, in order. They get the keys A, B, C and so on.",
           "maxItems": 10,
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
               "title": {
-                "description": "The choice, in a few words",
-                "type": "string"
+                "type": "string",
+                "description": "The choice, in a few words"
               },
               "consequence": {
                 "description": "What choosing it sets off",
@@ -866,7 +865,8 @@
               }
             },
             "required": ["title"]
-          }
+          },
+          "description": "The choices, in order. They get the keys A, B, C and so on."
         },
         "recommendedOption": {
           "description": "The key of the recommended option; an empty string clears it",
@@ -906,8 +906,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The initiative ID",
-          "type": "string"
+          "type": "string",
+          "description": "The initiative ID"
         },
         "name": {
           "description": "New initiative name",
@@ -929,8 +929,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The label ID",
-          "type": "string"
+          "type": "string",
+          "description": "The label ID"
         },
         "name": {
           "description": "New label name, up to 50 characters",
@@ -952,8 +952,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The project ID",
-          "type": "string"
+          "type": "string",
+          "description": "The project ID"
         },
         "name": {
           "description": "New project name",
@@ -965,25 +965,11 @@
         },
         "defaultDirectory": {
           "description": "New default directory path, or null to clear",
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"]
         },
         "initiativeId": {
           "description": "Initiative ID to associate with, or null to disassociate",
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"]
         }
       },
       "required": ["id"],
@@ -997,8 +983,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The task ID",
-          "type": "string"
+          "type": "string",
+          "description": "The task ID"
         },
         "title": {
           "description": "New task title",
@@ -1020,25 +1006,11 @@
         },
         "projectId": {
           "description": "Project ID to move the task to, or null to clear",
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"]
         },
         "assigneeId": {
           "description": "User ID to assign the task to, or null to unassign",
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"]
         },
         "labelIds": {
           "description": "Label IDs to set on the task. Replaces the task's labels; [] removes them all",
@@ -1049,14 +1021,7 @@
         },
         "parentId": {
           "description": "UUID of a task in the same workspace to make this task a sub-task of, or null to make it a top-level task. The parent cannot be the task itself or one of its sub-tasks.",
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": ["string", "null"]
         }
       },
       "required": ["id"],
@@ -1070,8 +1035,8 @@
       "type": "object",
       "properties": {
         "id": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "name": {
           "description": "New workspace name",
@@ -1093,17 +1058,17 @@
       "type": "object",
       "properties": {
         "workspaceId": {
-          "description": "The workspace ID",
-          "type": "string"
+          "type": "string",
+          "description": "The workspace ID"
         },
         "userId": {
-          "description": "The user ID, from list_workspace_members",
-          "type": "string"
+          "type": "string",
+          "description": "The user ID, from list_workspace_members"
         },
         "role": {
-          "description": "The new role",
           "type": "string",
-          "enum": ["OWNER", "MEMBER"]
+          "enum": ["OWNER", "MEMBER"],
+          "description": "The new role"
         }
       },
       "required": ["workspaceId", "userId", "role"],
