@@ -5,8 +5,8 @@
 # backend/src/mcp/tools.manifest.json, which the backend's zod writes. See
 # "Keeping the two copies in sync" in docs/mcp.md.
 #
-# Dependabot updates /backend and /web in separate pull requests; this check
-# fails on either one alone, so zod moves in both packages together.
+# Dependabot's zod group moves both packages in one pull request; this check
+# fails any change that moves only one of them.
 
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
