@@ -159,17 +159,20 @@ describe('buildNotificationEmail', () => {
     displayId: string;
     title: string;
     workspaceName: string;
+    workspaceSlug: string;
     projectName: string | null;
   } = {
     displayId: 'PILLAR-2',
     title: 'Decision: pick a token',
-    workspaceName: 'pillar',
+    workspaceName: 'Pillar',
+    workspaceSlug: 'pillar',
     projectName: 'Loop',
   };
   const decision = {
     displayId: 'PILLAR-D3',
     question: 'Which token store?',
-    workspaceName: 'pillar',
+    workspaceName: 'Pillar',
+    workspaceSlug: 'pillar',
     askedBy: 'Loop agent',
   };
   const build = (
@@ -182,8 +185,8 @@ describe('buildNotificationEmail', () => {
     const email = build([task], 'https://orca.example.com');
     expect(email.subject).toBe('Assigned to you: PILLAR-2 Decision: pick a token');
     expect(email.text).toContain('PILLAR-2  Decision: pick a token');
-    expect(email.text).toContain('pillar / Loop');
-    expect(email.text).toContain('Open Orca: https://orca.example.com');
+    expect(email.text).toContain('Pillar / Loop');
+    expect(email.text).toContain('https://orca.example.com/pillar/tasks/PILLAR-2');
     expect(email.text).toContain('under Notifications');
   });
 
@@ -191,7 +194,7 @@ describe('buildNotificationEmail', () => {
     const email = build([task, { ...task, displayId: 'PILLAR-3', projectName: null }], null);
     expect(email.subject).toBe('2 tasks waiting on you in Orca');
     expect(email.text).toContain('PILLAR-3');
-    expect(email.text).not.toContain('Open Orca');
+    expect(email.text).not.toContain('http');
   });
 
   it('keeps a title with line breaks on one line', () => {
@@ -204,7 +207,21 @@ describe('buildNotificationEmail', () => {
     const email = build([], null, [decision]);
     expect(email.subject).toBe('Decision for you: PILLAR-D3 Which token store?');
     expect(email.text).toContain('PILLAR-D3  Which token store?');
-    expect(email.text).toContain('pillar, asked by Loop agent');
+    expect(email.text).toContain('Pillar, asked by Loop agent');
+  });
+
+  it('links each decision and task to its page in the web app', () => {
+    const email = build([task], 'https://orca.example.com/', [decision]);
+    const lines = email.text.split('\n');
+    const after = (text: string) => lines[lines.findIndex((l) => l.startsWith(text)) + 2];
+    expect(after('PILLAR-D3')).toBe('https://orca.example.com/pillar/decisions/PILLAR-D3');
+    expect(after('PILLAR-2')).toBe('https://orca.example.com/pillar/tasks/PILLAR-2');
+  });
+
+  it('leaves the links out when the app URL is not http(s)', () => {
+    for (const appUrl of ['javascript:alert(1)', 'not a url']) {
+      expect(build([task], appUrl, [decision]).text).not.toMatch(/pillar\/(tasks|decisions)/);
+    }
   });
 
   it('lists decisions before tasks when both are waiting', () => {
@@ -330,6 +347,33 @@ describe('sendDueNotificationEmails', () => {
       expect.objectContaining({ subject: 'Decision for you: PILLAR-D3 Which token store?' }),
     );
     expectTaken(queue, ['n1']);
+  });
+
+  it("links the decision to its workspace's page in the web app", async () => {
+    const { prisma } = createPrisma([
+      makeRow({
+        task: null,
+        decision: makeDecision({
+          workspace: {
+            name: 'Pillar',
+            slug: 'pillar',
+            deletedAt: null,
+            memberships: [{ userId: 'u1' }],
+          },
+        }),
+      }),
+    ]);
+    const mailer = createMailer();
+
+    await sendDueNotificationEmails(prisma as never, mailer, {
+      now: NOW,
+      appUrl: 'https://orca.example.com',
+    });
+    expect(mailer.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining('https://orca.example.com/pillar/decisions/PILLAR-D3'),
+      }),
+    );
   });
 
   it('names the person who filed a decision when they asked it themselves', async () => {

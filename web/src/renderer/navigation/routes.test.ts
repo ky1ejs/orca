@@ -56,6 +56,19 @@ describe('toPath and fromPath', () => {
     });
   });
 
+  // The backend builds these addresses for notification emails
+  // (backend/src/notifications/notification-email.ts); keep them working.
+  it('opens the pages notification emails link to', () => {
+    expect(fromPath('/pillar/decisions/PILLAR-D3')).toEqual({
+      workspaceSlug: 'pillar',
+      entry: { view: 'decision', displayId: 'PILLAR-D3' },
+    });
+    expect(fromPath('/pillar/tasks/PILLAR-2')).toEqual({
+      workspaceSlug: 'pillar',
+      entry: { view: 'task', displayId: 'PILLAR-2' },
+    });
+  });
+
   it('reads a trailing slash as the same page', () => {
     expect(fromPath('/orca/projects/')).toEqual({
       workspaceSlug: 'orca',
