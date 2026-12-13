@@ -85,7 +85,7 @@
     "typescript": "^5.8.2",
     "typescript-eslint": "8.75.0",
     "vite": "^7.3.8",
-    "vitest": "^3.0.9",
+    "vitest": "^5.1.2",
     "wonka": "^6.3.6"
   },
   "overrides": {
