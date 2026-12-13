@@ -151,7 +151,7 @@ export function registerIpcHandlers(client: DaemonClient, connector: DaemonConne
   });
 
   ipcMain.handle(IPC_CHANNELS.AUTH_CLEAR_TOKEN, async () => {
-    clearToken();
+    await clearToken();
     // Clear token in daemon
     await client.request(DAEMON_METHODS.AUTH_SET_TOKEN, { token: '' });
   });

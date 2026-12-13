@@ -178,11 +178,18 @@ jobs:
         run: |
           MANIFEST=web/dist-electron/latest-mac.yml
           [ -f "$MANIFEST" ] || exit 0
-          MACOS=$(sed -nE "s/^  minimumSystemVersion: '?([0-9]+)(\.[0-9]+)*'?$/\1/p" web/electron-builder.yml)
-          if [ -z "$MACOS" ]; then
+          MINIMUM=$(sed -nE "s/^  minimumSystemVersion: '?([0-9.]+)'?$/\1/p" web/electron-builder.yml)
+          if [ -z "$MINIMUM" ]; then
             echo "web/electron-builder.yml sets no mac minimumSystemVersion"
             exit 1
           fi
+          # macOS minor versions don't map one to one to Darwin minor versions,
+          # so only a whole major version (13.0) can be written here.
+          if ! echo "$MINIMUM" | grep -Eq '^[0-9]+(\.0)*$'; then
+            echo "web/electron-builder.yml's minimumSystemVersion $MINIMUM isn't a whole macOS version such as 13.0"
+            exit 1
+          fi
+          MACOS=${MINIMUM%%.*}
           # macOS 11 to 15 are Darwin 20 to 24, and macOS 26 is Darwin 25.
           if [ "$MACOS" -ge 26 ]; then DARWIN=$((MACOS - 1)); else DARWIN=$((MACOS + 9)); fi
           # Start a new line if the file doesn't end with one.
