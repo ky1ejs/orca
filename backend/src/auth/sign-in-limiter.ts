@@ -1,4 +1,4 @@
-import type { PrismaClient, User } from '@prisma/client';
+import type { PrismaClient, User } from '../__generated__/prisma/client.js';
 import { verifyPassword } from './password.js';
 
 /**

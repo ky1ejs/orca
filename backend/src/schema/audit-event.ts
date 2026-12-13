@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../__generated__/prisma/client.js';
 import type {
   AuditEventResolvers,
   QueryResolvers,

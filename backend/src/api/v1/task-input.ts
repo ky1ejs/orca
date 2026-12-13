@@ -1,4 +1,4 @@
-import { TaskPriority } from '@prisma/client';
+import { TaskPriority } from '../../__generated__/prisma/client.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 

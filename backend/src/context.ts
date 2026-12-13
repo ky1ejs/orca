@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from './__generated__/prisma/client.js';
 import type { pubsub } from './pubsub.js';
 import type { Loaders } from './loaders.js';
 

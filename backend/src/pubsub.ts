@@ -1,5 +1,5 @@
 import { createPubSub } from 'graphql-yoga';
-import type { Decision, Task, Project, Initiative } from '@prisma/client';
+import type { Decision, Task, Project, Initiative } from './__generated__/prisma/client.js';
 
 export const pubsub = createPubSub<{
   taskChanged: [Task];

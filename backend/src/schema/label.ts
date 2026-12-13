@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../__generated__/prisma/client.js';
 import type { QueryResolvers, MutationResolvers } from '../__generated__/graphql.js';
 import { requireWorkspaceAccess } from '../auth/workspace.js';
 import { invalidInput } from './errors.js';
