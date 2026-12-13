@@ -74,7 +74,7 @@ interface EmailDecision {
 
 /** Collapses whitespace and strips control characters, so a title stays on one line. */
 function oneLine(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
+  return text.replace(/[\p{Cc}\s]+/gu, ' ').trim();
 }
 
 function count(n: number, noun: string): string {

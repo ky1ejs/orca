@@ -25,8 +25,10 @@ const PHONE_BUTTON =
 export function PageHeader({ phone }: PageHeaderProps) {
   const controls = useTaskHeaderControls();
 
+  // Sticky over the scrolling page, at the height index.css gives it, so
+  // anything else sticky can sit just below it.
   return (
-    <div className="shrink-0 flex items-center justify-between border-b border-edge-subtle pt-[env(safe-area-inset-top)]">
+    <div className="sticky top-0 z-sticky shrink-0 h-(--page-header-height) flex items-center justify-between border-b border-edge-subtle bg-surface pt-[env(safe-area-inset-top)]">
       <div className="flex items-center gap-2 min-w-0">
         {phone && (
           <button

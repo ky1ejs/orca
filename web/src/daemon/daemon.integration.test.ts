@@ -40,7 +40,6 @@ beforeEach(async () => {
   initDaemonDb(dbPath, migrationsFolder);
 
   shutdownCalled = false;
-  let broadcastFn: BroadcastFn;
 
   ptyManager = new DaemonPtyManager((event, params) => {
     broadcastFn(event, params);
@@ -84,7 +83,7 @@ beforeEach(async () => {
 
   server = new DaemonServer(handler);
 
-  broadcastFn = (event, params) => {
+  const broadcastFn: BroadcastFn = (event, params) => {
     const p = params as Record<string, unknown>;
     const sessionId = (p?.sessionId as string) ?? null;
     if (event === 'pty.data' || event === 'pty.exit') {
