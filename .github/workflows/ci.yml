@@ -3,8 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+  # Every pull request, stacked ones included: GitHub starts no run when it
+  # moves a stacked PR onto main after the one below merges, so the checks
+  # that PR shows on main are the ones from its own pushes (decision 0019).
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
