@@ -20,6 +20,10 @@ export default defineConfig({
   define: buildDefines,
   // Pre-bundle only what the test pages import, not the whole app's.
   optimizeDeps: { entries: ['e2e/*/index.html'] },
+  // The phone checks' server (vite.web.config.ts) starts at the same time
+  // from the same root. With a shared cache, whichever optimizes last replaces
+  // the other's pre-bundled files, and its pages then load nothing.
+  cacheDir: 'node_modules/.vite-e2e',
   server: { port: E2E_PORT, strictPort: true },
 });
 
