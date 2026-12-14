@@ -38,6 +38,7 @@ function setup(
   };
   const prisma = {
     outgoingWebhookDelivery: {
+      groupBy: vi.fn().mockResolvedValue([{ webhookId: 'w1' }]),
       findMany: vi.fn().mockResolvedValue([{ id: 'd1' }]),
       updateManyAndReturn: vi.fn().mockResolvedValue([delivery]),
       update: vi.fn().mockResolvedValue({}),
@@ -69,6 +70,16 @@ describe('sendDueWebhookDeliveries', () => {
   it('claims due deliveries by pushing their next attempt past a lease', async () => {
     const { prisma } = setup();
     await run(prisma, async () => ({ status: 200 }));
+    // A few per webhook, from the webhooks with the oldest due deliveries.
+    expect(prisma.outgoingWebhookDelivery.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ by: ['webhookId'], take: 25 }),
+    );
+    expect(prisma.outgoingWebhookDelivery.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ webhookId: 'w1', status: 'PENDING' }),
+        take: 4,
+      }),
+    );
     expect(prisma.outgoingWebhookDelivery.updateManyAndReturn).toHaveBeenCalledWith({
       where: { id: { in: ['d1'] }, status: 'PENDING', nextAttemptAt: { lte: NOW } },
       data: {
@@ -110,7 +121,7 @@ describe('sendDueWebhookDeliveries', () => {
     });
   });
 
-  it('retries a failure after a backoff and marks the webhook failing', async () => {
+  it('retries a failure after a backoff without marking the webhook failing', async () => {
     const { prisma } = setup({ attempts: 2 });
     expect(await run(prisma, async () => ({ status: 500 }))).toEqual({
       sent: 0,
@@ -125,10 +136,7 @@ describe('sendDueWebhookDeliveries', () => {
         lastError: 'The receiver answered 500',
       },
     });
-    expect(prisma.outgoingWebhook.updateMany).toHaveBeenCalledWith({
-      where: { id: 'w1', failingSince: null },
-      data: { failingSince: NOW },
-    });
+    expect(prisma.outgoingWebhook.updateMany).not.toHaveBeenCalled();
   });
 
   it('records a network error and a redirect as failures', async () => {
@@ -151,8 +159,11 @@ describe('sendDueWebhookDeliveries', () => {
     );
   });
 
-  it('gives up after the last attempt', async () => {
+  it('gives up after the last attempt and marks the webhook failing', async () => {
     const { prisma } = setup({ attempts: MAX_ATTEMPTS });
+    prisma.outgoingWebhook.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
     expect(await run(prisma, async () => ({ status: 503 }))).toEqual({
       sent: 0,
       retrying: 0,
@@ -162,6 +173,12 @@ describe('sendDueWebhookDeliveries', () => {
       where: { id: 'd1' },
       data: { status: 'FAILED', responseStatus: 503, lastError: 'The receiver answered 503' },
     });
+    expect(prisma.outgoingWebhook.updateMany).toHaveBeenCalledWith({
+      where: { id: 'w1', failingSince: null },
+      data: { failingSince: NOW },
+    });
+    // The stored webhook hasn't been failing for 3 days, so nothing else is failed.
+    expect(prisma.outgoingWebhookDelivery.updateMany).not.toHaveBeenCalled();
   });
 
   it('disables a webhook whose receiver answers 410', async () => {
@@ -177,14 +194,36 @@ describe('sendDueWebhookDeliveries', () => {
     });
   });
 
-  it('disables a webhook that has failed for 3 days', async () => {
+  it('keeps retrying a webhook that has been failing for 3 days', async () => {
     const { prisma } = setup({
       webhook: { failingSince: new Date(NOW.getTime() - DISABLE_AFTER_FAILING_MS) },
     });
+    expect(await run(prisma, async () => ({ status: 500 }))).toEqual({
+      sent: 0,
+      retrying: 1,
+      failed: 0,
+    });
+    expect(prisma.outgoingWebhook.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('disables a webhook when it gives up 3 days after it first gave up', async () => {
+    const { prisma } = setup({ attempts: MAX_ATTEMPTS });
+    prisma.outgoingWebhook.updateMany
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 });
     await run(prisma, async () => ({ status: 500 }));
-    expect(prisma.outgoingWebhook.updateMany).toHaveBeenCalledWith({
-      where: { id: 'w1', disabledAt: null },
-      data: { disabledAt: expect.any(Date), disabledReason: 'Every delivery failed for 3 days' },
+    // The check runs against the stored row, so a success earlier in the round counts.
+    expect(prisma.outgoingWebhook.updateMany).toHaveBeenLastCalledWith({
+      where: {
+        failingSince: { lte: new Date(NOW.getTime() - DISABLE_AFTER_FAILING_MS) },
+        id: 'w1',
+        disabledAt: null,
+      },
+      data: { disabledAt: expect.any(Date), disabledReason: 'Deliveries kept failing for 3 days' },
+    });
+    expect(prisma.outgoingWebhookDelivery.updateMany).toHaveBeenCalledWith({
+      where: { webhookId: 'w1', status: 'PENDING' },
+      data: { status: 'FAILED', lastError: 'Webhook disabled' },
     });
   });
 

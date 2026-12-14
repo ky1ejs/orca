@@ -934,7 +934,7 @@ type Webhook {
   disabledReason: String
   "When the receiver last answered with a 2xx status."
   lastSuccessAt: DateTime
-  "Set while every delivery is failing. After 3 days of failures the webhook is disabled."
+  "When Orca first gave up on a delivery, after all its retries, with no success since. If it gives up on another 3 days or more later, the webhook is disabled."
   failingSince: DateTime
   """
   The current signing secret (whsec_...). Only the webhook's creator can read it; for anyone

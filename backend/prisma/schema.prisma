@@ -678,7 +678,8 @@ model OutgoingWebhook {
   previousSecretExpiresAt DateTime?
   disabledAt              DateTime?
   disabledReason          String?
-  /// When deliveries started failing with no success since. Cleared on success.
+  /// When Orca first gave up on a delivery with no success since. Cleared on
+  /// success. Giving up on another 3 days later disables the webhook.
   failingSince            DateTime?
   lastSuccessAt           DateTime?
   deliveries              OutgoingWebhookDelivery[]
@@ -690,8 +691,8 @@ model OutgoingWebhook {
 }
 
 /// One event for one webhook, and how its delivery went. The sender claims due
-/// rows with FOR UPDATE SKIP LOCKED, so several machines never send one twice
-/// at the same time. Rows are deleted after a week.
+/// rows by moving nextAttemptAt past a lease in one conditional update, so
+/// several machines never send one attempt twice. Rows are deleted after a week.
 model OutgoingWebhookDelivery {
   id             String                @id @default(cuid())
   webhookId      String

@@ -1,6 +1,7 @@
 import type {
   OutgoingWebhook,
   OutgoingWebhookDelivery,
+  Prisma,
   PrismaClient,
 } from '../__generated__/prisma/client.js';
 import { signatureHeader } from './signing.js';
@@ -12,13 +13,21 @@ import type { WebhookTransport } from './transport.js';
  * a crash mid-send only delays it (docs/decisions/0020-outgoing-webhooks.md).
  */
 
-const BATCH_SIZE = 50;
-const CONCURRENCY = 10;
+/**
+ * Each round takes the webhooks with the oldest due deliveries and up to a few
+ * deliveries from each, then sends them all at once. A round lasts at most one
+ * request's timeout, and one receiver's backlog can't hold up the others.
+ */
+const WEBHOOKS_PER_ROUND = 25;
+const DELIVERIES_PER_WEBHOOK = 4;
 const LEASE_MS = 2 * 60 * 1000;
 /** Waits after each failed attempt, so a delivery is tried 8 times over about 9 hours. */
 export const RETRY_DELAYS_MS = [10, 30, 120, 600, 1800, 7200, 21_600].map((s) => s * 1000);
 export const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
-/** A webhook that has failed every delivery for this long is disabled. */
+/**
+ * A webhook is disabled when Orca gives up on a delivery this long after it
+ * first gave up on one, with nothing succeeding in between.
+ */
 export const DISABLE_AFTER_FAILING_MS = 3 * 24 * 60 * 60 * 1000;
 const DELIVERY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ERROR_LENGTH = 500;
@@ -40,16 +49,30 @@ export async function sendDueWebhookDeliveries(
   options: SenderOptions,
 ): Promise<Record<Outcome, number>> {
   const now = options.now?.() ?? new Date();
-  const due = await prisma.outgoingWebhookDelivery.findMany({
-    where: {
-      status: 'PENDING',
-      nextAttemptAt: { lte: now },
-      webhook: { disabledAt: null, workspace: { deletedAt: null } },
-    },
-    orderBy: { nextAttemptAt: 'asc' },
-    take: BATCH_SIZE,
-    select: { id: true },
+  const dueWhere: Prisma.OutgoingWebhookDeliveryWhereInput = {
+    status: 'PENDING',
+    nextAttemptAt: { lte: now },
+    webhook: { disabledAt: null, workspace: { deletedAt: null } },
+  };
+  const dueWebhooks = await prisma.outgoingWebhookDelivery.groupBy({
+    by: ['webhookId'],
+    where: dueWhere,
+    _min: { nextAttemptAt: true },
+    orderBy: { _min: { nextAttemptAt: 'asc' } },
+    take: WEBHOOKS_PER_ROUND,
   });
+  const due = (
+    await Promise.all(
+      dueWebhooks.map(({ webhookId }) =>
+        prisma.outgoingWebhookDelivery.findMany({
+          where: { ...dueWhere, webhookId },
+          orderBy: { nextAttemptAt: 'asc' },
+          take: DELIVERIES_PER_WEBHOOK,
+          select: { id: true },
+        }),
+      ),
+    )
+  ).flat();
   const counts: Record<Outcome, number> = { sent: 0, retrying: 0, failed: 0 };
   if (due.length === 0) return counts;
 
@@ -75,23 +98,29 @@ export async function sendDueWebhookDeliveries(
   const isMember = new Set(memberships.map((m) => `${m.workspaceId}:${m.userId}`));
   const webhookById = new Map(webhooks.map((w) => [w.id, w]));
 
-  await runWithConcurrency(claimed, CONCURRENCY, async (delivery) => {
-    const webhook = webhookById.get(delivery.webhookId);
-    let outcome: Outcome;
-    if (!webhook || webhook.disabledAt) {
-      outcome = await fail(prisma, delivery.id, 'Webhook disabled', null);
-    } else if (!isMember.has(`${webhook.workspaceId}:${webhook.createdById}`)) {
-      await disableWebhook(
-        prisma,
-        webhook.id,
-        'Its creator is no longer a member of the workspace',
-      );
-      outcome = 'failed';
-    } else {
-      outcome = await attempt(prisma, options, webhook, delivery, now);
-    }
-    counts[outcome] += 1;
-  });
+  await Promise.all(
+    claimed.map(async (delivery) => {
+      try {
+        const webhook = webhookById.get(delivery.webhookId);
+        let outcome: Outcome;
+        if (!webhook || webhook.disabledAt) {
+          outcome = await fail(prisma, delivery.id, 'Webhook disabled', null);
+        } else if (!isMember.has(`${webhook.workspaceId}:${webhook.createdById}`)) {
+          await disableWebhook(
+            prisma,
+            webhook.id,
+            'Its creator is no longer a member of the workspace',
+          );
+          outcome = 'failed';
+        } else {
+          outcome = await attempt(prisma, options, webhook, delivery, now);
+        }
+        counts[outcome] += 1;
+      } catch (err) {
+        console.error('webhooks:send failed', err);
+      }
+    }),
+  );
   return counts;
 }
 
@@ -149,20 +178,10 @@ async function attempt(
     return 'failed';
   }
 
-  const failingSince = webhook.failingSince ?? now;
-  if (!webhook.failingSince) {
-    await prisma.outgoingWebhook.updateMany({
-      where: { id: webhook.id, failingSince: null },
-      data: { failingSince: now },
-    });
-  }
-  if (now.getTime() - failingSince.getTime() >= DISABLE_AFTER_FAILING_MS) {
-    await fail(prisma, delivery.id, error, status);
-    await disableWebhook(prisma, webhook.id, 'Every delivery failed for 3 days');
-    return 'failed';
-  }
   if (delivery.attempts >= MAX_ATTEMPTS) {
-    return fail(prisma, delivery.id, error, status);
+    await fail(prisma, delivery.id, error, status);
+    await recordGivingUp(prisma, webhook.id, now);
+    return 'failed';
   }
   const jitter = 0.9 + 0.2 * (options.random?.() ?? Math.random());
   const delay = RETRY_DELAYS_MS[delivery.attempts - 1] * jitter;
@@ -190,16 +209,37 @@ async function fail(
   return 'failed';
 }
 
-/** Stops a webhook and fails what it still had queued. */
+/**
+ * Marks the webhook failing the first time Orca gives up on one of its
+ * deliveries, and disables it when it gave up on one 3 days ago with no
+ * success since. Both read the stored row, not this round's copy, so a success
+ * earlier in the round counts.
+ */
+async function recordGivingUp(prisma: PrismaClient, webhookId: string, now: Date): Promise<void> {
+  await prisma.outgoingWebhook.updateMany({
+    where: { id: webhookId, failingSince: null },
+    data: { failingSince: now },
+  });
+  await disableWebhook(prisma, webhookId, 'Deliveries kept failing for 3 days', {
+    failingSince: { lte: new Date(now.getTime() - DISABLE_AFTER_FAILING_MS) },
+  });
+}
+
+/**
+ * Stops a webhook and fails what it still had queued. `onlyIf` adds conditions
+ * the stored webhook must meet; nothing changes when it doesn't.
+ */
 export async function disableWebhook(
   prisma: PrismaClient,
   webhookId: string,
   reason: string,
+  onlyIf: Prisma.OutgoingWebhookWhereInput = {},
 ): Promise<void> {
-  await prisma.outgoingWebhook.updateMany({
-    where: { id: webhookId, disabledAt: null },
+  const { count } = await prisma.outgoingWebhook.updateMany({
+    where: { ...onlyIf, id: webhookId, disabledAt: null },
     data: { disabledAt: new Date(), disabledReason: reason },
   });
+  if (count === 0) return;
   await prisma.outgoingWebhookDelivery.updateMany({
     where: { webhookId, status: 'PENDING' },
     data: { status: 'FAILED', lastError: 'Webhook disabled' },
@@ -215,23 +255,4 @@ export async function pruneWebhookDeliveries(
     where: { createdAt: { lt: new Date(now.getTime() - DELIVERY_RETENTION_MS) } },
   });
   return count;
-}
-
-async function runWithConcurrency<T>(
-  items: T[],
-  limit: number,
-  work: (item: T) => Promise<void>,
-): Promise<void> {
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const item = items[next++];
-      try {
-        await work(item);
-      } catch (err) {
-        console.error('webhooks:send failed', err);
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }

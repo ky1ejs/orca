@@ -11,7 +11,7 @@ const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 /**
  * Turns pubsub events into deliveries and sends them: every 5 seconds, and
  * straight away when one is queued. Rounds never overlap; a queue during a
- * round starts another when it ends.
+ * round, or a round that sent anything, starts another when it ends.
  */
 export function startOutgoingWebhooks(
   prisma: PrismaClient,
@@ -32,6 +32,9 @@ export function startOutgoingWebhooks(
       .then(({ sent, retrying, failed }) => {
         if (sent + retrying + failed > 0) {
           console.log(`webhooks: sent ${sent}, retrying ${retrying}, failed ${failed}`);
+          // Each round takes a few deliveries per webhook, so keep going until
+          // nothing is due. What was just tried waits for its next attempt.
+          again = true;
         }
       })
       .catch((err) => console.error('webhooks: send round failed', err))
