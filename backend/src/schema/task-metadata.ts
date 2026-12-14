@@ -41,9 +41,9 @@ export function checkMetadataInput(
 ): Array<{ key: string; value: string | null }> {
   const seen = new Set<string>();
   return entries.map(({ key, value }) => {
-    if (!KEY_PATTERN.test(key)) {
+    if (!KEY_PATTERN.test(key) || key === '__proto__') {
       throw invalidInput(
-        `Metadata key "${key.slice(0, 100)}" must be 1 to 100 letters, digits and . _ : - characters`,
+        `Metadata key "${key.slice(0, 100)}" must be 1 to 100 letters, digits and . _ : - characters, and not __proto__`,
       );
     }
     if (seen.has(key)) throw invalidInput(`Metadata key "${key}" is given more than once`);
@@ -58,6 +58,14 @@ export function checkMetadataInput(
 }
 
 /**
+ * How a metadata change reads in the audit log: `key=value`. Keys can't
+ * contain `=`, so the first one ends the key.
+ */
+function formatMetadataChange(key: string, value: string): string {
+  return `${key}=${value}`;
+}
+
+/**
  * Merges `entries` into the task's metadata and returns the task and one
  * audit change per key that changed. Call it under lockForUpdate, so no other
  * merge lands between the read and the write.
@@ -68,23 +76,27 @@ export async function mergeTaskMetadata(
   entries: Array<{ key: string; value: string | null }>,
 ): Promise<{ task: Task; changes: AuditChange[] }> {
   const current = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
-  const metadata = readMetadata(current);
+  // A Map, so a key such as "constructor" never reads a property every object has.
+  const metadata = new Map(Object.entries(readMetadata(current)));
   const changes: AuditChange[] = [];
   for (const { key, value } of entries) {
-    const old = metadata[key] ?? null;
+    const old = metadata.get(key) ?? null;
     if (old === value) continue;
-    if (value === null) delete metadata[key];
-    else metadata[key] = value;
+    if (value === null) metadata.delete(key);
+    else metadata.set(key, value);
     changes.push({
       field: 'metadata',
-      oldValue: old === null ? null : `${key}: ${old}`,
-      newValue: value === null ? null : `${key}: ${value}`,
+      oldValue: old === null ? null : formatMetadataChange(key, old),
+      newValue: value === null ? null : formatMetadataChange(key, value),
     });
   }
   if (changes.length === 0) return { task: current, changes };
-  if (Object.keys(metadata).length > MAX_KEYS) {
+  if (metadata.size > MAX_KEYS) {
     throw invalidInput(`A task can have at most ${MAX_KEYS} metadata keys`);
   }
-  const task = await tx.task.update({ where: { id: taskId }, data: { metadata } });
+  const task = await tx.task.update({
+    where: { id: taskId },
+    data: { metadata: Object.fromEntries(metadata) },
+  });
   return { task, changes };
 }

@@ -36,7 +36,7 @@ Sub-tasks:
 
 Comments, appends and guarded updates (see [decision 0016](decisions/0016-comments.md)):
 
-- `add_comment` adds a comment to one task, project or decision (`taskId`, `projectId` or `decisionId`, which also takes a display ID), with an optional `authorLabel` such as `[loop]`. Comments can't be edited or deleted. `list_comments` returns a subject's comments newest first, `limit` of them (default 50, up to 200), and only those after `since` when given. Adding a comment doesn't change the subject's `updatedAt`.
+- `add_comment` adds a comment to one task, project or decision (`taskId`, `projectId` or `decisionId`, which also takes a display ID), with an optional `authorLabel` such as `[loop]`. Comments can't be edited or deleted. `list_comments` returns a subject's comments newest first, `limit` of them (default 50, up to 200), and only those after `since` when given. Adding a comment doesn't change the subject's `updatedAt`. `get_decision` returns the decision's newest 50 comments.
 - `update_task` and `update_project` take `descriptionAppend`, which adds text to the end of the description on a new line without resending it. It can't be combined with `description`.
 - They also take `ifUpdatedAt`, the `updatedAt` from when you read the item. If the item has changed since, the update fails with a `CONFLICT` error and changes nothing; read it again and retry. Both tools return the new `updatedAt`.
 - A task has `metadata`, a set of string keys and values. `update_task` merges `metadata` key by key: keys not named are kept, a null value removes a key, and numbers are kept as text. `get_task` and `list_tasks` return it, and `list_tasks` filters on `metadataKey`, or `metadataKey` and `metadataValue`.

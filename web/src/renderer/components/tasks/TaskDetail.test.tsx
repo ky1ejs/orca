@@ -89,6 +89,7 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
     error: null,
     refetch: vi.fn(),
   }),
+  COMMENTS_SHOWN: 200,
   useComments: () => ({ comments: [], fetching: false, error: undefined }),
   useAddComment: () => ({ addComment: vi.fn() }),
 }));

@@ -382,7 +382,7 @@
   },
   {
     "name": "get_decision",
-    "description": "Get a decision: its question, options, recommendation, decider, status, answer and blocked tasks.",
+    "description": "Get a decision: its question, options, recommendation, decider, status, answer, blocked tasks and its newest 50 comments (list_comments pages further).",
     "inputSchema": {
       "type": "object",
       "properties": {

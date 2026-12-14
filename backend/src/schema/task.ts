@@ -259,6 +259,9 @@ export const taskResolvers = {
         } else {
           data.labels = { set: [] };
         }
+        // A relation-only update leaves the row alone, so updatedAt wouldn't
+        // move and ifUpdatedAt couldn't see the change.
+        data.updatedAt = new Date();
       }
 
       const auditChanges: Array<{

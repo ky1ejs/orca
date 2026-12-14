@@ -76,6 +76,11 @@ describe('CommentsSectionContent', () => {
     expect(screen.getByLabelText('New comment')).toHaveValue('Draft');
   });
 
+  it('says when only the newest comments are shown', () => {
+    renderComments(Array.from({ length: 200 }, (_, i) => comment({ id: `c${i}` })));
+    expect(screen.getByText('Showing the newest 200 comments.')).toBeInTheDocument();
+  });
+
   it('says when comments failed to load', () => {
     renderComments([], undefined, 'Not found');
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load comments: Not found");

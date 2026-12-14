@@ -585,9 +585,12 @@ export function useReopenDecision() {
 export type CommentSubject =
   { kind: 'task'; id: string } | { kind: 'project'; id: string } | { kind: 'decision'; id: string };
 
+/** How many comments a page shows: the newest ones, up to the server's limit. */
+export const COMMENTS_SHOWN = 200;
+
 /** Comments on one subject, newest first, as the server returns them. */
 export function useComments(subject: CommentSubject) {
-  const variables = { id: subject.id };
+  const variables = { id: subject.id, first: COMMENTS_SHOWN };
   const [task] = useQuery({
     query: TaskCommentsDocument,
     variables,

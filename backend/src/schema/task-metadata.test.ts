@@ -31,9 +31,12 @@ describe('checkMetadataInput', () => {
     ]);
   });
 
-  it.each(['', 'has space', 'a/b', 'k'.repeat(101)])('refuses the key %j', (key) => {
-    expect(() => checkMetadataInput([{ key, value: 'x' }])).toThrow(/must be 1 to 100/);
-  });
+  it.each(['', 'has space', 'a/b', 'a=b', '__proto__', 'k'.repeat(101)])(
+    'refuses the key %j',
+    (key) => {
+      expect(() => checkMetadataInput([{ key, value: 'x' }])).toThrow(/must be 1 to 100/);
+    },
+  );
 
   it('refuses a key given twice and an over-long value', () => {
     expect(() =>
@@ -72,9 +75,9 @@ describe('mergeTaskMetadata', () => {
     });
     expect(task.metadata).toEqual({ round: '2', keep: 'yes', new: 'v' });
     expect(changes).toEqual([
-      { field: 'metadata', oldValue: 'round: 1', newValue: 'round: 2' },
-      { field: 'metadata', oldValue: 'owner: loop', newValue: null },
-      { field: 'metadata', oldValue: null, newValue: 'new: v' },
+      { field: 'metadata', oldValue: 'round=1', newValue: 'round=2' },
+      { field: 'metadata', oldValue: 'owner=loop', newValue: null },
+      { field: 'metadata', oldValue: null, newValue: 'new=v' },
     ]);
   });
 
@@ -86,6 +89,19 @@ describe('mergeTaskMetadata', () => {
     ]);
     expect(changes).toEqual([]);
     expect(client.task.update).not.toHaveBeenCalled();
+  });
+
+  it('treats keys named like object properties as plain keys', async () => {
+    const client = tx({});
+    const { changes } = await mergeTaskMetadata(client as never, 't1', [
+      { key: 'constructor', value: 'a' },
+      { key: 'toString', value: null },
+    ]);
+    expect(changes).toEqual([{ field: 'metadata', oldValue: null, newValue: 'constructor=a' }]);
+    expect(client.task.update).toHaveBeenCalledWith({
+      where: { id: 't1' },
+      data: { metadata: { constructor: 'a' } },
+    });
   });
 
   it('refuses more than 50 keys', async () => {

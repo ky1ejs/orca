@@ -83,14 +83,15 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'get_decision',
     {
       description:
-        'Get a decision: its question, options, recommendation, decider, status, answer and blocked tasks.',
+        'Get a decision: its question, options, recommendation, decider, status, answer, blocked tasks and its newest 50 comments (list_comments pages further).',
       inputSchema: { id: DECISION_ID },
     },
     async ({ id }) =>
       runGraphqlTool(
         deps,
         'get decision',
-        `query Decision($id: ID!) { decision(id: $id) { ${DECISION_FIELDS} } }`,
+        `query Decision($id: ID!) { decision(id: $id) { ${DECISION_FIELDS}
+          comments(first: 50) { id body authorLabel author { id name } createdAt } } }`,
         { id },
         'decision',
         presentDecision,

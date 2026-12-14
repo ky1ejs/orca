@@ -648,10 +648,10 @@ export const CommentFieldsFragmentDocument = /* GraphQL */ `
 `;
 
 export const TaskCommentsDocument = /* GraphQL */ `
-  query TaskComments($id: ID!) {
+  query TaskComments($id: ID!, $first: Int!) {
     task(id: $id) {
       id
-      comments(first: 200) {
+      comments(first: $first) {
         ...CommentFields
       }
     }
@@ -659,10 +659,10 @@ export const TaskCommentsDocument = /* GraphQL */ `
 `;
 
 export const ProjectCommentsDocument = /* GraphQL */ `
-  query ProjectComments($id: ID!) {
+  query ProjectComments($id: ID!, $first: Int!) {
     project(id: $id) {
       id
-      comments(first: 200) {
+      comments(first: $first) {
         ...CommentFields
       }
     }
@@ -670,10 +670,10 @@ export const ProjectCommentsDocument = /* GraphQL */ `
 `;
 
 export const DecisionCommentsDocument = /* GraphQL */ `
-  query DecisionComments($id: ID!) {
+  query DecisionComments($id: ID!, $first: Int!) {
     decision(id: $id) {
       id
-      comments(first: 200) {
+      comments(first: $first) {
         ...CommentFields
       }
     }

@@ -337,7 +337,7 @@ describe('task resolvers', () => {
         expect(result).toMatchObject({ metadata: { a: '1', b: '2' } });
         expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
           data: expect.objectContaining({
-            changes: [{ field: 'metadata', oldValue: null, newValue: 'b: 2' }],
+            changes: [{ field: 'metadata', oldValue: null, newValue: 'b=2' }],
           }),
         });
       });
@@ -636,7 +636,7 @@ describe('task resolvers', () => {
       ).rejects.toThrow('Assignee must be a workspace member');
     });
 
-    it('updateTask sets labelIds', async () => {
+    it('updateTask sets labelIds and moves updatedAt', async () => {
       const ctx = createMockContext();
       const task = { id: '1', title: 'Task', projectId: 'p1', workspaceId: 'ws1' };
       // First call: requireTaskAccess
@@ -658,7 +658,7 @@ describe('task resolvers', () => {
       );
       expect(ctx.prisma.task.update).toHaveBeenCalledWith({
         where: { id: '1' },
-        data: { labels: { set: [{ id: 'l1' }, { id: 'l2' }] } },
+        data: { labels: { set: [{ id: 'l1' }, { id: 'l2' }] }, updatedAt: expect.any(Date) },
       });
     });
   });

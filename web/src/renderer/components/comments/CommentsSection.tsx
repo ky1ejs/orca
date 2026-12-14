@@ -2,7 +2,12 @@ import { useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import type { CommentFieldsFragment } from '../../graphql/__generated__/generated.js';
-import { useAddComment, useComments, type CommentSubject } from '../../hooks/useGraphQL.js';
+import {
+  COMMENTS_SHOWN,
+  useAddComment,
+  useComments,
+  type CommentSubject,
+} from '../../hooks/useGraphQL.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
@@ -64,6 +69,11 @@ export function CommentsSectionContent({
         </p>
       )}
       {loading && <p className="text-fg-faint text-body-sm mb-3">Loading comments…</p>}
+      {comments.length >= COMMENTS_SHOWN && (
+        <p className="text-fg-faint text-body-sm mb-3">
+          Showing the newest {COMMENTS_SHOWN} comments.
+        </p>
+      )}
       {ordered.length > 0 && (
         <ol className="space-y-4 mb-4">
           {ordered.map((comment) => (
