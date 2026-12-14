@@ -1,9 +1,15 @@
 import { TaskPriority } from '../../__generated__/prisma/client.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { TEXT_ATTACHMENT_MIME_TYPE } from '../../attachments/storage.js';
 
-export const MAX_ATTACHMENTS_PER_TASK = 5;
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+/** Screenshots and other images a task may carry. */
+const MAX_IMAGE_ATTACHMENTS = 5;
+/** Plain-text files, such as an app's log, a task may carry. */
+const MAX_TEXT_ATTACHMENTS = 1;
+export const MAX_ATTACHMENTS_PER_TASK = MAX_IMAGE_ATTACHMENTS + MAX_TEXT_ATTACHMENTS;
+export const MAX_IMAGE_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_TEXT_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
@@ -23,7 +29,7 @@ export const taskInputSchema = z.strictObject({
     .nullish(),
 });
 
-export interface ValidatedAttachment {
+interface ValidatedAttachment {
   /** The uploaded file, passed to storage as is rather than copied. */
   file: File;
   mimeType: string;
@@ -38,19 +44,45 @@ function startsWith(data: Uint8Array, signature: number[]): boolean {
 }
 
 /**
- * Checks an uploaded file: a PNG or JPEG, declared and by its first bytes,
- * from 1 byte to 10 MB. Reads only the first bytes. Returns an error message
- * for anything else.
+ * Checks an uploaded text file: 1 byte to 2 MB of valid UTF-8 with no NUL
+ * byte, whatever charset it declares. Reads the whole file.
  */
-export async function validateAttachment(
+async function validateTextAttachment(
   file: File,
   index: number,
 ): Promise<ValidatedAttachment | string> {
+  const name = `Attachment ${index + 1}`;
+  if (file.size === 0) return `${name} is empty`;
+  if (file.size > MAX_TEXT_ATTACHMENT_BYTES) return `${name} is over 2 MB`;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return `${name} is not valid UTF-8`;
+  }
+  if (bytes.includes(0)) return `${name} contains a NUL byte`;
+  return { file, mimeType: TEXT_ATTACHMENT_MIME_TYPE, filename: `attachment-${index + 1}.txt` };
+}
+
+/**
+ * Checks an uploaded file. A PNG or JPEG, by its type and its first bytes, is
+ * 1 byte to 10 MB; only its first bytes are read. A `text/plain` file is
+ * checked as text. Returns an error message for anything else.
+ */
+async function validateAttachment(
+  file: File,
+  index: number,
+): Promise<ValidatedAttachment | string> {
+  // Bun (checked on 1.4.4) sets a multipart file's type from its filename's
+  // extension, or else from an image's first bytes, not from the part's
+  // Content-Type header. So a text file is recognised by a name ending .txt,
+  // and the image signature is checked below whatever the type says.
   const mimeType = file.type.split(';')[0].trim().toLowerCase();
+  if (mimeType === TEXT_ATTACHMENT_MIME_TYPE) return validateTextAttachment(file, index);
   const extension = FILE_EXTENSIONS[mimeType];
-  if (!extension) return `Attachment ${index + 1} must be image/png or image/jpeg`;
+  if (!extension) return `Attachment ${index + 1} must be image/png, image/jpeg or text/plain`;
   if (file.size === 0) return `Attachment ${index + 1} is empty`;
-  if (file.size > MAX_ATTACHMENT_BYTES) return `Attachment ${index + 1} is over 10 MB`;
+  if (file.size > MAX_IMAGE_ATTACHMENT_BYTES) return `Attachment ${index + 1} is over 10 MB`;
 
   const head = new Uint8Array(await file.slice(0, SIGNATURE_BYTES).arrayBuffer());
   const signature = mimeType === 'image/png' ? PNG_SIGNATURE : JPEG_SIGNATURE;
@@ -58,6 +90,27 @@ export async function validateAttachment(
     return `Attachment ${index + 1} is not a valid ${extension.toUpperCase()} file`;
   }
   return { file, mimeType, filename: `attachment-${index + 1}.${extension}` };
+}
+
+/**
+ * Checks every uploaded file in order, then the counts: at most 5 images and
+ * 1 text file. Returns the first error message, if any.
+ */
+export async function validateAttachments(files: File[]): Promise<ValidatedAttachment[] | string> {
+  const attachments: ValidatedAttachment[] = [];
+  for (const [index, file] of files.entries()) {
+    const result = await validateAttachment(file, index);
+    if (typeof result === 'string') return result;
+    attachments.push(result);
+  }
+  const textCount = attachments.filter((a) => a.mimeType === TEXT_ATTACHMENT_MIME_TYPE).length;
+  if (textCount > MAX_TEXT_ATTACHMENTS) {
+    return `At most ${MAX_TEXT_ATTACHMENTS} text/plain attachment`;
+  }
+  if (attachments.length - textCount > MAX_IMAGE_ATTACHMENTS) {
+    return `At most ${MAX_IMAGE_ATTACHMENTS} image attachments`;
+  }
+  return attachments;
 }
 
 /**

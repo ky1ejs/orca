@@ -13,6 +13,7 @@ const ATTACHMENTS = [
   { id: 'a1', filename: 'screenshot-1.png', mimeType: 'image/png', byteSize: 100 },
   { id: 'a2', filename: 'screenshot-2.png', mimeType: 'image/png', byteSize: 200 },
 ];
+const LOG = { id: 'a3', filename: 'attachment-3.txt', mimeType: 'text/plain', byteSize: 2048 };
 
 beforeEach(() => {
   let next = 0;
@@ -116,5 +117,50 @@ describe('TaskAttachments', () => {
 
     expect(signal.aborted).toBe(true);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/1');
+  });
+
+  describe('a text file', () => {
+    it('lists it as a file row and downloads nothing until asked', async () => {
+      await importAndRender([ATTACHMENTS[0], LOG]);
+      await waitFor(() => screen.getByRole('img', { name: 'screenshot-1.png' }));
+
+      expect(screen.getByTestId('attachment-a3')).toHaveTextContent('attachment-3.txt');
+      expect(screen.getByTestId('attachment-a3')).toHaveTextContent('2 KB');
+      expect(screen.queryByRole('img', { name: 'attachment-3.txt' })).not.toBeInTheDocument();
+      expect(screen.getByText('Attachments').parentElement).toHaveTextContent('2');
+      expect(mockFetchAttachment).toHaveBeenCalledTimes(1);
+      expect(mockFetchAttachment).toHaveBeenCalledWith('a1', expect.any(AbortSignal));
+    });
+
+    it('saves it through a download link rather than showing it', async () => {
+      const blob = new Blob(['log'], { type: 'text/plain' });
+      mockFetchAttachment.mockResolvedValue(blob);
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      await importAndRender([LOG]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download attachment-3.txt' }));
+
+      await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+      const link = click.mock.contexts[0] as HTMLAnchorElement;
+      expect(link.download).toBe('attachment-3.txt');
+      expect(link.href).toMatch(/^blob:/);
+      expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
+      click.mockRestore();
+    });
+
+    it('says when the download failed and tries again', async () => {
+      mockFetchAttachment.mockRejectedValueOnce(new Error('502'));
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      await importAndRender([LOG]);
+      const button = screen.getByRole('button', { name: 'Download attachment-3.txt' });
+
+      fireEvent.click(button);
+      await waitFor(() => expect(screen.getByText("Couldn't download.")).toBeInTheDocument());
+      expect(button).toHaveTextContent('Try again');
+
+      fireEvent.click(button);
+      await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+      click.mockRestore();
+    });
   });
 });

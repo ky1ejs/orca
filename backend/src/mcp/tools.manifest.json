@@ -433,7 +433,7 @@
   },
   {
     "name": "get_task_attachment",
-    "description": "Get a file attached to a task, such as a bug report screenshot, as an image. Take attachment IDs from the attachments list of get_task. Files over 5 MB are refused.",
+    "description": "Get a file attached to a task, such as a bug report's screenshot or app log. An image comes back as an image, and a text file as text. Take attachment IDs from the attachments list of get_task. Files over 5 MB are refused.",
     "inputSchema": {
       "type": "object",
       "properties": {

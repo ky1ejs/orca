@@ -13,7 +13,7 @@ Use the local server for agents Orca launches on your machine. Use the remote se
 
 ## Tools
 
-Both servers expose the workspace, initiative, project, task, label, member, task-link, decision and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).
+Both servers expose the workspace, initiative, project, task, label, member, task-link, decision and `get_docs` tools. `get_task_attachment` returns a task's attachment: an image as an image, a text file as text (see [docs/api.md](api.md#task-attachments)).
 
 The local server also has tools that need the desktop app:
 

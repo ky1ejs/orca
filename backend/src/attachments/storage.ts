@@ -15,8 +15,18 @@ export interface AttachmentStorage {
   delete(keys: string[]): Promise<void>;
 }
 
-/** Image types Orca stores and serves. Anything else is refused on upload. */
-export const ATTACHMENT_MIME_TYPES = ['image/png', 'image/jpeg'] as const;
+/** Image types Orca stores, shows inline and returns to agents as images. */
+const IMAGE_ATTACHMENT_MIME_TYPES = new Set(['image/png', 'image/jpeg']);
+
+/**
+ * Plain text, such as an app's log. Stored as UTF-8 with no NUL byte, always
+ * downloaded rather than shown inline, and returned to agents as text.
+ */
+export const TEXT_ATTACHMENT_MIME_TYPE = 'text/plain';
+
+export function isImageAttachment(mimeType: string): boolean {
+  return IMAGE_ATTACHMENT_MIME_TYPES.has(mimeType);
+}
 
 /**
  * Where an attachment's bytes live. The key doesn't include the task, because

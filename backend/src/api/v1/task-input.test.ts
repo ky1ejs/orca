@@ -3,7 +3,9 @@ import {
   isValidIdempotencyKey,
   requestFingerprint,
   taskInputSchema,
-  validateAttachment,
+  validateAttachments,
+  MAX_IMAGE_ATTACHMENT_BYTES,
+  MAX_TEXT_ATTACHMENT_BYTES,
 } from './task-input.js';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
@@ -39,32 +41,67 @@ describe('taskInputSchema', () => {
   });
 });
 
-describe('validateAttachment', () => {
+describe('validateAttachments', () => {
+  const png = (name = 'a.png') => new File([PNG], name, { type: 'image/png' });
+  const text = (body: BlobPart, type = 'text/plain; charset=utf-8') =>
+    new File([body], 'logs.txt', { type });
+
   it('accepts a PNG and a JPEG and names them itself', async () => {
-    const png = await validateAttachment(
-      new File([PNG], '../../etc/passwd', { type: 'image/png' }),
-      0,
-    );
-    const jpeg = await validateAttachment(new File([JPEG], 'x', { type: 'image/jpeg' }), 1);
-    expect(png).toMatchObject({ mimeType: 'image/png', filename: 'attachment-1.png' });
-    expect(jpeg).toMatchObject({ mimeType: 'image/jpeg', filename: 'attachment-2.jpg' });
+    expect(
+      await validateAttachments([
+        png('../../etc/passwd'),
+        new File([JPEG], 'x', { type: 'image/jpeg' }),
+      ]),
+    ).toMatchObject([
+      { mimeType: 'image/png', filename: 'attachment-1.png' },
+      { mimeType: 'image/jpeg', filename: 'attachment-2.jpg' },
+    ]);
+  });
+
+  it('accepts five images and one UTF-8 text file, stored as text/plain', async () => {
+    const files = [...Array.from({ length: 5 }, () => png()), text('ok ✓\nnext line\n')];
+    const result = await validateAttachments(files);
+    expect(result).toHaveLength(6);
+    expect((result as Array<{ mimeType: string }>)[5]).toMatchObject({
+      mimeType: 'text/plain',
+      filename: 'attachment-6.txt',
+    });
+  });
+
+  it.each([
+    ['a sixth image', Array.from({ length: 6 }, () => png()), 'At most 5 image attachments'],
+    ['a second text file', [text('a'), text('b')], 'At most 1 text/plain attachment'],
+  ])('refuses %s', async (_name, files, message) => {
+    expect(await validateAttachments(files)).toBe(message);
   });
 
   it.each([
     ['another type', new File([PNG], 'a.svg', { type: 'image/svg+xml' }), 'must be image/png'],
+    ['text as another type', text('log', 'text/html'), 'must be image/png'],
     ['an empty file', new File([], 'a.png', { type: 'image/png' }), 'is empty'],
+    ['an empty text file', text(''), 'is empty'],
     [
       'bytes that are not a PNG',
       new File([JPEG], 'a.png', { type: 'image/png' }),
       'not a valid PNG',
     ],
     [
-      'a file over 10 MB',
-      new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'a.png', { type: 'image/png' }),
+      'an image over 10 MB',
+      new File([new Uint8Array(MAX_IMAGE_ATTACHMENT_BYTES + 1)], 'a.png', { type: 'image/png' }),
       'over 10 MB',
     ],
-  ])('rejects %s', async (_name, file, message) => {
-    expect(await validateAttachment(file, 0)).toContain(message);
+    ['text over 2 MB', text('x'.repeat(MAX_TEXT_ATTACHMENT_BYTES + 1)), 'over 2 MB'],
+    ['text that is not UTF-8', text(new Uint8Array([0x6c, 0x6f, 0x67, 0xff])), 'not valid UTF-8'],
+    ['text cut mid-character', text(new Uint8Array([0xe2, 0x9c])), 'not valid UTF-8'],
+    ['text with a NUL byte', text('a\u0000b'), 'contains a NUL byte'],
+  ])('refuses %s', async (_name, file, message) => {
+    expect(await validateAttachments([file])).toContain(message);
+  });
+
+  it('accepts text of exactly 2 MB', async () => {
+    expect(await validateAttachments([text('x'.repeat(MAX_TEXT_ATTACHMENT_BYTES))])).toHaveLength(
+      1,
+    );
   });
 });
 

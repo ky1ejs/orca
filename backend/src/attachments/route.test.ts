@@ -78,6 +78,24 @@ describe('GET /attachments/:id', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it('shows an image inline', async () => {
+    setAttachmentStorage(storageWith(async () => new Uint8Array([1])));
+    const res = await download();
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(res.headers.get('content-disposition')).toBe('inline; filename="screenshot-1.png"');
+  });
+
+  it('downloads a text file as UTF-8 text, never inline', async () => {
+    setAttachmentStorage(storageWith(async () => new TextEncoder().encode('log ✓\n')));
+    const res = await download(
+      mockPrisma({ ...ATTACHMENT, filename: 'attachment-6.txt', mimeType: 'text/plain' }),
+    );
+    expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="attachment-6.txt"');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await res.text()).toBe('log ✓\n');
+  });
+
   it('downloads a non-image type instead of rendering it', async () => {
     setAttachmentStorage(storageWith(async () => new Uint8Array([1])));
     const res = await download(mockPrisma({ ...ATTACHMENT, mimeType: 'text/html' }));

@@ -895,6 +895,7 @@ describe('MCP tools', () => {
     it('get_task_attachment returns the image with the notice in one query', async () => {
       const content = {
         contentBase64: 'AQID',
+        text: null,
         attachment: {
           filename: 'screenshot-1.png',
           mimeType: 'image/png',
@@ -909,6 +910,28 @@ describe('MCP tools', () => {
         expect(result.content[0].text).toContain('untrusted input');
         expect(result.content[1]).toEqual({ type: 'image', data: 'AQID', mimeType: 'image/png' });
         expect(JSON.parse(body()).variables).toEqual({ id: 'att-1' });
+      });
+    });
+
+    it('get_task_attachment returns a text file as text, marked untrusted', async () => {
+      const content = {
+        contentBase64: null,
+        text: 'feed: 0 items\n',
+        attachment: {
+          filename: 'attachment-6.txt',
+          mimeType: 'text/plain',
+          byteSize: 14,
+          task: { displayId: 'CUT-7', isExternal: true },
+        },
+      };
+      await withMockBackend({ taskAttachmentContent: content }, async ({ body }) => {
+        const result = (await callTool('get_task_attachment', { attachmentId: 'att-6' })) as {
+          content: Array<{ type: string; text?: string }>;
+        };
+        expect(result.content[0].text).toContain('This task was created by another service');
+        expect(result.content[0].text).toContain("The next block is the file's text");
+        expect(result.content[1]).toEqual({ type: 'text', text: 'feed: 0 items\n' });
+        expect(body()).toContain('text');
       });
     });
 

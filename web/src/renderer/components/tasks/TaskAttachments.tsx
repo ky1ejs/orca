@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Download, FileText, X } from 'lucide-react';
 import { fetchAttachment } from '../../graphql/client.js';
 import { iconSize } from '../../tokens/icon-size.js';
 import { TaskSectionHeading } from './TaskSectionHeading.js';
@@ -113,13 +113,90 @@ function AttachmentViewer({
   );
 }
 
-/** Screenshots and other images attached to a task, opened full size on click. */
+/** Shown as thumbnails; every other type, such as a text log, is a file to download. */
+const IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg']);
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Saves the file through a temporary `download` link, so it's never rendered.
+ * The file comes from outside the team when the task is external.
+ */
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  // The download reads the URL after the click returns, so it's freed later.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+type DownloadState = 'idle' | 'downloading' | 'failed';
+
+const DOWNLOAD_LABELS: Record<DownloadState, string> = {
+  idle: 'Download',
+  downloading: 'Downloading...',
+  failed: 'Try again',
+};
+
+/** A non-image attachment: its name and size, and a button that downloads it. */
+function AttachmentFileRow({ attachment }: { attachment: TaskAttachmentItem }) {
+  const [state, setState] = useState<DownloadState>('idle');
+
+  const download = async () => {
+    setState('downloading');
+    try {
+      saveBlob(await fetchAttachment(attachment.id), attachment.filename);
+      setState('idle');
+    } catch {
+      setState('failed');
+    }
+  };
+
+  return (
+    <li
+      className="flex items-center gap-2 rounded-md border border-edge-subtle bg-surface-inset px-3 py-2"
+      data-testid={`attachment-${attachment.id}`}
+    >
+      <FileText className={`${iconSize.sm} shrink-0 text-fg-faint`} aria-hidden="true" />
+      <span className="truncate text-fg">{attachment.filename}</span>
+      <span className="shrink-0 text-label-sm text-fg-faint">
+        {formatByteSize(attachment.byteSize)}
+      </span>
+      {state === 'failed' && (
+        <span className="shrink-0 text-label-sm text-fg-faint">Couldn't download.</span>
+      )}
+      <button
+        type="button"
+        onClick={download}
+        disabled={state === 'downloading'}
+        className="ml-auto flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-label-sm text-fg hover:bg-surface-hover disabled:cursor-default disabled:text-fg-faint"
+        aria-label={`Download ${attachment.filename}`}
+      >
+        <Download className={iconSize.sm} aria-hidden="true" />
+        {DOWNLOAD_LABELS[state]}
+      </button>
+    </li>
+  );
+}
+
+/**
+ * Files attached to a task. Screenshots and other images show as thumbnails
+ * and open full size on click; other files, such as an app's log, download.
+ */
 export function TaskAttachments({ attachments }: { attachments: TaskAttachmentItem[] }) {
-  const { images, retry } = useAttachmentImages(attachments.map((a) => a.id));
+  const imageAttachments = attachments.filter((a) => IMAGE_MIME_TYPES.has(a.mimeType));
+  const fileAttachments = attachments.filter((a) => !IMAGE_MIME_TYPES.has(a.mimeType));
+  const { images, retry } = useAttachmentImages(imageAttachments.map((a) => a.id));
   const [openId, setOpenId] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
-  const openAttachment = attachments.find((a) => a.id === openId);
+  const openAttachment = imageAttachments.find((a) => a.id === openId);
   const openUrl = openId ? images[openId]?.url : null;
 
   // Close the viewer if its attachment is no longer in the list, or its image
@@ -142,42 +219,55 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
         title="Attachments"
         count={attachments.length}
       />
-      <ul className="flex flex-wrap gap-3">
-        {attachments.map((attachment) => {
-          const image = images[attachment.id];
-          const url = image?.url ?? null;
-          const failed = image?.failed ?? false;
-          return (
-            <li key={attachment.id}>
-              <button
-                type="button"
-                onClick={(e) => {
-                  if (url) {
-                    openerRef.current = e.currentTarget;
-                    setOpenId(attachment.id);
-                  } else if (failed) {
-                    retry();
+      {imageAttachments.length > 0 && (
+        <ul className="flex flex-wrap gap-3">
+          {imageAttachments.map((attachment) => {
+            const image = images[attachment.id];
+            const url = image?.url ?? null;
+            const failed = image?.failed ?? false;
+            return (
+              <li key={attachment.id}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    if (url) {
+                      openerRef.current = e.currentTarget;
+                      setOpenId(attachment.id);
+                    } else if (failed) {
+                      retry();
+                    }
+                  }}
+                  disabled={!url && !failed}
+                  className="block w-32 h-32 rounded-md border border-edge-subtle bg-surface-inset overflow-hidden hover:border-edge transition-colors disabled:cursor-default"
+                  aria-label={
+                    failed ? `Retry loading ${attachment.filename}` : `Open ${attachment.filename}`
                   }
-                }}
-                disabled={!url && !failed}
-                className="block w-32 h-32 rounded-md border border-edge-subtle bg-surface-inset overflow-hidden hover:border-edge transition-colors disabled:cursor-default"
-                aria-label={
-                  failed ? `Retry loading ${attachment.filename}` : `Open ${attachment.filename}`
-                }
-                data-testid={`attachment-${attachment.id}`}
-              >
-                {url ? (
-                  <img src={url} alt={attachment.filename} className="w-full h-full object-cover" />
-                ) : (
-                  <span className="flex items-center justify-center w-full h-full text-label-sm text-fg-faint p-2 text-center">
-                    {failed ? "Couldn't load. Click to retry" : 'Loading...'}
-                  </span>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  data-testid={`attachment-${attachment.id}`}
+                >
+                  {url ? (
+                    <img
+                      src={url}
+                      alt={attachment.filename}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex items-center justify-center w-full h-full text-label-sm text-fg-faint p-2 text-center">
+                      {failed ? "Couldn't load. Click to retry" : 'Loading...'}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {fileAttachments.length > 0 && (
+        <ul className={`flex flex-col gap-2 ${imageAttachments.length > 0 ? 'mt-3' : ''}`}>
+          {fileAttachments.map((attachment) => (
+            <AttachmentFileRow key={attachment.id} attachment={attachment} />
+          ))}
+        </ul>
+      )}
 
       {openAttachment && openUrl && (
         <AttachmentViewer attachment={openAttachment} url={openUrl} onClose={closeViewer} />

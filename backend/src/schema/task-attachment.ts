@@ -6,10 +6,16 @@ import type {
   TaskResolvers,
 } from '../__generated__/graphql.js';
 import { requireTaskAccess } from '../auth/workspace.js';
-import { ATTACHMENT_MIME_TYPES, getAttachmentStorage } from '../attachments/storage.js';
+import {
+  TEXT_ATTACHMENT_MIME_TYPE,
+  getAttachmentStorage,
+  isImageAttachment,
+} from '../attachments/storage.js';
 
 /** Largest file `taskAttachmentContent` returns; bigger files are downloaded instead. */
 export const MAX_INLINE_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 function notFound(): GraphQLError {
   return new GraphQLError('Attachment not found', { extensions: { code: 'NOT_FOUND' } });
@@ -50,8 +56,9 @@ export const taskAttachmentResolvers = {
     // such as workspace { tasks { attachments } } can't reach the bytes.
     taskAttachmentContent: async (_parent, args, context) => {
       const attachment = await requireAttachmentAccess(context.prisma, args.id, context.userId);
-      if (!(ATTACHMENT_MIME_TYPES as readonly string[]).includes(attachment.mimeType)) {
-        throw new GraphQLError('Only PNG and JPEG attachments can be returned here', {
+      const isText = attachment.mimeType === TEXT_ATTACHMENT_MIME_TYPE;
+      if (!isText && !isImageAttachment(attachment.mimeType)) {
+        throw new GraphQLError('Only PNG, JPEG and plain-text attachments can be returned here', {
           extensions: { code: 'BAD_USER_INPUT' },
         });
       }
@@ -67,7 +74,12 @@ export const taskAttachmentResolvers = {
       if (!data) throw notFound();
       // The stored size is what was recorded on upload; check the real bytes too.
       if (data.byteLength > MAX_INLINE_ATTACHMENT_BYTES) throw tooLarge();
-      return { attachment, contentBase64: Buffer.from(data).toString('base64') };
+      if (isText) {
+        // Checked as UTF-8 on upload; fatal so a damaged file errors rather
+        // than coming back with replacement characters.
+        return { attachment, contentBase64: null, text: utf8Decoder.decode(data) };
+      }
+      return { attachment, contentBase64: Buffer.from(data).toString('base64'), text: null };
     },
   } satisfies Pick<QueryResolvers, 'taskAttachment' | 'taskAttachmentContent'>,
   Task: {

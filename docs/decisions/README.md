@@ -21,3 +21,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0013](0013-channel-binding-require.md)         | `channel_binding=require` is met with a verified certificate (supersedes part of 0012)          |
 | [0014](0014-safe-backend-deploys.md)            | Backend deploys check the database in a release command and start with one canary machine       |
 | [0015](0015-long-descriptions-collapse.md)      | Long descriptions on entity pages collapse behind Show more, not tabs                           |
+| [0016](0016-text-attachments.md)                | A task can carry one plain-text attachment, downloaded and never rendered, returned as text     |

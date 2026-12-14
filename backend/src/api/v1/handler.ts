@@ -6,8 +6,11 @@ import { handlePurgeExternalTasks } from './external-tasks.js';
 
 export const PUBLIC_API_PREFIX = '/api/v1/';
 
-/** Largest request the public API accepts: 5 attachments of 10 MB plus the JSON. */
-export const MAX_PUBLIC_API_BODY_BYTES = 52 * 1024 * 1024;
+/**
+ * Largest request the public API accepts: 5 images of 10 MB, a 2 MB text file,
+ * the JSON and the multipart framing.
+ */
+export const MAX_PUBLIC_API_BODY_BYTES = 54 * 1024 * 1024;
 
 /**
  * The public API, for other services authenticated with an API key. It sends
@@ -23,7 +26,11 @@ export function createPublicApiHandler(deps: { prisma: PrismaClient; pubsub: Pub
         const length = request.headers.get('content-length');
         if (!length) return apiError(411, 'length_required', 'Content-Length is required');
         if (Number(length) > MAX_PUBLIC_API_BODY_BYTES) {
-          return apiError(413, 'payload_too_large', 'The request is over 52 MiB');
+          return apiError(
+            413,
+            'payload_too_large',
+            `The request is over ${MAX_PUBLIC_API_BODY_BYTES / 1024 / 1024} MiB`,
+          );
         }
         return await handleCreateTask(request, deps);
       }

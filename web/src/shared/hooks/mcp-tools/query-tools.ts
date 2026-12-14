@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import {
   type McpToolsDeps,
+  TEXT_ATTACHMENT_NOTICE,
   UNTRUSTED_TASK_NOTICE,
   flagExternalTasks,
   graphqlRequest,
@@ -134,7 +135,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'get_task_attachment',
     {
       description:
-        'Get a file attached to a task, such as a bug report screenshot, as an image. Take attachment IDs from the attachments list of get_task. Files over 5 MB are refused.',
+        "Get a file attached to a task, such as a bug report's screenshot or app log. An image comes back as an image, and a text file as text. Take attachment IDs from the attachments list of get_task. Files over 5 MB are refused.",
       inputSchema: {
         attachmentId: z
           .string()
@@ -145,13 +146,15 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
       const token = resolveToken(deps.getToken);
       if (typeof token !== 'string') return token;
       try {
-        // One query: the server checks access, type and the 5 MB limit.
+        // One query: the server checks access, type and the 5 MB limit, and
+        // fills contentBase64 for an image or text for a text file.
         const json = await graphqlRequest(
           deps.backendUrl,
           token,
           `query AttachmentContent($id: ID!) {
             taskAttachmentContent(id: $id) {
               contentBase64
+              text
               attachment { filename mimeType byteSize task { displayId isExternal } }
             }
           }`,
@@ -159,7 +162,8 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
         );
         const result = json.data?.taskAttachmentContent as
           | {
-              contentBase64: string;
+              contentBase64: string | null;
+              text: string | null;
               attachment: {
                 filename: string;
                 mimeType: string;
@@ -175,20 +179,24 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           );
         }
 
-        const { attachment } = result;
-        const description = `${attachment.filename} (${attachment.mimeType}, ${attachment.byteSize} bytes) from ${attachment.task.displayId}.`;
-        const textBlock = {
-          type: 'text' as const,
-          text: attachment.task.isExternal
-            ? `${description} ${UNTRUSTED_TASK_NOTICE}`
-            : description,
-        };
-        const imageBlock = {
-          type: 'image' as const,
-          data: result.contentBase64,
-          mimeType: attachment.mimeType,
-        };
-        return { content: [textBlock, imageBlock] };
+        const { attachment, text } = result;
+        const isText = typeof text === 'string';
+        const description = [
+          `${attachment.filename} (${attachment.mimeType}, ${attachment.byteSize} bytes) from ${attachment.task.displayId}.`,
+          attachment.task.isExternal ? UNTRUSTED_TASK_NOTICE : null,
+          isText ? TEXT_ATTACHMENT_NOTICE : null,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        const textBlock = { type: 'text' as const, text: description };
+        const fileBlock = isText
+          ? { type: 'text' as const, text }
+          : {
+              type: 'image' as const,
+              data: result.contentBase64 ?? '',
+              mimeType: attachment.mimeType,
+            };
+        return { content: [textBlock, fileBlock] };
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }
