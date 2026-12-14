@@ -51,7 +51,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(detail.getByText('Recommended')).toBeVisible();
     await expect(detail.getByText('Build the offline queue')).toBeVisible();
     const options = detail.getByRole('radio');
-    await expect(options).toHaveCount(2);
+    // The two options and "None of these".
+    await expect(options).toHaveCount(3);
     for (const option of await options.all()) await expect(option).toBeVisible();
     const record = detail.getByRole('button', { name: 'Record answer' });
     await expect(record).toBeDisabled();
@@ -61,8 +62,11 @@ for (const theme of ['light', 'dark'] as const) {
       contentType: 'image/png',
     });
 
-    await detail.getByText('Local queue with IMAP fallback').click();
+    // Words alone don't record: the page asks which option they mean.
     await detail.getByLabel('Your answer').fill('Queue every action and replay it in order.');
+    await expect(detail.getByText(/Which option does your answer mean/)).toBeVisible();
+    await expect(record).toBeDisabled();
+    await detail.getByText('Local queue with IMAP fallback').click();
     await detail.getByRole('button', { name: 'Choose B' }).click();
 
     const outcome = page.getByTestId('decision-outcome');
@@ -70,6 +74,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(outcome).toContainText('Queue every action and replay it in order.');
     await expect(detail.getByText('Chosen')).toBeVisible();
     await expect(detail.getByRole('radio')).toHaveCount(0);
+    await expect(outcome).toContainText('Not yet acknowledged by Pillar loop');
 
     await testInfo.attach(`decision-answered-${theme}`, {
       body: await page.screenshot({ fullPage: true }),

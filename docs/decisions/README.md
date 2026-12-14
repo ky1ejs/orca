@@ -23,3 +23,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0015](0015-long-descriptions-collapse.md)      | Long descriptions on entity pages collapse behind Show more, not tabs                           |
 | [0016](0016-comments.md)                        | Notes go in comments; descriptions take appends, guarded updates and task metadata              |
 | [0017](0017-lean-reads.md)                      | Lean list reads; pull request links are tracked apart from `updatedAt`                          |
+| [0018](0018-decision-answers.md)                | Answers name an option or none; askers acknowledge; reopening keeps (supersedes part of 0008)   |

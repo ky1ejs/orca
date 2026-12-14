@@ -612,9 +612,32 @@ export const DecisionDetailFragmentDocument = /* GraphQL */ `
     }
     chosenOption
     answer
+    noneOfTheOptions
     answeredBy {
       id
       name
+    }
+    acknowledgedAt
+    acknowledgedBy {
+      id
+      name
+    }
+    earlierAnswers {
+      id
+      chosenOption
+      chosenOptionTitle
+      answer
+      noneOfTheOptions
+      answeredBy {
+        id
+        name
+      }
+      answeredAt
+      reopenedBy {
+        id
+        name
+      }
+      reopenedAt
     }
     blockedTasks {
       id

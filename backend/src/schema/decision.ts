@@ -8,6 +8,7 @@ import type {
   Workspace,
 } from '../__generated__/prisma/client.js';
 import type {
+  DecisionAnswerResolvers,
   DecisionFilter,
   DecisionResolvers,
   MutationResolvers,
@@ -174,6 +175,35 @@ export async function requireDecisionAccess(
   }
 }
 
+/**
+ * An answer must say what it means: on a decision with options, one option or
+ * "none of these" with words; on an open question, words. An answer in words
+ * with no option is what an asker misreads, so it isn't taken.
+ */
+function checkAnswer(
+  hasOptions: boolean,
+  input: { chosenOption: string | null; answer: string | null; noneOfTheOptions: boolean },
+): void {
+  if (!hasOptions) {
+    if (input.noneOfTheOptions) throw invalidInput('This decision has no options to rule out');
+    if (!input.answer) throw invalidInput('Give an answer');
+    return;
+  }
+  if (input.chosenOption && input.noneOfTheOptions) {
+    throw invalidInput('Choose an option or set noneOfTheOptions, not both');
+  }
+  if (input.noneOfTheOptions && !input.answer) {
+    throw invalidInput('Say in the answer why none of the options fits');
+  }
+  if (!input.chosenOption && !input.noneOfTheOptions) {
+    throw invalidInput(
+      input.answer
+        ? 'Choose the option your answer means, or set noneOfTheOptions if none fits'
+        : 'Choose an option, or set noneOfTheOptions and give an answer',
+    );
+  }
+}
+
 function requireOpen(decision: Decision, action: string): void {
   if (decision.status !== 'OPEN') {
     throw invalidInput(`Only an open decision can be ${action}; this one is ${decision.status}`);
@@ -189,8 +219,16 @@ async function updateIfStatus(
   prisma: PrismaClient,
   decision: Decision,
   data: Prisma.DecisionUncheckedUpdateManyInput,
-  blockedTasks?: Prisma.DecisionUpdateInput['blockedTasks'],
-  guard: Prisma.DecisionWhereInput = {},
+  {
+    blockedTasks,
+    guard = {},
+    alongside,
+  }: {
+    blockedTasks?: Prisma.DecisionUpdateInput['blockedTasks'];
+    guard?: Prisma.DecisionWhereInput;
+    /** Other writes that must land with this change or not at all. */
+    alongside?: (tx: Prisma.TransactionClient) => Promise<unknown>;
+  } = {},
 ): Promise<Decision> {
   return prisma.$transaction(async (tx) => {
     const { count } = await tx.decision.updateMany({
@@ -198,6 +236,7 @@ async function updateIfStatus(
       data: { ...data, updatedAt: new Date() },
     });
     if (count === 0) throw invalidInput('The decision changed while you were acting on it');
+    if (alongside) await alongside(tx);
     if (blockedTasks) {
       return tx.decision.update({ where: { id: decision.id }, data: { blockedTasks } });
     }
@@ -259,6 +298,12 @@ function filterWhere(filter: DecisionFilter | null | undefined): Prisma.Decision
   }
   if (filter.deciderId) where.push({ deciderId: filter.deciderId });
   if (filter.answeredSince) where.push({ answeredAt: { gt: filter.answeredSince } });
+  if (filter.acknowledged != null) {
+    where.push({
+      status: 'ANSWERED',
+      acknowledgedAt: filter.acknowledged ? { not: null } : null,
+    });
+  }
   const blockedTaskId = filter.blockedTaskId?.trim();
   if (blockedTaskId) {
     where.push({
@@ -548,7 +593,7 @@ export const decisionResolvers = {
         }
       }
 
-      const decision = await updateIfStatus(context.prisma, existing, data, blockedTasks);
+      const decision = await updateIfStatus(context.prisma, existing, data, { blockedTasks });
       afterChange(context, decision, 'UPDATED', changes);
       if (decision.deciderId !== existing.deciderId) {
         await queueDecisionEmail(context, decision.id, decision.deciderId);
@@ -572,11 +617,8 @@ export const decisionResolvers = {
         ? optionKey(args.input.chosenOption, options, 'chosenOption')
         : null;
       const answer = optionalText(args.input.answer, 'The answer', MAX_ANSWER_LENGTH) ?? null;
-      if (!chosenOption && !answer) {
-        throw invalidInput(
-          options.length ? 'Choose an option or give an answer' : 'Give an answer',
-        );
-      }
+      const noneOfTheOptions = args.input.noneOfTheOptions === true;
+      checkAnswer(options.length > 0, { chosenOption, answer, noneOfTheOptions });
 
       // Guarded on the decider too, so an answer can't land after the
       // decision was handed to someone else.
@@ -587,16 +629,17 @@ export const decisionResolvers = {
           status: 'ANSWERED',
           chosenOption,
           answer,
+          noneOfTheOptions,
           answeredById: context.userId,
           answeredAt: new Date(),
         },
-        undefined,
-        { deciderId: context.userId },
+        { guard: { deciderId: context.userId } },
       );
       afterChange(context, decision, 'UPDATED', [
         ...change('status', existing.status, decision.status),
         ...change('chosenOption', null, chosenOption),
         ...change('answer', null, answer),
+        ...(noneOfTheOptions ? change('noneOfTheOptions', null, 'true') : []),
       ]);
       return decision;
     },
@@ -618,14 +661,41 @@ export const decisionResolvers = {
         context.userId,
       );
       if (existing.status === 'OPEN') throw invalidInput('This decision is already open');
-      const decision = await updateIfStatus(context.prisma, existing, {
-        status: 'OPEN',
-        chosenOption: null,
-        answer: null,
-        answeredById: null,
-        answeredAt: null,
-      });
-      // The old answer stays in the activity.
+      const { answeredAt } = existing;
+      const decision = await updateIfStatus(
+        context.prisma,
+        existing,
+        {
+          status: 'OPEN',
+          chosenOption: null,
+          answer: null,
+          noneOfTheOptions: false,
+          answeredById: null,
+          answeredAt: null,
+          acknowledgedAt: null,
+          acknowledgedById: null,
+        },
+        {
+          // The old answer stays on the decision as an earlier answer, and in the activity.
+          alongside: answeredAt
+            ? (tx) =>
+                tx.decisionAnswer.create({
+                  data: {
+                    decisionId: existing.id,
+                    chosenOption: existing.chosenOption,
+                    chosenOptionTitle:
+                      readOptions(existing).find((o) => o.key === existing.chosenOption)?.title ??
+                      null,
+                    answer: existing.answer,
+                    noneOfTheOptions: existing.noneOfTheOptions,
+                    answeredById: existing.answeredById,
+                    answeredAt,
+                    reopenedById: context.userId,
+                  },
+                })
+            : undefined,
+        },
+      );
       afterChange(context, decision, 'UPDATED', [
         ...change('status', existing.status, decision.status),
         ...change('chosenOption', existing.chosenOption, null),
@@ -634,9 +704,42 @@ export const decisionResolvers = {
       await queueDecisionEmail(context, decision.id, decision.deciderId);
       return decision;
     },
+    acknowledgeDecision: async (_parent, args, context) => {
+      const { decision: existing } = await requireDecisionAccess(
+        context.prisma,
+        args.id,
+        context.userId,
+      );
+      if (existing.createdById !== context.userId) {
+        throw new GraphQLError('Only the member who filed this decision can acknowledge it', {
+          extensions: { code: 'FORBIDDEN' },
+        });
+      }
+      if (existing.status !== 'ANSWERED') {
+        throw invalidInput(
+          `Only an answered decision can be acknowledged; this one is ${existing.status}`,
+        );
+      }
+      if (existing.acknowledgedAt) return existing;
+      // Guarded on the answer too, so an acknowledgement can't land on a
+      // decision that was reopened and answered again in between.
+      const decision = await updateIfStatus(
+        context.prisma,
+        existing,
+        { acknowledgedAt: new Date(), acknowledgedById: context.userId },
+        { guard: { answeredAt: existing.answeredAt } },
+      );
+      afterChange(context, decision, 'UPDATED', change('acknowledged', null, 'true'));
+      return decision;
+    },
   } satisfies Pick<
     MutationResolvers,
-    'createDecision' | 'updateDecision' | 'answerDecision' | 'cancelDecision' | 'reopenDecision'
+    | 'createDecision'
+    | 'updateDecision'
+    | 'answerDecision'
+    | 'cancelDecision'
+    | 'reopenDecision'
+    | 'acknowledgeDecision'
   >,
   Subscription: {
     decisionChanged: {
@@ -679,6 +782,13 @@ export const decisionResolvers = {
     },
     answeredBy: (parent, _args, context) =>
       parent.answeredById ? context.loaders.userById.load(parent.answeredById) : null,
+    acknowledgedBy: (parent, _args, context) =>
+      parent.acknowledgedById ? context.loaders.userById.load(parent.acknowledgedById) : null,
+    earlierAnswers: (parent, _args, context) =>
+      context.prisma.decisionAnswer.findMany({
+        where: { decisionId: parent.id },
+        orderBy: [{ reopenedAt: 'desc' }, { id: 'desc' }],
+      }),
     blockedTasks: (parent, _args, context) =>
       context.prisma.decision
         .findUniqueOrThrow({ where: { id: parent.id } })
@@ -691,6 +801,12 @@ export const decisionResolvers = {
         args.after,
       ),
   } satisfies DecisionResolvers,
+  DecisionAnswer: {
+    answeredBy: (parent, _args, context) =>
+      parent.answeredById ? context.loaders.userById.load(parent.answeredById) : null,
+    reopenedBy: (parent, _args, context) =>
+      parent.reopenedById ? context.loaders.userById.load(parent.reopenedById) : null,
+  } satisfies DecisionAnswerResolvers,
   Task: {
     blockingDecisions: (parent, _args, context) =>
       context.prisma.decision.findMany({

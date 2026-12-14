@@ -96,26 +96,29 @@ enum TaskRelationshipType {
 }
 
 model User {
-  id                 String                   @id @default(cuid())
-  email              String                   @unique
-  passwordHash       String
-  name               String
-  createdWorkspaces  Workspace[]              @relation("createdWorkspaces")
-  memberships        WorkspaceMembership[]
-  sentInvitations    WorkspaceInvitation[]    @relation("invitationsSent")
-  assignedTasks      Task[]                   @relation("assignedTasks")
-  decisionsToMake    Decision[]               @relation("decisionDecider")
-  decisionsFiled     Decision[]               @relation("decisionCreatedBy")
-  decisionsAnswered  Decision[]               @relation("decisionAnsweredBy")
-  oauthCodes         OAuthAuthorizationCode[]
-  oauthRefreshTokens OAuthRefreshToken[]
-  createdApiKeys     ApiKey[]
+  id                     String                   @id @default(cuid())
+  email                  String                   @unique
+  passwordHash           String
+  name                   String
+  createdWorkspaces      Workspace[]              @relation("createdWorkspaces")
+  memberships            WorkspaceMembership[]
+  sentInvitations        WorkspaceInvitation[]    @relation("invitationsSent")
+  assignedTasks          Task[]                   @relation("assignedTasks")
+  decisionsToMake        Decision[]               @relation("decisionDecider")
+  decisionsFiled         Decision[]               @relation("decisionCreatedBy")
+  decisionsAnswered      Decision[]               @relation("decisionAnsweredBy")
+  decisionsAcknowledged  Decision[]               @relation("decisionAcknowledgedBy")
+  earlierDecisionAnswers DecisionAnswer[]         @relation("decisionAnswerAnsweredBy")
+  decisionsReopened      DecisionAnswer[]         @relation("decisionAnswerReopenedBy")
+  oauthCodes             OAuthAuthorizationCode[]
+  oauthRefreshTokens     OAuthRefreshToken[]
+  createdApiKeys         ApiKey[]
   /// Email this user when a task is assigned or a decision is put to them (src/notifications).
-  notifyByEmail      Boolean                  @default(true)
-  notificationEmails NotificationEmail[]
-  comments           Comment[]
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
+  notifyByEmail          Boolean                  @default(true)
+  notificationEmails     NotificationEmail[]
+  comments               Comment[]
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
 }
 
 model Workspace {
@@ -568,6 +571,14 @@ model Decision {
   answeredById         String?
   answeredBy           User?               @relation("decisionAnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
   answeredAt           DateTime?
+  /// The decider said none of the options fits and answered in words.
+  noneOfTheOptions     Boolean             @default(false)
+  /// When the member who filed it marked the answer as read. Reopening clears it.
+  acknowledgedAt       DateTime?
+  acknowledgedById     String?
+  acknowledgedBy       User?               @relation("decisionAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  /// Answers given before the decision was reopened.
+  earlierAnswers       DecisionAnswer[]
   blockedTasks         Task[]              @relation("DecisionBlockedTasks")
   notificationEmails   NotificationEmail[]
   comments             Comment[]
@@ -577,6 +588,27 @@ model Decision {
   @@unique([workspaceId, number])
   @@index([deciderId, status])
   @@index([workspaceId, status])
+}
+
+/// An answer a decision had before someone reopened it. Reopening keeps it here
+/// so the decision's page and its readers still see what was decided.
+model DecisionAnswer {
+  id                String   @id @default(cuid())
+  decisionId        String
+  decision          Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  chosenOption      String?
+  /// The chosen option's title then, since a reopened decision's options can change.
+  chosenOptionTitle String?
+  answer            String?
+  noneOfTheOptions  Boolean  @default(false)
+  answeredById      String?
+  answeredBy        User?    @relation("decisionAnswerAnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
+  answeredAt        DateTime
+  reopenedById      String?
+  reopenedBy        User?    @relation("decisionAnswerReopenedBy", fields: [reopenedById], references: [id], onDelete: SetNull)
+  reopenedAt        DateTime @default(now())
+
+  @@index([decisionId, reopenedAt(sort: Desc)])
 }
 
 /// An append-only note on one task, project or decision, such as a log line an

@@ -33,7 +33,11 @@
         "recommendationReason": "Customers come back to carts weeks later.",
         "chosenOption": null,
         "answer": null,
+        "noneOfTheOptions": false,
         "answeredBy": null,
+        "acknowledgedAt": null,
+        "acknowledgedBy": null,
+        "earlierAnswers": [],
         "updatedAt": "2026-12-13T09:08:23.254Z",
         "displayId": "ACME-D1",
         "workspace": {

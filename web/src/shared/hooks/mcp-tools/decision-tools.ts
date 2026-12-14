@@ -7,14 +7,19 @@ import { type McpToolsDeps, flagExternalTasks, runGraphqlTool, toolError } from 
 const DECISION_FIELDS = `id displayId number question background status
   options { key title consequence } recommendedOption recommendationReason
   askedBy { type name user { id name } } decider { id name }
-  chosenOption answer answeredBy { id name } answeredAt
+  chosenOption answer noneOfTheOptions answeredBy { id name } answeredAt
+  acknowledgedAt acknowledgedBy { id name }
+  earlierAnswers { chosenOption chosenOptionTitle answer noneOfTheOptions answeredBy { id name } answeredAt
+    reopenedBy { id name } reopenedAt }
   blockedTasks { id displayId title status isExternal }
   workspace { id slug } createdAt updatedAt`;
 
 const DECISION_LIST_FIELDS = `id displayId question status askedBy { type name } decider { id name }
-  chosenOption answeredAt blockedTasks { id displayId } workspace { id slug } createdAt`;
+  chosenOption noneOfTheOptions answeredAt acknowledgedAt blockedTasks { id displayId }
+  workspace { id slug } createdAt`;
 
-const DECISION_STATUS_FIELDS = 'id displayId status chosenOption answer answeredAt';
+const DECISION_STATUS_FIELDS =
+  'id displayId status chosenOption answer noneOfTheOptions answeredAt acknowledgedAt';
 
 const DECISION_ID = z.string().describe('The decision ID, or its display ID such as ORCA-D3');
 
@@ -85,7 +90,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'get_decision',
     {
       description:
-        'Get a decision: its question, options, recommendation, decider, status, answer, blocked tasks and its newest 50 comments (list_comments pages further).',
+        'Get a decision: its question, options, recommendation, decider, status, answer, whether its asker has acknowledged the answer, the answers it had before it was reopened, blocked tasks and its newest 50 comments (list_comments pages further).',
       inputSchema: { id: DECISION_ID },
     },
     async ({ id }) =>
@@ -105,13 +110,15 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'list_decisions',
     {
       description:
-        "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince and blockedTaskId; askerName with answeredSince checks for new answers to your own decisions in one small call. To page, pass the last ID of one page as `after` for the next.",
+        "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince, blockedTaskId and acknowledged; askerName with acknowledged false lists the answers to your own decisions that you haven't acted on yet. To page, pass the last ID of one page as `after` for the next.",
       inputSchema: {
         workspaceId: z.string().optional().describe('The workspace ID'),
         status: z
           .enum(['OPEN', 'ANSWERED', 'CANCELLED', 'ALL'])
           .optional()
-          .describe('Which decisions to list (default OPEN, or ANSWERED with answeredSince)'),
+          .describe(
+            'Which decisions to list (default OPEN, or ANSWERED with answeredSince or acknowledged)',
+          ),
         askerName: z
           .string()
           .optional()
@@ -125,6 +132,12 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .string()
           .optional()
           .describe('Only decisions that block this task, by ID or display ID such as ORCA-12'),
+        acknowledged: z
+          .boolean()
+          .optional()
+          .describe(
+            'Only answered decisions whose answer the asker has (true) or has not (false) acknowledged with acknowledge_decision',
+          ),
         first: z
           .number()
           .int()
@@ -141,7 +154,8 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
       },
     },
     async ({ workspaceId, status, first, after, ...filters }) => {
-      const defaultStatus = filters.answeredSince ? 'ANSWERED' : 'OPEN';
+      const defaultStatus =
+        filters.answeredSince || filters.acknowledged !== undefined ? 'ANSWERED' : 'OPEN';
       const variables = {
         status: status === 'ALL' ? null : (status ?? defaultStatus),
         first,
@@ -246,22 +260,28 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'answer_decision',
     {
       description:
-        "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them.",
+        "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them. A decision with options needs chosenOption, or noneOfTheOptions with an answer; ask the decider which it is rather than guess.",
       inputSchema: {
         id: DECISION_ID,
         chosenOption: z.string().optional().describe('The key of the chosen option, such as A'),
         answer: z
           .string()
           .optional()
-          .describe("The answer in the decider's words. Required when no option is chosen."),
+          .describe(
+            "The answer in the decider's words, or a note on the chosen option. Required when no option is chosen.",
+          ),
+        noneOfTheOptions: z
+          .boolean()
+          .optional()
+          .describe('True when the decider said none of the options fits. Needs an answer.'),
       },
     },
-    async ({ id, chosenOption, answer }) =>
+    async ({ id, chosenOption, answer, noneOfTheOptions }) =>
       runGraphqlTool(
         deps,
         'answer decision',
         `mutation AnswerDecision($id: ID!, $input: AnswerDecisionInput!) { answerDecision(id: $id, input: $input) { ${DECISION_FIELDS} } }`,
-        { id, input: { chosenOption, answer } },
+        { id, input: { chosenOption, answer, noneOfTheOptions } },
         'answerDecision',
         presentDecision,
       ),
@@ -290,7 +310,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'reopen_decision',
     {
       description:
-        "Open an answered or cancelled decision again, for example when the answer was unclear. Its answer is cleared; the decision's activity keeps it.",
+        'Open an answered or cancelled decision again, for example to ask a follow-up question: reopen it, then change its question or background with update_decision, or add a comment. Its answer moves to earlierAnswers, so it stays visible, and its acknowledgement is cleared.',
       inputSchema: { id: DECISION_ID },
     },
     async ({ id }) =>
@@ -301,6 +321,24 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
         { id },
         'reopenDecision',
         presentDecision,
+      ),
+  );
+
+  // ── acknowledge_decision ──────────────────────────────────────────────
+  server.registerTool(
+    'acknowledge_decision',
+    {
+      description:
+        "Mark an answered decision's answer as read, once you have acted on it. Only the account that filed the decision can, and the decider sees that it was picked up. list_decisions with acknowledged false lists the answers still to act on. Doing it again changes nothing.",
+      inputSchema: { id: DECISION_ID },
+    },
+    async ({ id }) =>
+      runGraphqlTool(
+        deps,
+        'acknowledge decision',
+        `mutation AcknowledgeDecision($id: ID!) { acknowledgeDecision(id: $id) { ${DECISION_STATUS_FIELDS} } }`,
+        { id },
+        'acknowledgeDecision',
       ),
   );
 }

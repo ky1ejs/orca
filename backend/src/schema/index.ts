@@ -96,6 +96,7 @@ const resolvers: Resolvers = {
     ...commentResolvers.Task,
   },
   Decision: { ...decisionResolvers.Decision, ...commentResolvers.Decision },
+  DecisionAnswer: decisionResolvers.DecisionAnswer,
   Comment: commentResolvers.Comment,
   TaskRelationship: taskRelationshipTypeResolvers,
   AuditEvent: auditEventResolvers.AuditEvent,
