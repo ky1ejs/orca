@@ -1,6 +1,7 @@
+import { createPubSub } from 'graphql-yoga';
 import { describe, expect, it, vi } from 'vitest';
 import { setWebhookConfig } from './config.js';
-import { enqueueEvent, eventBody, taskData } from './events.js';
+import { enqueueEvent, eventBody, listenForWebhookEvents, taskData } from './events.js';
 
 const NOW = new Date('2026-12-14T10:00:00Z');
 
@@ -86,5 +87,41 @@ describe('payloads', () => {
         updatedAt: NOW.toISOString(),
       },
     });
+  });
+});
+
+describe('listenForWebhookEvents', () => {
+  it('queues the matching event for each pubsub topic', async () => {
+    const prisma = {
+      outgoingWebhook: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'w1', workspace: { slug: 'orca' } }]),
+      },
+      outgoingWebhookDelivery: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const bus = createPubSub() as typeof import('../pubsub.js').pubsub;
+    listenForWebhookEvents(prisma as never, bus);
+    // Let each subscription start before publishing.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const entity = { id: 'x1', workspaceId: 'ws1', number: 7 };
+    bus.publish('taskChanged', entity as never);
+    bus.publish('taskDeleted', entity as never);
+    bus.publish('projectChanged', entity as never);
+    bus.publish('initiativeChanged', entity as never);
+    bus.publish('decisionChanged', entity as never);
+    bus.publish('commentAdded', entity as never);
+    await vi.waitFor(() =>
+      expect(prisma.outgoingWebhookDelivery.createMany).toHaveBeenCalledTimes(6),
+    );
+    const sent = prisma.outgoingWebhookDelivery.createMany.mock.calls.map(
+      ([{ data }]) => (data as { eventType: string }[])[0].eventType,
+    );
+    expect(sent.sort()).toEqual([
+      'comment.added',
+      'decision.changed',
+      'initiative.changed',
+      'project.changed',
+      'task.changed',
+      'task.deleted',
+    ]);
   });
 });
