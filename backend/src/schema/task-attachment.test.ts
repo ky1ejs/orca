@@ -86,7 +86,40 @@ describe('task attachment resolvers', () => {
 
     it('returns the stored bytes as base64 with the attachment', async () => {
       setAttachmentStorage(fakeStorage(new Uint8Array([1, 2, 3, 4])));
-      expect(await content()).toEqual({ attachment: ATTACHMENT, contentBase64: 'AQIDBA==' });
+      expect(await content()).toEqual({
+        attachment: ATTACHMENT,
+        contentBase64: 'AQIDBA==',
+        text: null,
+        untrustedNotice: null,
+      });
+    });
+
+    it('returns a text file as text marked untrusted, and its base64 for older apps', async () => {
+      const log = 'feed: 0 items ✓\n';
+      setAttachmentStorage(fakeStorage(new TextEncoder().encode(log)));
+      const ctx = createMockContext();
+      const textAttachment = {
+        ...ATTACHMENT,
+        filename: 'attachment-6.txt',
+        mimeType: 'text/plain',
+      };
+      ctx.prisma.taskAttachment.findUnique.mockResolvedValue(textAttachment);
+      expect(await content(ctx)).toEqual({
+        attachment: textAttachment,
+        contentBase64: Buffer.from(log).toString('base64'),
+        text: log,
+        untrustedNotice: expect.stringContaining('untrusted input'),
+      });
+    });
+
+    it('errors on stored text that is not UTF-8 rather than altering it', async () => {
+      setAttachmentStorage(fakeStorage(new Uint8Array([0x61, 0xff])));
+      const ctx = createMockContext();
+      ctx.prisma.taskAttachment.findUnique.mockResolvedValue({
+        ...ATTACHMENT,
+        mimeType: 'text/plain',
+      });
+      await expect(content(ctx)).rejects.toThrow();
     });
 
     it('gives a non-member the same error as a missing attachment', async () => {
@@ -111,14 +144,14 @@ describe('task attachment resolvers', () => {
       await expect(content()).rejects.toThrow('over 5 MB');
     });
 
-    it('refuses types that are not PNG or JPEG', async () => {
+    it('refuses types that are not PNG, JPEG or plain text', async () => {
       setAttachmentStorage(fakeStorage(new Uint8Array([1])));
       const ctx = createMockContext();
       ctx.prisma.taskAttachment.findUnique.mockResolvedValue({
         ...ATTACHMENT,
         mimeType: 'application/pdf',
       });
-      await expect(content(ctx)).rejects.toThrow('Only PNG and JPEG');
+      await expect(content(ctx)).rejects.toThrow('Only PNG, JPEG and plain-text');
     });
 
     it('says when storage is not configured', async () => {

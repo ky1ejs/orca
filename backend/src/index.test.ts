@@ -696,7 +696,7 @@ describe('server integration', () => {
       key: string | null,
       idempotencyKey: string | null,
       task: unknown,
-      files: Array<{ bytes: Uint8Array<ArrayBuffer>; type: string }> = [],
+      files: Array<{ bytes: Uint8Array<ArrayBuffer>; type: string; filename?: string }> = [],
       extraParts: Array<[string, string]> = [],
     ) => {
       const form = new FormData();
@@ -708,7 +708,7 @@ describe('server integration', () => {
         'task.json',
       );
       files.forEach((f, i) =>
-        form.append('attachment', new Blob([f.bytes], { type: f.type }), `f${i}`),
+        form.append('attachment', new Blob([f.bytes], { type: f.type }), f.filename ?? `f${i}`),
       );
       for (const [name, value] of extraParts) form.append(name, value);
       const encoded = new Request('http://x', { method: 'POST', body: form });
@@ -852,6 +852,128 @@ describe('server integration', () => {
         400,
       );
       expect((await postTask(key, 'k7', task, [], [['note', 'unexpected']])).status).toBe(400);
+    });
+
+    it('takes one plain-text log beside screenshots, downloads it and returns it as text', async () => {
+      const { key } = await createKey(['TASKS_CREATE']);
+      const log = 'launch ok\nfeed: 0 items ✓\n';
+      // Named as Cut names it: Bun takes a part's type from its filename.
+      const logFile = {
+        bytes: new TextEncoder().encode(log),
+        type: 'text/plain; charset=utf-8',
+        filename: 'logs.txt',
+      };
+      const screenshots = Array.from({ length: 5 }, () => ({ bytes: PNG, type: 'image/png' }));
+
+      const made = await postTask(key, `log-1-${runId}`, { title: 'With a log' }, [
+        ...screenshots,
+        logFile,
+      ]);
+      expect(made.status).toBe(201);
+      const secondLog = await postTask(key, `log-2-${runId}`, { title: 'Two logs' }, [
+        logFile,
+        logFile,
+      ]);
+      expect(secondLog).toMatchObject({
+        status: 400,
+        body: { error: { message: 'At most 1 text file (.txt or .log)' } },
+      });
+      // A terminal escape (ESC) in a log is refused, so it never reaches a terminal.
+      const escaped = await postTask(key, `log-3-${runId}`, { title: 'Escape' }, [
+        { ...logFile, bytes: new TextEncoder().encode('ok\n\u001b[2Jcleared\n') },
+      ]);
+      expect(escaped).toMatchObject({
+        status: 400,
+        body: {
+          error: { message: expect.stringContaining('Attachment 1 contains U+001B on line 2') },
+        },
+      });
+      // The type comes from the filename, so a log without .txt or .log is refused, saying so.
+      const unnamed = await postTask(key, `log-4-${runId}`, { title: 'No name' }, [
+        { ...logFile, filename: 'bugreport' },
+      ]);
+      expect(unnamed).toMatchObject({
+        status: 400,
+        body: {
+          error: {
+            message: expect.stringContaining("Orca takes each file's type from its filename"),
+          },
+        },
+      });
+      const tooMany = await postTask(
+        key,
+        `log-5-${runId}`,
+        { title: 'Too many' },
+        Array.from({ length: 7 }, () => ({ bytes: PNG, type: 'image/png' })),
+      );
+      expect(tooMany).toMatchObject({
+        status: 400,
+        body: { error: { message: 'At most 5 images and 1 text file' } },
+      });
+
+      const listed = await gql(
+        `query T($id: ID!) { task(id: $id) { attachments { id filename mimeType } } }`,
+        authToken,
+        { operationName: 'T', variables: { id: made.body.id } },
+      );
+      const attachments = (
+        listed.body.data as {
+          task: { attachments: Array<{ id: string; filename: string; mimeType: string }> };
+        }
+      ).task.attachments;
+      expect(attachments).toHaveLength(6);
+      const text = attachments.find((a) => a.mimeType === 'text/plain')!;
+      expect(text.filename).toBe('attachment-6.txt');
+
+      const download = await fetch(`http://127.0.0.1:${TEST_PORT}/attachments/${text.id}`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      expect(download.status).toBe(200);
+      expect(download.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+      expect(download.headers.get('content-disposition')).toBe(
+        'attachment; filename="attachment-6.txt"',
+      );
+      expect(download.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(await download.text()).toBe(log);
+
+      const content = await gql(
+        `query C($id: ID!) { taskAttachmentContent(id: $id) { contentBase64 text untrustedNotice } }`,
+        authToken,
+        { operationName: 'C', variables: { id: text.id } },
+      );
+      expect(content.body.data).toEqual({
+        taskAttachmentContent: {
+          // Still filled, for desktop apps that read only contentBase64.
+          contentBase64: Buffer.from(log).toString('base64'),
+          text: log,
+          untrustedNotice: expect.stringContaining('untrusted input'),
+        },
+      });
+
+      const mcpRes = await fetch(`http://127.0.0.1:${TEST_PORT}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'get_task_attachment', arguments: { attachmentId: text.id } },
+        }),
+      });
+      const tool = (await mcpRes.json()) as {
+        result: { isError?: boolean; content: Array<{ type: string; text?: string }> };
+      };
+      expect(tool.result.isError).toBeUndefined();
+      expect(tool.result.content[0].text).toContain("The next block is the file's text");
+      expect(tool.result.content[0].text).toContain(
+        `The whole file follows (${new TextEncoder().encode(log).length} bytes).`,
+      );
+      expect(tool.result.content[0].text).toContain('This task was created by another service');
+      expect(tool.result.content[1]).toEqual({ type: 'text', text: log });
     });
 
     it('purges an external user’s tasks and their files', async () => {

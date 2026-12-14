@@ -9,11 +9,11 @@ import { acquireIntakeSlot } from './limits.js';
 import { lockExternalUser } from './external-user-lock.js';
 import {
   MAX_ATTACHMENTS_PER_TASK,
+  TOO_MANY_ATTACHMENTS_MESSAGE,
   isValidIdempotencyKey,
   requestFingerprint,
   taskInputSchema,
-  validateAttachment,
-  type ValidatedAttachment,
+  validateAttachments,
 } from './task-input.js';
 
 interface Deps {
@@ -77,8 +77,8 @@ async function existingKeyResponse(
 }
 
 /**
- * POST /api/v1/tasks: creates an external task, with optional image
- * attachments, for the API key's workspace. See docs/api.md.
+ * POST /api/v1/tasks: creates an external task, with optional image and
+ * plain-text attachments, for the API key's workspace. See docs/api.md.
  */
 export async function handleCreateTask(request: Request, deps: Deps): Promise<Response> {
   const caller = await authenticateApiRequest(request, deps.prisma, ['TASKS_CREATE']);
@@ -131,8 +131,9 @@ async function createTask(
   }
   const taskJson = typeof taskParts[0] === 'string' ? taskParts[0] : await taskParts[0].text();
   const fileParts = form.getAll('attachment');
+  // A cheap first check; validateAttachments counts images and text apart.
   if (fileParts.length > MAX_ATTACHMENTS_PER_TASK) {
-    return apiError(400, 'invalid_request', `At most ${MAX_ATTACHMENTS_PER_TASK} attachments`);
+    return apiError(400, 'invalid_request', TOO_MANY_ATTACHMENTS_MESSAGE);
   }
   const files: File[] = [];
   for (const [index, part] of fileParts.entries()) {
@@ -164,12 +165,8 @@ async function createTask(
   const input = parsed.data;
   const externalUserRef = input.externalUserRef ?? null;
 
-  const attachments: ValidatedAttachment[] = [];
-  for (const [index, file] of files.entries()) {
-    const result = await validateAttachment(file, index);
-    if (typeof result === 'string') return apiError(400, 'invalid_request', result);
-    attachments.push(result);
-  }
+  const attachments = await validateAttachments(files);
+  if (typeof attachments === 'string') return apiError(400, 'invalid_request', attachments);
   const storage = getAttachmentStorage();
   if (attachments.length > 0 && !storage) {
     return apiError(503, 'storage_unavailable', 'Attachment storage is not configured');

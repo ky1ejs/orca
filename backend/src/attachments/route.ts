@@ -1,7 +1,7 @@
 import type { PrismaClient } from '../__generated__/prisma/client.js';
 import { verifyJwt } from '../auth/jwt.js';
 import { requireTaskAccess } from '../auth/workspace.js';
-import { ATTACHMENT_MIME_TYPES, getAttachmentStorage } from './storage.js';
+import { TEXT_ATTACHMENT_MIME_TYPE, getAttachmentStorage, isImageAttachment } from './storage.js';
 
 export const ATTACHMENT_PATH_PREFIX = '/attachments/';
 
@@ -25,6 +25,13 @@ function textResponse(status: number, body: string): Response {
     status,
     headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' },
   });
+}
+
+/** Stored text is checked as UTF-8 on upload, so it's served as such. */
+function servedContentType(mimeType: string): string {
+  if (isImageAttachment(mimeType)) return mimeType;
+  if (mimeType === TEXT_ATTACHMENT_MIME_TYPE) return 'text/plain; charset=utf-8';
+  return 'application/octet-stream';
 }
 
 async function authenticatedUserId(request: Request, prisma: PrismaClient): Promise<string | null> {
@@ -84,18 +91,18 @@ export function createAttachmentHandler(prisma: PrismaClient) {
       return textResponse(404, 'Attachment not found');
     }
 
-    // Serve only the image types Orca accepts; anything else downloads.
-    const isServableImage = (ATTACHMENT_MIME_TYPES as readonly string[]).includes(
-      attachment.mimeType,
-    );
+    // Only the image types Orca accepts are shown inline. Everything else,
+    // text included, downloads, so a browser never renders a file that came
+    // from outside the team.
+    const inline = isImageAttachment(attachment.mimeType);
     const filename = attachment.filename.replace(/[^\w.-]/g, '_');
     return new Response(data, {
       status: 200,
       headers: {
         ...CORS_HEADERS,
-        'Content-Type': isServableImage ? attachment.mimeType : 'application/octet-stream',
+        'Content-Type': servedContentType(attachment.mimeType),
         'Content-Length': String(data.byteLength),
-        'Content-Disposition': `${isServableImage ? 'inline' : 'attachment'}; filename="${filename}"`,
+        'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${filename}"`,
         'X-Content-Type-Options': 'nosniff',
         // Never cached: access can be revoked, and these may hold personal data.
         'Cache-Control': 'private, no-store',

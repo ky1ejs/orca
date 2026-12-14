@@ -3,11 +3,18 @@ import * as z from 'zod';
 import {
   type GraphqlExecutor,
   type McpToolsDeps,
+  TEXT_ATTACHMENT_NOTICE,
+  TEXT_PAGE_DEFAULT_BYTES,
+  TEXT_PAGE_MAX_BYTES,
   UNTRUSTED_TASK_NOTICE,
   flagExternalTasks,
   toolError,
+  textAttachmentPage,
   toolSuccess,
 } from './helpers.js';
+
+/** A text attachment's type; get_task_attachment returns it as text, in pages. */
+const TEXT_MIME_TYPE = 'text/plain';
 
 const TASK_LIST_FIELDS = `
   id displayId title description status priority projectId parentId isExternal
@@ -219,58 +226,89 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
   server.registerTool(
     'get_task_attachment',
     {
-      description:
-        'Get a file attached to a task, such as a bug report screenshot, as an image. Take attachment IDs from the attachments list of get_task. Files over 5 MB are refused.',
+      description: `Get a file attached to a task, such as a bug report's screenshot or app log. An image comes back as an image. A text file comes back as text, one page at a time: by default its last ${TEXT_PAGE_DEFAULT_BYTES} bytes, where a log's newest lines are, with a note of the bytes returned and how to read the rest. Take attachment IDs from the attachments list of get_task. Files over 5 MB are refused.`,
       inputSchema: {
         attachmentId: z
           .string()
           .describe('The attachment ID, from the attachments list of get_task'),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe(
+            "For a text file: the byte to start at. Leave it out to get the end of the file, where a log's newest lines are.",
+          ),
+        maxBytes: z
+          .number()
+          .int()
+          .min(1)
+          .max(TEXT_PAGE_MAX_BYTES)
+          .optional()
+          .describe(
+            `For a text file: the most bytes to return, up to ${TEXT_PAGE_MAX_BYTES}. Defaults to ${TEXT_PAGE_DEFAULT_BYTES}.`,
+          ),
       },
     },
-    async ({ attachmentId }) => {
+    async ({ attachmentId, offset, maxBytes }) => {
       try {
-        // One query: the server checks access, type and the 5 MB limit.
-        const json = await deps.graphql(
-          `query AttachmentContent($id: ID!) {
-            taskAttachmentContent(id: $id) {
-              contentBase64
-              attachment { filename mimeType byteSize task { displayId isExternal } }
-            }
+        const query = (document: string) => deps.graphql(document, { id: attachmentId });
+        const failed = (errors: unknown) =>
+          toolError(
+            `Failed to get attachment: ${JSON.stringify(errors ?? 'attachment not found')}`,
+          );
+        // The listing first, so the content query asks only for the field this
+        // type needs: a text file's base64 would more than double the transfer.
+        const listed = await query(
+          `query Attachment($id: ID!) {
+            taskAttachment(id: $id) { filename mimeType byteSize task { displayId isExternal } }
           }`,
-          { id: attachmentId },
         );
-        const result = json.data?.taskAttachmentContent as
+        const attachment = listed.data?.taskAttachment as
           | {
-              contentBase64: string;
-              attachment: {
-                filename: string;
-                mimeType: string;
-                byteSize: number;
-                task: { displayId: string; isExternal: boolean };
-              };
+              filename: string;
+              mimeType: string;
+              byteSize: number;
+              task: { displayId: string; isExternal: boolean };
             }
           | null
           | undefined;
-        if (json.errors || !result) {
-          return toolError(
-            `Failed to get attachment: ${JSON.stringify(json.errors ?? 'attachment not found')}`,
-          );
-        }
+        if (listed.errors || !attachment) return failed(listed.errors);
+        const isText = attachment.mimeType === TEXT_MIME_TYPE;
+        // The server checks access, type and the 5 MB limit.
+        const json = await query(
+          `query AttachmentContent($id: ID!) {
+            taskAttachmentContent(id: $id) { ${isText ? 'text' : 'contentBase64'} }
+          }`,
+        );
+        const content = json.data?.taskAttachmentContent as
+          { text?: string | null; contentBase64?: string } | null | undefined;
+        if (json.errors || !content) return failed(json.errors);
 
-        const { attachment } = result;
-        const description = `${attachment.filename} (${attachment.mimeType}, ${attachment.byteSize} bytes) from ${attachment.task.displayId}.`;
-        const textBlock = {
-          type: 'text' as const,
-          text: attachment.task.isExternal
-            ? `${description} ${UNTRUSTED_TASK_NOTICE}`
-            : description,
+        const header = [
+          `${attachment.filename} (${attachment.mimeType}, ${attachment.byteSize} bytes) from ${attachment.task.displayId}.`,
+          ...(attachment.task.isExternal ? [UNTRUSTED_TASK_NOTICE] : []),
+        ];
+        if (isText) {
+          const page = textAttachmentPage(content.text ?? '', { offset, maxBytes });
+          const notice = [...header, page.note, TEXT_ATTACHMENT_NOTICE].join(' ');
+          return {
+            content: [
+              { type: 'text' as const, text: notice },
+              { type: 'text' as const, text: page.text },
+            ],
+          };
+        }
+        return {
+          content: [
+            { type: 'text' as const, text: header.join(' ') },
+            {
+              type: 'image' as const,
+              data: content.contentBase64 ?? '',
+              mimeType: attachment.mimeType,
+            },
+          ],
         };
-        const imageBlock = {
-          type: 'image' as const,
-          data: result.contentBase64,
-          mimeType: attachment.mimeType,
-        };
-        return { content: [textBlock, imageBlock] };
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }

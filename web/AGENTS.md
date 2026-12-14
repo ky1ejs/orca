@@ -62,6 +62,7 @@ src/
 │   ├── pty/                   — PTY management (shell, auth)
 │   ├── config/                — Settings, font listing
 │   ├── task-links.ts          — orca://task/ID links waiting for the renderer
+│   ├── save-file.ts           — Saves bytes from the renderer through a save dialog (attachment downloads; a `download` link doesn't save from file://)
 │   ├── menu.ts, updater.ts, logger.ts, dock-badge.ts
 │   └── diagnostics.ts
 ├── daemon/                    — Standalone daemon process (survives Electron restarts)

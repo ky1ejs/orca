@@ -40,5 +40,6 @@ export const IPC_CHANNELS = {
   SHELL_OPEN_PATH: 'shell:openPath',
   SHELL_HAS_VSCODE: 'shell:hasVscode',
   SHELL_OPEN_IN_VSCODE: 'shell:openInVscode',
+  FILE_SAVE: 'file:save',
   PERF_LOG: 'perf:log',
 } as const;

@@ -37,7 +37,7 @@ Headers:
   - **422** if the key was used for a different request.
 
   Keys are scoped to the workspace, so rotating API keys doesn't reset them. Orca keeps a finished key for 30 days.
-- `Content-Type: multipart/form-data`, with a `Content-Length` of at most 52 MiB.
+- `Content-Type: multipart/form-data`, with a `Content-Length` of at most 54 MiB.
 
 Parts:
 
@@ -53,7 +53,11 @@ Parts:
   | `externalUserRef` | no | 1–128 letters, digits, `-` or `_`: your opaque reference for the person the task came from, used by the delete endpoint below. Refs are shared by every integration in the workspace, so prefix yours (e.g. `cut-…`) |
 
   Other fields are refused.
-- `attachment` (0–5): PNG or JPEG files, 1 byte to 10 MB each. Orca checks the type against the file's first bytes and names the files itself (`attachment-1.png`, …).
+- `attachment` (0–6): files, which Orca names itself by their position (`attachment-1.png`, …, `attachment-6.txt`):
+  - Up to 5 PNG or JPEG images, 1 byte to 10 MB each. Orca checks the type against the file's first bytes.
+  - At most 1 plain-text file, such as an app's log: send it as `text/plain` with a filename ending `.txt` or `.log`, which is how Orca recognises it (the server's multipart parser takes a part's type from its filename, not its `Content-Type`). 1 byte to 2 MB of valid UTF-8. It may not contain control characters other than tab, line feed and carriage return (so no NUL, no ESC and no DEL), or the bidirectional formatting characters U+202A to U+202E and U+2066 to U+2069, which could make it mislead whoever views it in a terminal. Replace them (with U+FFFD, say) before sending.
+
+  A 400 names the attachment by its position and says what was wrong: a type Orca doesn't take, too many images or text files (`At most 5 images and 1 text file`), a size, invalid UTF-8, or the first unsafe character and its line.
 
 No other parts are accepted, and there must be exactly one `task` part.
 
@@ -70,7 +74,7 @@ Responses:
 | 403 | The key lacks `TASKS_CREATE`, or a label or project isn't in its workspace |
 | 409 | A request with this `Idempotency-Key` is still running. Retry later; a request that crashed is cleared within about 15 minutes |
 | 410 | `task_deleted`: the key's task was deleted. `external_user_deleted`: the `externalUserRef` was purged, and new tasks for it are refused. Don't retry |
-| 411 / 413 / 415 | No `Content-Length` / body over 52 MiB / not multipart |
+| 411 / 413 / 415 | No `Content-Length` / body over 54 MiB / not multipart |
 | 422 | This `Idempotency-Key` was used for a different request |
 | 429 | Over a rate or concurrency limit: retry after `Retry-After` seconds |
 | 503 | Attachments were sent but Orca has no attachment storage |
@@ -85,11 +89,11 @@ Returns 200 with `{ "deletedTaskCount": n, "deletedTaskDisplayIds": [...] }`, in
 
 ## Task attachments
 
-A task can have image attachments (PNG or JPEG), such as screenshots from a bug report. The task page shows them as thumbnails; clicking one opens it full size.
+A task can have image attachments (PNG or JPEG), such as screenshots from a bug report, and one plain-text attachment, such as the app's log. The task page shows images as thumbnails; clicking one opens it full size. It lists a text file by name and size with a Download button, and never shows its content. The desktop app saves the file through a save dialog; the web app downloads it.
 
-- **Download:** `GET /attachments/:id` with a session JWT returns the file to members of the task's workspace. Anyone else gets 404, the same as for a missing attachment. API keys and OAuth tokens are refused.
-- **GraphQL:** `Task.attachments` lists them and `taskAttachment(id)` fetches one. `taskAttachmentContent(id)` returns one file's bytes, base64-encoded, for PNG or JPEG files up to 5 MB. It is a top-level query, so one request reads at most one file.
-- **MCP:** `get_task` lists a task's attachments, and `get_task_attachment` returns one as an image an agent can read.
+- **Download:** `GET /attachments/:id` with a session JWT returns the file to members of the task's workspace. Anyone else gets 404, the same as for a missing attachment. API keys and OAuth tokens are refused. Images are served inline; a text file is served as `text/plain; charset=utf-8` with `Content-Disposition: attachment`, so a browser saves it rather than showing it. Every response has `X-Content-Type-Options: nosniff`.
+- **GraphQL:** `Task.attachments` lists them and `taskAttachment(id)` fetches one. `taskAttachmentContent(id)` returns one file up to 5 MB: its bytes base64-encoded in `contentBase64`, and for a text file its content in `text` and a notice in `untrustedNotice`. A text file's content is always untrusted input. `contentBase64` is filled for text too, so desktop apps that predate text attachments keep working. It is a top-level query, so one request reads at most one file.
+- **MCP:** `get_task` lists a task's attachments, and `get_task_attachment` returns an image as an image. It returns a text file as text, one page at a time, after a notice that the text is untrusted input: by default the last 40,000 bytes, where a log's newest lines are, or up to 80,000 bytes from `offset`. The notice says which bytes it returned and the `offset` to ask for next.
 - **Storage:** production uses the Tigris bucket from `fly storage create -a orca-api`. Locally, set `ATTACHMENT_STORAGE_DIR` in `backend/.env`. Without either, the server starts and logs that attachments are unavailable.
 
 ## External tasks

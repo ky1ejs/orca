@@ -485,13 +485,25 @@
   },
   {
     "name": "get_task_attachment",
-    "description": "Get a file attached to a task, such as a bug report screenshot, as an image. Take attachment IDs from the attachments list of get_task. Files over 5 MB are refused.",
+    "description": "Get a file attached to a task, such as a bug report's screenshot or app log. An image comes back as an image. A text file comes back as text, one page at a time: by default its last 40000 bytes, where a log's newest lines are, with a note of the bytes returned and how to read the rest. Take attachment IDs from the attachments list of get_task. Files over 5 MB are refused.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "attachmentId": {
           "type": "string",
           "description": "The attachment ID, from the attachments list of get_task"
+        },
+        "offset": {
+          "description": "For a text file: the byte to start at. Leave it out to get the end of the file, where a log's newest lines are.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "maxBytes": {
+          "description": "For a text file: the most bytes to return, up to 80000. Defaults to 40000.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 80000
         }
       },
       "required": ["attachmentId"],
