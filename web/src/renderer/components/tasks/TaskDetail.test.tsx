@@ -89,6 +89,8 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
     error: null,
     refetch: vi.fn(),
   }),
+  useComments: () => ({ comments: [], fetching: false, error: undefined }),
+  useAddComment: () => ({ addComment: vi.fn() }),
 }));
 
 // The open page, kept outside React so the mock can update it like the real provider does.

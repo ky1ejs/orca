@@ -1,5 +1,5 @@
 import { Client, fetchExchange, subscriptionExchange, mapExchange } from 'urql';
-import { type Cache, cacheExchange } from '@urql/exchange-graphcache';
+import { type Cache, type Data, cacheExchange } from '@urql/exchange-graphcache';
 import { createClient as createWSClient, CloseCode } from 'graphql-ws';
 import { getPlatform } from '../platform/usePlatform.js';
 import {
@@ -9,6 +9,7 @@ import {
   type ChangedTaskLinks,
 } from './task-graph-cache.js';
 import { decisionKeys, invalidateForDecision } from './decision-cache.js';
+import { addCommentToCache, invalidateComments } from './comment-cache.js';
 
 type DecisionResult = Parameters<typeof invalidateForDecision>[1];
 
@@ -204,6 +205,8 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
           // One per signed-in user, with no id: a fixed key lets the
           // updateNotificationSettings result replace the cached query's copy.
           NotificationSettings: () => 'viewer',
+          // A task's metadata entries live inside their task.
+          MetadataEntry: () => null,
         },
         updates: {
           Mutation: {
@@ -294,10 +297,19 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
             reopenDecision(result, _args, cache) {
               invalidateForDecision(cache, result.reopenDecision as DecisionResult);
             },
+            addComment(result, args, cache) {
+              addCommentToCache(
+                cache,
+                args.input as Parameters<typeof addCommentToCache>[1],
+                result.addComment as Data | null,
+              );
+            },
           },
           Subscription: {
             decisionChanged(result, _args, cache) {
-              invalidateForDecision(cache, result.decisionChanged as DecisionResult);
+              const decision = result.decisionChanged as (DecisionResult & { id: string }) | null;
+              invalidateForDecision(cache, decision ?? undefined);
+              if (decision) invalidateComments(cache, { __typename: 'Decision', id: decision.id });
             },
             projectChanged(_result, _args, cache) {
               const project = _result.projectChanged as
@@ -341,6 +353,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
                 // tasks. Other edits reach a graph through the Task entity, so
                 // only a graph whose links no longer match is fetched again.
                 invalidateGraphsForLinks(cache, task);
+                invalidateComments(cache, { __typename: 'Task', id: task.id });
 
                 // graphcache auto-normalization already updated this task entity
                 // with the subscription data. Do NOT invalidate the entity — that

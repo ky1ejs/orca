@@ -38,6 +38,11 @@ function describeChange(change: {
       return 'renamed task';
     case 'description':
       return 'updated description';
+    case 'descriptionAppended':
+      return 'added to the description';
+    case 'metadata':
+      if (!change.newValue) return `removed metadata ${change.oldValue?.split(':')[0]}`;
+      return `set metadata ${change.newValue}`;
     case 'project':
       if (!change.oldValue && change.newValue) return `moved to ${change.newValue}`;
       if (change.oldValue && !change.newValue) return 'removed from project';

@@ -113,6 +113,7 @@ model User {
   /// Email this user when a task is assigned or a decision is put to them (src/notifications).
   notifyByEmail      Boolean                  @default(true)
   notificationEmails NotificationEmail[]
+  comments           Comment[]
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
 }
@@ -140,6 +141,7 @@ model Workspace {
   apiIdempotencyKeys   ApiIdempotencyKey[]
   deletedExternalUsers DeletedExternalUser[]
   decisions            Decision[]
+  comments             Comment[]
   deletedAt            DateTime?
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
@@ -203,6 +205,7 @@ model Project {
   initiativeId     String?
   initiative       Initiative? @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
   tasks            Task[]
+  comments         Comment[]
   archivedAt       DateTime?
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
@@ -248,6 +251,11 @@ model Task {
   /// Decisions that must be answered before this task can go on.
   blockingDecisions   Decision[]          @relation("DecisionBlockedTasks")
   notificationEmails  NotificationEmail[]
+  comments            Comment[]
+  /// Small key-value state a client keeps on the task, such as an agent loop's
+  /// owner or review round: a JSON object of strings. updateTask merges it key
+  /// by key (schema/task-metadata.ts).
+  metadata            Json                @default("{}")
   archivedAt          DateTime?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
@@ -559,10 +567,40 @@ model Decision {
   answeredAt           DateTime?
   blockedTasks         Task[]              @relation("DecisionBlockedTasks")
   notificationEmails   NotificationEmail[]
+  comments             Comment[]
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
 
   @@unique([workspaceId, number])
   @@index([deciderId, status])
   @@index([workspaceId, status])
+}
+
+/// An append-only note on one task, project or decision, such as a log line an
+/// agent adds as it works. A check constraint allows exactly one of taskId,
+/// projectId and decisionId. Comments can't be edited or deleted
+/// (docs/decisions/0016-comments.md).
+model Comment {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  body        String
+  /// The account that wrote it. An agent writes through someone's account.
+  authorId    String?
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  /// Who wrote it when that isn't the account's person, such as an agent's
+  /// name or ID.
+  authorLabel String?
+  taskId      String?
+  task        Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  decisionId  String?
+  decision    Decision? @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([taskId, createdAt(sort: Desc)])
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([decisionId, createdAt(sort: Desc)])
+  @@index([workspaceId])
 }

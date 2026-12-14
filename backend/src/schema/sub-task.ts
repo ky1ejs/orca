@@ -72,35 +72,33 @@ export async function validateParent(
 
 /**
  * Applies `data` to a task and moves it under `newParentId` (null: top-level),
- * in one transaction under the workspace lock. `moved` is false when the task
- * was already there.
+ * inside the caller's transaction, under the workspace lock. `moved` is false
+ * when the task was already there.
  */
-export function updateTaskParent(
-  prisma: ServerContext['prisma'],
+export async function updateTaskParent(
+  tx: Prisma.TransactionClient,
   task: Task,
   newParentId: string | null,
   data: Prisma.TaskUncheckedUpdateInput,
 ): Promise<{ task: Task; moved: boolean; oldParent: Task | null; newParent: Task | null }> {
-  return prisma.$transaction(async (tx) => {
-    await lockWorkspaceForParentChange(tx, task.workspaceId);
-    const newParent = newParentId
-      ? await validateParent(tx, newParentId, task.workspaceId, task.id)
-      : null;
-    // Read the task again under the lock: another move or an archive may
-    // have landed since the caller read it.
-    const { parent: oldParent, archivedAt } = await tx.task.findUniqueOrThrow({
-      where: { id: task.id },
-      select: { parent: true, archivedAt: true },
-    });
-    // subTasks hides archived tasks, so the move would look like it did nothing.
-    if (archivedAt) throw badInput('An archived task cannot be moved');
-    const updated = await tx.task.update({
-      where: { id: task.id },
-      data: { ...data, parentId: newParent?.id ?? null },
-    });
-    const moved = (oldParent?.id ?? null) !== (newParent?.id ?? null);
-    return { task: updated, moved, oldParent, newParent };
+  await lockWorkspaceForParentChange(tx, task.workspaceId);
+  const newParent = newParentId
+    ? await validateParent(tx, newParentId, task.workspaceId, task.id)
+    : null;
+  // Read the task again under the lock: another move or an archive may
+  // have landed since the caller read it.
+  const { parent: oldParent, archivedAt } = await tx.task.findUniqueOrThrow({
+    where: { id: task.id },
+    select: { parent: true, archivedAt: true },
   });
+  // subTasks hides archived tasks, so the move would look like it did nothing.
+  if (archivedAt) throw badInput('An archived task cannot be moved');
+  const updated = await tx.task.update({
+    where: { id: task.id },
+    data: { ...data, parentId: newParent?.id ?? null },
+  });
+  const moved = (oldParent?.id ?? null) !== (newParent?.id ?? null);
+  return { task: updated, moved, oldParent, newParent };
 }
 
 /** The audit change for the moved task itself. */

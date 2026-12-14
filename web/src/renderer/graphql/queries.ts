@@ -633,3 +633,49 @@ export const DecisionQueryDocument = /* GraphQL */ `
     }
   }
 `;
+
+export const CommentFieldsFragmentDocument = /* GraphQL */ `
+  fragment CommentFields on Comment {
+    id
+    body
+    authorLabel
+    createdAt
+    author {
+      id
+      name
+    }
+  }
+`;
+
+export const TaskCommentsDocument = /* GraphQL */ `
+  query TaskComments($id: ID!) {
+    task(id: $id) {
+      id
+      comments(first: 200) {
+        ...CommentFields
+      }
+    }
+  }
+`;
+
+export const ProjectCommentsDocument = /* GraphQL */ `
+  query ProjectComments($id: ID!) {
+    project(id: $id) {
+      id
+      comments(first: 200) {
+        ...CommentFields
+      }
+    }
+  }
+`;
+
+export const DecisionCommentsDocument = /* GraphQL */ `
+  query DecisionComments($id: ID!) {
+    decision(id: $id) {
+      id
+      comments(first: 200) {
+        ...CommentFields
+      }
+    }
+  }
+`;

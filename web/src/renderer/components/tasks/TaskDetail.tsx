@@ -24,6 +24,7 @@ import { TaskRelationshipList } from './TaskRelationshipList.js';
 import { TaskSubTaskList } from './TaskSubTaskList.js';
 import { TaskParentLink } from './TaskParentLink.js';
 import { TaskActivityFeed } from '../activity/TaskActivityFeed.js';
+import { CommentsSection } from '../comments/CommentsSection.js';
 import { TaskDetailHeader } from './TaskDetailHeader.js';
 import { TaskDetailDescription } from './TaskDetailDescription.js';
 import { TaskDetailSidebar } from './TaskDetailSidebar.js';
@@ -326,6 +327,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                     workspaceId={currentWorkspaceId}
                     onMutate={handleMutate}
                   />
+                  <CommentsSection subject={{ kind: 'task', id: taskId }} />
                 </div>
 
                 <div

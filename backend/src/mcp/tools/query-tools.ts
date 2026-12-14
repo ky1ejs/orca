@@ -13,7 +13,8 @@ const TASK_LIST_FIELDS = `
   id displayId title description status priority projectId parentId isExternal
   assignee { id name }
   labels { id name color }
-  createdAt
+  metadata { key value }
+  createdAt updatedAt
 `;
 
 const TASK_DETAIL_FIELDS = `
@@ -28,6 +29,7 @@ const TASK_DETAIL_FIELDS = `
   subTasks { id displayId title status isExternal }
   isExternal
   attachments { id filename mimeType byteSize }
+  metadata { key value }
   createdAt updatedAt
 `;
 
@@ -41,15 +43,36 @@ const LABEL_FILTER = z
   .optional()
   .describe('Only return tasks that have every one of these label IDs');
 
+const METADATA_KEY_FILTER = z
+  .string()
+  .optional()
+  .describe('Only return tasks whose metadata has this key');
+
+const METADATA_VALUE_FILTER = z
+  .string()
+  .optional()
+  .describe('With metadataKey: only return tasks where that key has this value');
+
 type TaskListItem = {
   title: string;
   projectId: string | null;
   status: string;
   labels: Array<{ id: string }>;
+  metadata: Array<{ key: string; value: string }>;
 };
 
 function hasLabels(task: TaskListItem, labelIds: string[] | undefined): boolean {
   return labelIds?.every((id) => task.labels.some((l) => l.id === id)) ?? true;
+}
+
+function hasMetadata(
+  task: TaskListItem,
+  key: string | undefined,
+  value: string | undefined,
+): boolean {
+  if (key === undefined) return true;
+  const entry = task.metadata.find((m) => m.key === key);
+  return entry !== undefined && (value === undefined || entry.value === value);
 }
 
 async function fetchWorkspaceTasks(
@@ -264,18 +287,23 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'list_tasks',
     {
       description:
-        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status and labels. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored.',
+        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status, labels and a metadata key. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored.',
       inputSchema: {
         projectId: z.string().optional().describe('Project ID to list tasks from'),
         workspaceSlug: z.string().optional().describe('Workspace slug to list all tasks from'),
         status: TASK_STATUS_ENUM,
         labelIds: LABEL_FILTER,
+        metadataKey: METADATA_KEY_FILTER,
+        metadataValue: METADATA_VALUE_FILTER,
         limit: z.number().optional().describe('Maximum number of tasks to return (default 100)'),
       },
     },
-    async ({ projectId, workspaceSlug, status, labelIds, limit }) => {
+    async ({ projectId, workspaceSlug, status, labelIds, metadataKey, metadataValue, limit }) => {
       if (!projectId && !workspaceSlug) {
         return toolError('Provide either projectId or workspaceSlug.');
+      }
+      if (metadataValue !== undefined && metadataKey === undefined) {
+        return toolError('metadataValue needs metadataKey.');
       }
 
       let tasks: TaskListItem[];
@@ -302,7 +330,12 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           tasks = result;
         }
 
-        tasks = tasks.filter((t) => (!status || t.status === status) && hasLabels(t, labelIds));
+        tasks = tasks.filter(
+          (t) =>
+            (!status || t.status === status) &&
+            hasLabels(t, labelIds) &&
+            hasMetadata(t, metadataKey, metadataValue),
+        );
 
         return toolSuccess(
           JSON.stringify(flagExternalTasks(tasks.slice(0, limit ?? 100)), null, 2),

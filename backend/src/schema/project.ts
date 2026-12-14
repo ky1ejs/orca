@@ -16,6 +16,7 @@ import {
 } from '../auth/workspace.js';
 import { recordAuditEvent } from '../audit/record-event.js';
 import { diffFields } from '../audit/diff.js';
+import { appendDescription, descriptionAppendText, lockForUpdate } from './guarded-update.js';
 
 async function validateInitiativeBelongsToWorkspace(
   prisma: PrismaClient,
@@ -77,6 +78,7 @@ export const projectResolvers = {
         args.id,
         context.userId,
       );
+      const appendText = descriptionAppendText(args.input);
       const data: Prisma.ProjectUncheckedUpdateInput = {};
       if (args.input.name != null) data.name = args.input.name;
       if (args.input.description !== undefined) data.description = args.input.description;
@@ -135,10 +137,22 @@ export const projectResolvers = {
         );
       }
 
-      const project = await context.prisma.project.update({
-        where: { id: args.id },
-        data,
-      });
+      // A plain update needs no transaction; ifUpdatedAt and descriptionAppend
+      // lock the row so nothing lands between the check and the write.
+      const guarded = args.input.ifUpdatedAt != null || appendText != null;
+      const project = guarded
+        ? await context.prisma.$transaction(async (tx) => {
+            await lockForUpdate(tx, 'Project', args.id, args.input.ifUpdatedAt);
+            if (Object.keys(data).length > 0) {
+              await tx.project.update({ where: { id: args.id }, data });
+            }
+            if (appendText != null) await appendDescription(tx, 'Project', args.id, appendText);
+            return tx.project.findUniqueOrThrow({ where: { id: args.id } });
+          })
+        : await context.prisma.project.update({ where: { id: args.id }, data });
+      if (appendText != null) {
+        auditChanges.push({ field: 'descriptionAppended', oldValue: null, newValue: appendText });
+      }
       context.pubsub.publish('projectChanged', project);
 
       if (auditChanges.length > 0) {

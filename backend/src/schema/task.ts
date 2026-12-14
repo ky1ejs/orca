@@ -18,6 +18,8 @@ import { diffFields } from '../audit/diff.js';
 import { computeDisplayType, DISPLAY_LABELS } from './task-relationship.js';
 import { allocateTaskNumber } from '../db/task-number.js';
 import { queueAssignmentEmail } from '../notifications/notification-email.js';
+import { appendDescription, descriptionAppendText, lockForUpdate } from './guarded-update.js';
+import { checkMetadataInput, mergeTaskMetadata, metadataEntries } from './task-metadata.js';
 import {
   archiveTaskDetachingSubTasks,
   lockWorkspaceForParentChange,
@@ -194,6 +196,8 @@ export const taskResolvers = {
         args.id,
         context.userId,
       );
+      const appendText = descriptionAppendText(args.input);
+      const metadataInput = args.input.metadata ? checkMetadataInput(args.input.metadata) : null;
       const data: Prisma.TaskUncheckedUpdateInput = {};
       if (args.input.title != null) data.title = args.input.title;
       if (args.input.description !== undefined) data.description = args.input.description;
@@ -348,25 +352,53 @@ export const taskResolvers = {
       }
 
       const newParentId = args.input.parentId;
-      let task: Task;
-      if (newParentId !== undefined && (newParentId ?? null) !== existingTask.parentId) {
-        const result = await updateTaskParent(
-          context.prisma,
-          existingTask,
-          newParentId ?? null,
-          data,
-        );
-        task = result.task;
-        if (result.moved) {
-          auditChanges.push(parentAuditChange(result.oldParent, result.newParent));
-          recordMoveOnParents(context, result, {
-            actorType: 'USER',
-            actorId: context.userId,
-          });
+      const changesParent =
+        newParentId !== undefined && (newParentId ?? null) !== existingTask.parentId;
+      // A plain update needs no transaction. A parent change, ifUpdatedAt,
+      // descriptionAppend and metadata each need their checks and writes to
+      // land together.
+      const guarded = args.input.ifUpdatedAt != null || appendText != null || metadataInput != null;
+      const write = async (tx: Prisma.TransactionClient) => {
+        if (guarded) {
+          // A parent change takes the workspace lock first; take it before the
+          // task's row lock so two updates can't wait on each other.
+          if (changesParent) await lockWorkspaceForParentChange(tx, existingTask.workspaceId);
+          await lockForUpdate(tx, 'Task', existingTask.id, args.input.ifUpdatedAt);
         }
-      } else {
-        task = await context.prisma.task.update({ where: { id: args.id }, data });
+        let task = existingTask;
+        let move: Awaited<ReturnType<typeof updateTaskParent>> | null = null;
+        if (changesParent) {
+          move = await updateTaskParent(tx, existingTask, newParentId ?? null, data);
+          task = move.task;
+        } else if (Object.keys(data).length > 0 || !guarded) {
+          task = await tx.task.update({ where: { id: existingTask.id }, data });
+        }
+        if (appendText != null) {
+          await appendDescription(tx, 'Task', existingTask.id, appendText);
+          task = await tx.task.findUniqueOrThrow({ where: { id: existingTask.id } });
+        }
+        let metadataChanges: typeof auditChanges = [];
+        if (metadataInput) {
+          ({ task, changes: metadataChanges } = await mergeTaskMetadata(
+            tx,
+            existingTask.id,
+            metadataInput,
+          ));
+        }
+        return { task, move, metadataChanges };
+      };
+      const { task, move, metadataChanges } =
+        guarded || changesParent
+          ? await context.prisma.$transaction(write)
+          : await write(context.prisma);
+      if (move?.moved) {
+        auditChanges.push(parentAuditChange(move.oldParent, move.newParent));
+        recordMoveOnParents(context, move, { actorType: 'USER', actorId: context.userId });
       }
+      if (appendText != null) {
+        auditChanges.push({ field: 'descriptionAppended', oldValue: null, newValue: appendText });
+      }
+      auditChanges.push(...metadataChanges);
       context.pubsub.publish('taskChanged', task);
 
       if (auditChanges.length > 0) {
@@ -470,6 +502,7 @@ export const taskResolvers = {
     labels: (parent, _args, context) => {
       return context.loaders.labelsByTaskId.load(parent.id);
     },
+    metadata: (parent) => metadataEntries(parent),
     ...subTaskFieldResolvers,
   } satisfies TaskResolvers,
 };

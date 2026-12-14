@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpToolsDeps } from './mcp-tools/helpers.js';
 import { registerDiscoveryTools } from './mcp-tools/discovery-tools.js';
+import { registerCommentTools } from './mcp-tools/comment-tools.js';
 import { registerDecisionTools } from './mcp-tools/decision-tools.js';
 import { registerDocTools } from './mcp-tools/doc-tools.js';
 import { registerInitiativeTools } from './mcp-tools/initiative-tools.js';
@@ -33,6 +34,7 @@ export function createMcpServer(deps: McpToolsDeps): McpServer {
   registerWorkspaceTools(server, deps);
   registerLabelTools(server, deps);
   registerDecisionTools(server, deps);
+  registerCommentTools(server, deps);
 
   return server;
 }
