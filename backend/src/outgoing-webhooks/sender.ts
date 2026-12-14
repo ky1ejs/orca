@@ -16,10 +16,10 @@ import type { WebhookTransport } from './transport.js';
 
 /**
  * Each round takes the webhooks with the oldest due deliveries and up to a few
- * deliveries from each, then sends them all at once. Rounds can overlap, a
+ * deliveries from each, then sends them all at once. Rounds' sends overlap: a
  * round skips webhooks another round is still sending to, and each webhook is
  * freed when its own sends finish, so slow receivers hold up only their own
- * deliveries.
+ * deliveries until more than `maxBusyWebhooks` are slow at once.
  */
 const WEBHOOKS_PER_ROUND = 25;
 const DELIVERIES_PER_WEBHOOK = 4;
@@ -47,6 +47,10 @@ export interface SenderOptions {
    * adds its own, and removes each one when that webhook's sends are done.
    */
   busyWebhookIds?: Set<string>;
+  /** The most webhooks to send to at once. A round takes only what's left. */
+  maxBusyWebhooks?: number;
+  /** Called once the round has claimed its deliveries, before it sends them. */
+  onClaimed?: () => void;
 }
 
 type Outcome = 'sent' | 'retrying' | 'failed';
@@ -63,12 +67,14 @@ export async function sendDueWebhookDeliveries(
     webhook: { disabledAt: null, workspace: { deletedAt: null } },
   };
   const busy = options.busyWebhookIds ?? new Set<string>();
+  const room = Math.min(WEBHOOKS_PER_ROUND, (options.maxBusyWebhooks ?? Infinity) - busy.size);
+  if (room <= 0) return { sent: 0, retrying: 0, failed: 0 };
   const grouped = await prisma.outgoingWebhookDelivery.groupBy({
     by: ['webhookId'],
     where: busy.size > 0 ? { ...dueWhere, webhookId: { notIn: [...busy] } } : dueWhere,
     _min: { nextAttemptAt: true },
     orderBy: { _min: { nextAttemptAt: 'asc' } },
-    take: WEBHOOKS_PER_ROUND,
+    take: room,
   });
   // Another round may have taken one of these while the query ran.
   const dueWebhooks = grouped.filter(({ webhookId }) => !busy.has(webhookId));
@@ -122,6 +128,7 @@ async function sendToWebhooks(
     },
   });
   if (claimed.length === 0) return counts;
+  options.onClaimed?.();
 
   const webhooks = await prisma.outgoingWebhook.findMany({
     where: { id: { in: [...new Set(claimed.map((d) => d.webhookId))] } },

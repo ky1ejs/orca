@@ -6,16 +6,15 @@ import { pruneWebhookDeliveries, sendDueWebhookDeliveries } from './sender.js';
 import { createHttpTransport } from './transport.js';
 
 const SEND_INTERVAL_MS = 5_000;
-/** Rounds that may run at once, each sending to different webhooks. */
-const MAX_ROUNDS = 4;
+/** Webhooks a machine sends to at once, up to 4 requests each. */
+const MAX_BUSY_WEBHOOKS = 100;
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * Turns pubsub events into deliveries and sends them: every 5 seconds, and
- * straight away when one is queued. Up to 4 rounds run at once, each skipping
- * webhooks another is sending to, so a slow receiver holds up only itself. A
- * queue while all 4 run, or a round that sent anything, starts another when
- * one ends.
+ * straight away when one is queued or a webhook's sends finish. One round
+ * claims at a time; once it has claimed, the next can start while its sends
+ * run, so a slow receiver holds up only its own deliveries.
  */
 export function startOutgoingWebhooks(
   prisma: PrismaClient,
@@ -24,29 +23,39 @@ export function startOutgoingWebhooks(
 ): void {
   const transport = createHttpTransport({ allowPrivate: config.allowPrivateUrls });
   const busyWebhookIds = new Set<string>();
-  let running = 0;
+  let claiming = false;
   let again = false;
   const round = () => {
-    if (running >= MAX_ROUNDS) {
+    if (claiming) {
       again = true;
       return;
     }
-    running += 1;
+    claiming = true;
     again = false;
-    sendDueWebhookDeliveries(prisma, { signingKey: config.signingKey, transport, busyWebhookIds })
+    let claimed = false;
+    const doneClaiming = () => {
+      if (claimed) return;
+      claimed = true;
+      claiming = false;
+      if (again) round();
+    };
+    sendDueWebhookDeliveries(prisma, {
+      signingKey: config.signingKey,
+      transport,
+      busyWebhookIds,
+      maxBusyWebhooks: MAX_BUSY_WEBHOOKS,
+      onClaimed: doneClaiming,
+    })
       .then(({ sent, retrying, failed }) => {
         if (sent + retrying + failed > 0) {
           console.log(`webhooks: sent ${sent}, retrying ${retrying}, failed ${failed}`);
           // Each round takes a few deliveries per webhook, so keep going until
           // nothing is due. What was just tried waits for its next attempt.
-          again = true;
+          round();
         }
       })
       .catch((err) => console.error('webhooks: send round failed', err))
-      .finally(() => {
-        running -= 1;
-        if (again) round();
-      });
+      .finally(doneClaiming);
   };
 
   setWebhookConfig(config, round);

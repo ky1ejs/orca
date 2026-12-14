@@ -303,6 +303,37 @@ describe('sendDueWebhookDeliveries', () => {
     setWebhookConfig(null);
   });
 
+  it('takes only as many webhooks as there is room for, and says when it has claimed', async () => {
+    const { prisma } = setup();
+    const onClaimed = vi.fn();
+    const busyWebhookIds = new Set(['w8', 'w9']);
+    let claimedBeforeSend = false;
+    await sendDueWebhookDeliveries(prisma as never, {
+      signingKey: KEY,
+      transport: async () => {
+        claimedBeforeSend = onClaimed.mock.calls.length === 1;
+        return { status: 200 };
+      },
+      now: () => NOW,
+      busyWebhookIds,
+      maxBusyWebhooks: 5,
+      onClaimed,
+    });
+    expect(prisma.outgoingWebhookDelivery.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 3 }),
+    );
+    expect(claimedBeforeSend).toBe(true);
+
+    const full = setup();
+    await sendDueWebhookDeliveries(full.prisma as never, {
+      signingKey: KEY,
+      transport: vi.fn(),
+      busyWebhookIds: new Set(['w1', 'w2']),
+      maxBusyWebhooks: 2,
+    });
+    expect(full.prisma.outgoingWebhookDelivery.groupBy).not.toHaveBeenCalled();
+  });
+
   it('drops a webhook another round took while it was choosing', async () => {
     const { prisma } = setup();
     const busyWebhookIds = new Set<string>();
