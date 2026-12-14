@@ -51,6 +51,7 @@ function createMockContext() {
       task: {
         findUnique: vi.fn().mockResolvedValue(TASK),
       },
+      $executeRaw: vi.fn().mockResolvedValue(1),
       workspace: {
         findUnique: vi.fn().mockResolvedValue(WORKSPACE),
       },
@@ -108,6 +109,7 @@ describe('pull-request mutation resolvers', () => {
       );
 
       expect(result).toEqual(expected);
+      expect(ctx.prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), ['task-1']);
       expect(ctx.prisma.pullRequest.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { githubId: 99999 },
@@ -228,6 +230,7 @@ describe('pull-request mutation resolvers', () => {
 
       expect(result).toBe(true);
       expect(ctx.prisma.pullRequest.delete).toHaveBeenCalledWith({ where: { id: 'pr-1' } });
+      expect(ctx.prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), ['task-1']);
     });
 
     it('takes the task link out of an open PR body', async () => {

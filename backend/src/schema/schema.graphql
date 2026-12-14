@@ -326,8 +326,10 @@ type Task {
   comments(first: Int = 50, since: DateTime): [Comment!]!
   archivedAt: DateTime
   createdAt: DateTime!
-  "When it last changed. Comments don't change it."
+  "When it last changed. Comments and pull request links don't change it."
   updatedAt: DateTime!
+  "When a pull request was last linked to or unlinked from it, if ever."
+  pullRequestsChangedAt: DateTime
 }
 
 "One key of a task's metadata."
@@ -612,10 +614,36 @@ type Query {
   apiKeys(workspaceId: ID!): [ApiKey!]!
   "A decision, by its ID or its display ID (such as ORCA-D3)."
   decision(id: ID!): Decision
-  "A workspace's decisions, newest first (answered ones by when they were answered): at most `first` of them (50 by default, 200 at most). All statuses when status is left out."
-  decisions(workspaceId: ID!, status: DecisionStatus, first: Int = 50): [Decision!]!
-  "Decisions you are the decider for, in every workspace you belong to, newest first (answered ones by when they were answered): at most `first` of them (50 by default, 200 at most)."
-  myDecisions(status: DecisionStatus = OPEN, first: Int = 50): [Decision!]!
+  """
+  Several decisions by ID or display ID (up to 50), in the order given. A decision that
+  doesn't exist or that you can't see comes back as null.
+  """
+  decisionsByIds(ids: [ID!]!): [Decision]!
+  """
+  A workspace's decisions, newest first (answered ones by when they were answered): at most
+  `first` of them (50 by default, 200 at most). All statuses when status is left out.
+  `filter` narrows the list. `after` is the ID of the last decision of the previous page; it still
+  works if that decision has since been answered, cancelled or handed to another decider. A
+  reopened decision can't page the ANSWERED list, since it has no answer time.
+  """
+  decisions(
+    workspaceId: ID!
+    status: DecisionStatus
+    first: Int = 50
+    after: ID
+    filter: DecisionFilter
+  ): [Decision!]!
+  """
+  Decisions you are the decider for, in every workspace you belong to, newest first (answered
+  ones by when they were answered): at most `first` of them (50 by default, 200 at most).
+  `filter` and `after` work as on `decisions`.
+  """
+  myDecisions(
+    status: DecisionStatus = OPEN
+    first: Int = 50
+    after: ID
+    filter: DecisionFilter
+  ): [Decision!]!
 }
 
 type Mutation {
@@ -753,6 +781,18 @@ type Decision {
   createdAt: DateTime!
   "When it last changed. Comments don't change it."
   updatedAt: DateTime!
+}
+
+"Narrows a list of decisions. Every field given must match."
+input DecisionFilter {
+  "Who asked: an agent's or bot's name, or a person asker's name. Case doesn't matter."
+  askerName: String
+  "The decider's user ID."
+  deciderId: ID
+  "Only decisions answered after this time."
+  answeredSince: DateTime
+  "Only decisions that block this task, by its ID or display ID such as ORCA-12."
+  blockedTaskId: ID
 }
 
 input DecisionOptionInput {
