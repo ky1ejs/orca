@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
+  DecisionAskerType,
   DecisionStatus,
   type AnswerDecisionInput,
   type DecisionDetailFragment,
@@ -98,8 +99,13 @@ export function DecisionDetailContent({
   children?: ReactNode;
 } & DecisionActions) {
   const isDecider = meId !== null && decision.decider.id === meId;
-  // The member who filed it: an agent or bot files through someone's account.
-  const isAsker = meId !== null && decision.askedBy.user?.id === meId;
+  // Only a person who asked acknowledges here. An agent or bot files through
+  // someone's account, often its decider's, and acknowledges through its own
+  // tools; a click here would take the answer off its list before it acts.
+  const isAsker =
+    meId !== null &&
+    decision.askedBy.type === DecisionAskerType.Person &&
+    decision.askedBy.user?.id === meId;
   const isOpen = decision.status === DecisionStatus.Open;
   const [chosen, setChosen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -430,8 +436,11 @@ function ClosedDecision({
           <div className="flex items-center justify-between gap-4 text-body-sm text-fg-faint">
             {decision.acknowledgedAt ? (
               <p>
-                Acknowledged by {decision.askedBy.name} ·{' '}
-                {formatRelativeTime(decision.acknowledgedAt)}
+                Acknowledged by{' '}
+                {decision.askedBy.type === DecisionAskerType.Person
+                  ? (decision.acknowledgedBy?.name ?? decision.askedBy.name)
+                  : decision.askedBy.name}{' '}
+                · {formatRelativeTime(decision.acknowledgedAt)}
               </p>
             ) : (
               <>

@@ -96,12 +96,12 @@ chmod +x .orca/pre-terminal .orca/bootstrap .orca/teardown
 
 ### Hook Rules
 
-| Property | Pre-terminal | Bootstrap | Teardown |
-|----------|-------------|-----------|----------|
-| Timing | Before agent spawn (blocking) | After agent spawn (async) | Before worktree removal |
-| Timeout | 30 seconds | 10 minutes | 2 minutes |
-| On failure | Session marked as Error | Warning shown in UI | Warning logged, removal proceeds |
-| CWD | Worktree root | Worktree root | Worktree root |
+| Property   | Pre-terminal                       | Bootstrap                          | Teardown                           |
+| ---------- | ---------------------------------- | ---------------------------------- | ---------------------------------- |
+| Timing     | Before agent spawn (blocking)      | After agent spawn (async)          | Before worktree removal            |
+| Timeout    | 30 seconds                         | 10 minutes                         | 2 minutes                          |
+| On failure | Session marked as Error            | Warning shown in UI                | Warning logged, removal proceeds   |
+| CWD        | Worktree root                      | Worktree root                      | Worktree root                      |
 | Skipped if | Script not found or not executable | `.orca/.bootstrapped` hash matches | Script not found or not executable |
 
 ## Environment Variables
@@ -110,31 +110,31 @@ chmod +x .orca/pre-terminal .orca/bootstrap .orca/teardown
 
 These are set by the daemon when running `.orca/pre-terminal`, `.orca/bootstrap`, and `.orca/teardown`:
 
-| Variable | Description |
-|----------|-------------|
-| `ORCA_WORKTREE_PATH` | Absolute path to the worktree (same as CWD) |
-| `ORCA_REPO_ROOT` | Absolute path to the original (main) repo root |
-| `ORCA_TASK_ID` | Task display ID (e.g. `PROJ-42`) |
-| `ORCA_TASK_TITLE` | Task title |
-| `ORCA_PROJECT_NAME` | Project name (empty string if none) |
-| `ORCA_WORKSPACE_SLUG` | Workspace slug |
+| Variable              | Description                                    |
+| --------------------- | ---------------------------------------------- |
+| `ORCA_WORKTREE_PATH`  | Absolute path to the worktree (same as CWD)    |
+| `ORCA_REPO_ROOT`      | Absolute path to the original (main) repo root |
+| `ORCA_TASK_ID`        | Task display ID (e.g. `PROJ-42`)               |
+| `ORCA_TASK_TITLE`     | Task title                                     |
+| `ORCA_PROJECT_NAME`   | Project name (empty string if none)            |
+| `ORCA_WORKSPACE_SLUG` | Workspace slug                                 |
 
 ### Available to agent sessions
 
 These are set when Claude Code is spawned in the worktree:
 
-| Variable | Description |
-|----------|-------------|
-| `ORCA_SESSION_ID` | Daemon session ID |
-| `ORCA_WORKTREE_PATH` | Worktree path (only set if different from working directory) |
-| `ORCA_REPO_ROOT` | Original repo root (only set if using a worktree) |
-| `ORCA_TASK_ID` | Task display ID (e.g. `PROJ-42`) |
-| `ORCA_TASK_UUID` | Task UUID |
-| `ORCA_TASK_TITLE` | Task title |
-| `ORCA_TASK_DESCRIPTION` | Task description (truncated to 1000 chars) |
-| `ORCA_PROJECT_NAME` | Project name |
-| `ORCA_WORKSPACE_SLUG` | Workspace slug |
-| `ORCA_SERVER_URL` | Orca backend server URL |
+| Variable                | Description                                                  |
+| ----------------------- | ------------------------------------------------------------ |
+| `ORCA_SESSION_ID`       | Daemon session ID                                            |
+| `ORCA_WORKTREE_PATH`    | Worktree path (only set if different from working directory) |
+| `ORCA_REPO_ROOT`        | Original repo root (only set if using a worktree)            |
+| `ORCA_TASK_ID`          | Task display ID (e.g. `PROJ-42`)                             |
+| `ORCA_TASK_UUID`        | Task UUID                                                    |
+| `ORCA_TASK_TITLE`       | Task title                                                   |
+| `ORCA_TASK_DESCRIPTION` | Task description (truncated to 1000 chars)                   |
+| `ORCA_PROJECT_NAME`     | Project name                                                 |
+| `ORCA_WORKSPACE_SLUG`   | Workspace slug                                               |
+| `ORCA_SERVER_URL`       | Orca backend server URL                                      |
 
 ## Deterministic Resource Isolation
 
@@ -228,14 +228,14 @@ The `scripts/teardown` script mirrors the hash derivation, runs per-package tear
 
 ## Script Reference
 
-| Script | Role |
-|--------|------|
-| `.orca/pre-terminal` | Daemon hook: fast blocking setup before agent spawn |
-| `.orca/bootstrap` | Daemon hook: heavy async setup after agent spawn |
-| `.orca/teardown` | Daemon hook: cleanup before worktree removal |
-| `scripts/bootstrap` | Main bootstrap logic (port/DB derivation, env generation, delegation) |
-| `scripts/teardown` | Main teardown logic (DB drop, delegation) |
-| `backend/scripts/bootstrap` | Backend deps, Prisma client generation, migrations |
-| `backend/scripts/teardown` | Backend teardown (currently no-op) |
-| `web/scripts/bootstrap` | Web deps, codegen, native module rebuild |
-| `web/scripts/teardown` | Web teardown (currently no-op) |
+| Script                      | Role                                                                  |
+| --------------------------- | --------------------------------------------------------------------- |
+| `.orca/pre-terminal`        | Daemon hook: fast blocking setup before agent spawn                   |
+| `.orca/bootstrap`           | Daemon hook: heavy async setup after agent spawn                      |
+| `.orca/teardown`            | Daemon hook: cleanup before worktree removal                          |
+| `scripts/bootstrap`         | Main bootstrap logic (port/DB derivation, env generation, delegation) |
+| `scripts/teardown`          | Main teardown logic (DB drop, delegation)                             |
+| `backend/scripts/bootstrap` | Backend deps, Prisma client generation, migrations                    |
+| `backend/scripts/teardown`  | Backend teardown (currently no-op)                                    |
+| `web/scripts/bootstrap`     | Web deps, codegen, native module rebuild                              |
+| `web/scripts/teardown`      | Web teardown (currently no-op)                                        |

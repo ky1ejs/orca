@@ -3,7 +3,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { DecisionStatus } from '../../graphql/__generated__/generated.js';
+import { DecisionAskerType, DecisionStatus } from '../../graphql/__generated__/generated.js';
 import { DecisionDetailContent } from './DecisionDetail.js';
 import { testDecision } from './test-decisions.js';
 
@@ -161,23 +161,42 @@ describe('DecisionDetailContent', () => {
     expect(screen.queryByText('Chosen')).not.toBeInTheDocument();
   });
 
-  it('lets the member who filed it acknowledge the answer', async () => {
-    const { onAcknowledge } = renderDecision(answeredDecision());
-    expect(screen.getByText('Not yet acknowledged by Pillar loop')).toBeInTheDocument();
+  const askedByPat = {
+    __typename: 'DecisionAsker' as const,
+    type: DecisionAskerType.Person,
+    name: 'Pat',
+    user: { __typename: 'User' as const, id: 'u-pat', name: 'Pat' },
+  };
+
+  it('lets the person who asked acknowledge the answer', async () => {
+    const { onAcknowledge } = renderDecision(answeredDecision({ askedBy: askedByPat }), 'u-pat');
+    expect(screen.getByText('Not yet acknowledged by Pat')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
     expect(onAcknowledge).toHaveBeenCalled();
   });
 
-  it('shows the acknowledgement, and offers it only to the member who filed it', () => {
-    renderDecision(answeredDecision(), 'u-other');
+  it("leaves an agent's acknowledgement to the agent, even for the account it files through", () => {
+    // Pillar loop files through Kyle's account, and Kyle is its decider.
+    renderDecision(answeredDecision());
+    expect(screen.getByText('Not yet acknowledged by Pillar loop')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
+  });
+
+  it('offers acknowledging only to the person who asked, and shows who did', () => {
+    renderDecision(answeredDecision({ askedBy: askedByPat }), 'u-other');
     expect(screen.queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
     cleanup();
 
     renderDecision(
-      answeredDecision({ acknowledgedAt: new Date().toISOString(), acknowledgedBy: KYLE }),
+      answeredDecision({
+        askedBy: askedByPat,
+        acknowledgedAt: new Date().toISOString(),
+        acknowledgedBy: askedByPat.user,
+      }),
+      'u-pat',
     );
-    expect(screen.getByText(/Acknowledged by Pillar loop/)).toBeInTheDocument();
+    expect(screen.getByText(/Acknowledged by Pat/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
   });
 

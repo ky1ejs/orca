@@ -676,6 +676,9 @@ export const decisionResolvers = {
           acknowledgedById: null,
         },
         {
+          // Guarded on the answer too, so a reopen that read an older answer
+          // can't move it to the history and clear a newer one.
+          guard: { answeredAt },
           // The old answer stays on the decision as an earlier answer, and in the activity.
           alongside: answeredAt
             ? (tx) =>

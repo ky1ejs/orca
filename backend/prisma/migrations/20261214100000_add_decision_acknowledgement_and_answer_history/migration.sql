@@ -33,3 +33,9 @@ ALTER TABLE "DecisionAnswer" ADD CONSTRAINT "DecisionAnswer_answeredById_fkey" F
 
 -- AddForeignKey
 ALTER TABLE "DecisionAnswer" ADD CONSTRAINT "DecisionAnswer_reopenedById_fkey" FOREIGN KEY ("reopenedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- Answers given before acknowledgement existed were already acted on by their
+-- askers, so they start acknowledged rather than all coming back as new.
+UPDATE "Decision"
+SET "acknowledgedAt" = "answeredAt", "acknowledgedById" = "createdById"
+WHERE "status" = 'ANSWERED';
