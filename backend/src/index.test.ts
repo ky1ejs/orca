@@ -1373,8 +1373,8 @@ describe('server integration', () => {
       const me = (await run<{ me: { id: string; name: string } }>(`query Op { me { id name } }`))
         .data!.me;
       const task = (
-        await run<{ createTask: { id: string } }>(
-          `mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id } }`,
+        await run<{ createTask: { id: string; displayId: string } }>(
+          `mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id displayId } }`,
           { input: { workspaceId: roomId, title: 'Waits' } },
         )
       ).data!.createTask;
@@ -1415,6 +1415,7 @@ describe('server integration', () => {
       expect(await list({ filter: { askerName: 'pillar LOOP' } })).toEqual([d1]);
       expect(await list({ filter: { askerName: me.name } })).toEqual([d3]);
       expect(await list({ filter: { blockedTaskId: task.id } })).toEqual([d1]);
+      expect(await list({ filter: { blockedTaskId: task.displayId.toLowerCase() } })).toEqual([d1]);
       expect(await list({ filter: { deciderId: me.id } })).toEqual([d3, d2, d1]);
       expect(
         await list({
@@ -1437,10 +1438,15 @@ describe('server integration', () => {
       }
       expect(pages).toEqual([d3, d2, d1]);
       expect(await list({ after: 'not-a-decision' })).toBe(
-        '`after` is not a decision in this list',
+        '`after` is not a decision this list can page from',
       );
-      expect(await list({ status: 'OPEN', after: d1 })).toBe(
-        '`after` is not a decision in this list',
+      // A cursor keeps working after its decision leaves the list (d2 was answered).
+      expect(await list({ status: 'OPEN', after: d2 })).toEqual([]);
+      expect(await list({ status: null, after: d2 })).toEqual([d1]);
+      expect(await list({ status: 'ANSWERED', after: d2 })).toEqual([d1]);
+      // An open decision has no place in the answered order.
+      expect(await list({ status: 'ANSWERED', after: d3 })).toBe(
+        '`after` is not a decision this list can page from',
       );
 
       const mine = await run<{ myDecisions: Array<{ id: string }> }>(

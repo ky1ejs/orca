@@ -620,7 +620,8 @@ type Query {
   """
   A workspace's decisions, newest first (answered ones by when they were answered): at most
   `first` of them (50 by default, 200 at most). All statuses when status is left out.
-  `filter` narrows the list. `after` is the ID of the last decision of the previous page.
+  `filter` narrows the list. `after` is the ID of the last decision of the previous page; it still
+  works if that decision has since left the list, such as an open decision that was answered.
   """
   decisions(
     workspaceId: ID!
@@ -787,7 +788,7 @@ input DecisionFilter {
   deciderId: ID
   "Only decisions answered after this time."
   answeredSince: DateTime
-  "Only decisions that block this task (its ID)."
+  "Only decisions that block this task, by its ID or display ID such as ORCA-12."
   blockedTaskId: ID
 }
 

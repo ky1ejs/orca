@@ -259,8 +259,43 @@ function filterWhere(filter: DecisionFilter | null | undefined): Prisma.Decision
   }
   if (filter.deciderId) where.push({ deciderId: filter.deciderId });
   if (filter.answeredSince) where.push({ answeredAt: { gt: filter.answeredSince } });
-  if (filter.blockedTaskId) where.push({ blockedTasks: { some: { id: filter.blockedTaskId } } });
+  const blockedTaskId = filter.blockedTaskId?.trim();
+  if (blockedTaskId) {
+    where.push({
+      blockedTasks: {
+        some: {
+          OR: [
+            { id: blockedTaskId },
+            { displayId: { equals: blockedTaskId, mode: 'insensitive' } },
+          ],
+        },
+      },
+    });
+  }
   return where;
+}
+
+/**
+ * The decisions that come after `cursor` in list order. Paging by its sort
+ * values rather than its place keeps a cursor working after that decision
+ * leaves the list, such as an open decision answered between two pages.
+ */
+function afterCursor(
+  cursor: Decision,
+  status: DecisionStatus | null | undefined,
+): Prisma.DecisionWhereInput | null {
+  const byCreated: Prisma.DecisionWhereInput[] = [
+    { createdAt: { lt: cursor.createdAt } },
+    { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+  ];
+  if (status !== 'ANSWERED') return { OR: byCreated };
+  if (!cursor.answeredAt) return null;
+  return {
+    OR: [
+      { answeredAt: { lt: cursor.answeredAt } },
+      ...byCreated.map((tie) => ({ answeredAt: cursor.answeredAt, ...tie })),
+    ],
+  };
 }
 
 /**
@@ -277,19 +312,22 @@ async function listDecisions(
     filter?: DecisionFilter | null;
   },
 ): Promise<Decision[]> {
-  const scoped: Prisma.DecisionWhereInput = {
-    AND: [where, ...(args.status ? [{ status: args.status }] : []), ...filterWhere(args.filter)],
-  };
+  const scoped: Prisma.DecisionWhereInput[] = [
+    where,
+    ...(args.status ? [{ status: args.status }] : []),
+    ...filterWhere(args.filter),
+  ];
   if (args.after) {
-    // A cursor from another list would page from an arbitrary place.
-    const found = await prisma.decision.count({ where: { AND: [scoped, { id: args.after }] } });
-    if (!found) throw invalidInput('`after` is not a decision in this list');
+    // Only a decision this list could hold is a cursor, though it may since have left it.
+    const cursor = await prisma.decision.findFirst({ where: { AND: [where, { id: args.after }] } });
+    const after = cursor && afterCursor(cursor, args.status);
+    if (!after) throw invalidInput('`after` is not a decision this list can page from');
+    scoped.push(after);
   }
   return prisma.decision.findMany({
-    where: scoped,
+    where: { AND: scoped },
     orderBy: listOrder(args.status),
     take: listSize(args.first),
-    ...(args.after && { cursor: { id: args.after }, skip: 1 }),
   });
 }
 

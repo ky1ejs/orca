@@ -121,7 +121,10 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .string()
           .optional()
           .describe('Only decisions answered after this time (ISO 8601)'),
-        blockedTaskId: z.string().optional().describe('Only decisions that block this task ID'),
+        blockedTaskId: z
+          .string()
+          .optional()
+          .describe('Only decisions that block this task, by ID or display ID such as ORCA-12'),
         first: z
           .number()
           .int()
@@ -132,7 +135,9 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
         after: z
           .string()
           .optional()
-          .describe('The ID of the last decision of the previous page, with the same filters'),
+          .describe(
+            'The ID of the last decision of the previous page, with the same filters. It still works if that decision has since left the list.',
+          ),
       },
     },
     async ({ workspaceId, status, first, after, ...filters }) => {

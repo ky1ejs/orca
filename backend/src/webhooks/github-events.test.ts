@@ -32,6 +32,7 @@ function createMockPrisma(overrides: Record<string, unknown> = {}) {
       findMany: vi.fn().mockResolvedValue([{ id: 'task-1', status: 'IN_PROGRESS' }]),
       findUnique: vi.fn().mockResolvedValue({ id: 'task-1', status: 'IN_PROGRESS' }),
       update: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'task-1', ...data })),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     pullRequest: {
       upsert: vi.fn().mockResolvedValue({}),
@@ -126,6 +127,19 @@ describe('handlePullRequestOpenedOrEdited', () => {
   beforeEach(() => {
     prisma = createMockPrisma();
     pubsub = createMockPubsub();
+  });
+
+  it('marks the task changed when the PR is new to it, and only then', async () => {
+    const payload = createPrPayload() as Parameters<typeof handlePullRequestOpenedOrEdited>[0];
+    await handlePullRequestOpenedOrEdited(payload, prisma, pubsub);
+    expect(prisma.task.updateMany).not.toHaveBeenCalled();
+
+    vi.mocked(prisma.pullRequest.findUnique).mockResolvedValue(null as never);
+    await handlePullRequestOpenedOrEdited(payload, prisma, pubsub);
+    expect(prisma.task.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['task-1'] } },
+      data: { updatedAt: expect.any(Date) },
+    });
   });
 
   it('creates PR record and links to task', async () => {

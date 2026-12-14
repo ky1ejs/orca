@@ -50,6 +50,7 @@ function createMockContext() {
     prisma: {
       task: {
         findUnique: vi.fn().mockResolvedValue(TASK),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       workspace: {
         findUnique: vi.fn().mockResolvedValue(WORKSPACE),
@@ -108,6 +109,10 @@ describe('pull-request mutation resolvers', () => {
       );
 
       expect(result).toEqual(expected);
+      expect(ctx.prisma.task.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['task-1'] } },
+        data: { updatedAt: expect.any(Date) },
+      });
       expect(ctx.prisma.pullRequest.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { githubId: 99999 },
@@ -228,6 +233,10 @@ describe('pull-request mutation resolvers', () => {
 
       expect(result).toBe(true);
       expect(ctx.prisma.pullRequest.delete).toHaveBeenCalledWith({ where: { id: 'pr-1' } });
+      expect(ctx.prisma.task.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['task-1'] } },
+        data: { updatedAt: expect.any(Date) },
+      });
     });
 
     it('takes the task link out of an open PR body', async () => {

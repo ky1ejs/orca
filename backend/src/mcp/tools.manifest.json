@@ -606,7 +606,7 @@
           "type": "string"
         },
         "blockedTaskId": {
-          "description": "Only decisions that block this task ID",
+          "description": "Only decisions that block this task, by ID or display ID such as ORCA-12",
           "type": "string"
         },
         "first": {
@@ -616,7 +616,7 @@
           "maximum": 200
         },
         "after": {
-          "description": "The ID of the last decision of the previous page, with the same filters",
+          "description": "The ID of the last decision of the previous page, with the same filters. It still works if that decision has since left the list.",
           "type": "string"
         }
       },
@@ -748,7 +748,7 @@
           "type": "string"
         },
         "updatedSince": {
-          "description": "Only tasks changed after this time (ISO 8601), such as the updatedAt of your last read. Comments don't count as a change.",
+          "description": "Only tasks changed after this time (ISO 8601), such as the updatedAt of your last read. Linking or unlinking a pull request counts as a change; a comment doesn't.",
           "type": "string"
         },
         "summary": {
@@ -934,7 +934,7 @@
           }
         },
         "updatedSince": {
-          "description": "Only tasks changed after this time (ISO 8601), such as the updatedAt of your last read. Comments don't count as a change.",
+          "description": "Only tasks changed after this time (ISO 8601), such as the updatedAt of your last read. Linking or unlinking a pull request counts as a change; a comment doesn't.",
           "type": "string"
         },
         "summary": {

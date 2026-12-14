@@ -9,6 +9,7 @@ import { extractDisplayIds } from './display-id-parser.js';
 import { fetchCombinedCheckStatus, getInstallationAccessToken } from './github-api.js';
 import { getWorkspaceSettings } from './workspace-settings.js';
 import { recordAuditEvent } from '../audit/record-event.js';
+import { touchTasks } from '../schema/touch-tasks.js';
 import { syncPullRequestTaskLink } from './pr-task-link.js';
 
 interface PullRequestPayload {
@@ -140,6 +141,10 @@ export async function handlePullRequestOpenedOrEdited(
     const settings = await getWorkspaceSettings(prisma, workspaceId);
 
     for (const task of tasks) {
+      const previous = await prisma.pullRequest.findUnique({
+        where: { githubId: pr.id },
+        select: { taskId: true },
+      });
       await prisma.pullRequest.upsert({
         where: { githubId: pr.id },
         create: {
@@ -164,6 +169,9 @@ export async function handlePullRequestOpenedOrEdited(
           taskId: task.id,
         },
       });
+      if (previous?.taskId !== task.id) {
+        await touchTasks(prisma, [task.id, previous?.taskId]);
+      }
 
       if (
         settings.autoInReviewOnPrOpen &&

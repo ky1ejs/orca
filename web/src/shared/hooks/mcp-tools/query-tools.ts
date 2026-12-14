@@ -76,7 +76,7 @@ const UPDATED_SINCE = z
   .string()
   .optional()
   .describe(
-    "Only tasks changed after this time (ISO 8601), such as the updatedAt of your last read. Comments don't count as a change.",
+    "Only tasks changed after this time (ISO 8601), such as the updatedAt of your last read. Linking or unlinking a pull request counts as a change; a comment doesn't.",
   );
 
 type TaskListItem = {
