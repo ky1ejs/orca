@@ -9,14 +9,15 @@ CI ran only on pull requests into `main`. A stacked pull request, opened on the 
 
 ## Decision
 
-`ci.yml` runs on every pull request, whatever its base. Pushes still run only on `main`.
+`ci.yml` runs on every pull request, whatever its base. Pushes still run only on `main`. A pull request whose base isn't `main` runs every check, as a push to `main` does, rather than only those for the areas its own diff touches. Its labels still follow its own diff.
 
 ## Reason
 
 - Checks belong to the head commit, not the base. A stacked pull request that passed on its own branch keeps those checks when it moves onto `main`, so it can merge straight away.
 - Stacking is how this repo keeps pull requests that change the same lines from conflicting, so it is common.
+- A stacked pull request's diff is against the branch below it, so a path filter would skip checks on what that branch brings. Its checks then reach `main` with it, so they have to cover everything it brings there, even if the branch below never merged green.
 - The alternative, also running on the `edited` event when the base changes, would add a run on every title or body edit that has to be skipped. A skipped `status` job reads as passing and would hide a failed run on the same commit.
 
 ## Would reopen it
 
-A stacked pull request whose checks passed against its own base but would fail against `main`. Its path filter diffs against the base it had then, so a check on code an earlier pull request changed can be skipped there. That code was checked on the earlier pull request, and `main` runs everything on each merge.
+Stacked pull requests running so often that a full run on each push costs too much, which would argue for a path filter that diffs against `main` instead.
