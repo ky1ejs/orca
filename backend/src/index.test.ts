@@ -13,6 +13,7 @@ import { requestFingerprint } from './api/v1/task-input.js';
 import { sendDueNotificationEmails } from './notifications/notification-email.js';
 import { setMailer, type EmailMessage } from './notifications/mailer.js';
 import { decisionResolvers } from './schema/decision.js';
+import { markPullRequestsChanged } from './schema/pull-requests-changed.js';
 import { createLoaders } from './loaders.js';
 import { pubsub } from './pubsub.js';
 import { fileURLToPath } from 'node:url';
@@ -1479,6 +1480,194 @@ describe('server integration', () => {
       expect(await mine(otherToken, 'CANCELLED')).not.toContain(decision.id);
     } finally {
       await run(authToken, `mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });
+    }
+  });
+
+  it('filters and pages decision lists', async () => {
+    type Result<T> = { data?: T; errors?: Array<{ message: string }> };
+    const run = async <T>(query: string, variables: Record<string, unknown> = {}) =>
+      (await gql(query, authToken, { operationName: 'Op', variables })).body as Result<T>;
+    const ws = await run<{ createWorkspace: { id: string } }>(
+      `mutation Op($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }`,
+      { input: { name: 'Decision filters', slug: 'decision-filters' } },
+    );
+    const roomId = ws.data!.createWorkspace.id;
+    try {
+      const me = (await run<{ me: { id: string; name: string } }>(`query Op { me { id name } }`))
+        .data!.me;
+      const task = (
+        await run<{ createTask: { id: string; displayId: string } }>(
+          `mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id displayId } }`,
+          { input: { workspaceId: roomId, title: 'Waits' } },
+        )
+      ).data!.createTask;
+      const create = async (input: Record<string, unknown>) =>
+        (
+          await run<{ createDecision: { id: string } }>(
+            `mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { id } }`,
+            { input: { workspaceId: roomId, deciderId: me.id, question: 'Which?', ...input } },
+          )
+        ).data!.createDecision.id;
+      const answer = async (id: string) =>
+        (
+          await run<{ answerDecision: { answeredAt: string } }>(
+            `mutation Op($id: ID!) { answerDecision(id: $id, input: { answer: "Yes" }) { answeredAt } }`,
+            { id },
+          )
+        ).data!.answerDecision.answeredAt;
+
+      const d1 = await create({
+        askerType: 'AGENT',
+        askerName: 'Pillar loop',
+        blockedTaskIds: [task.id],
+      });
+      const d2 = await create({ askerType: 'BOT', askerName: 'Other bot' });
+      const d3 = await create({});
+      const firstAnswer = await answer(d1);
+      await answer(d2);
+
+      const list = async (args: Record<string, unknown>) => {
+        const result = await run<{ decisions: Array<{ id: string }> }>(
+          `query Op($w: ID!, $status: DecisionStatus, $first: Int, $after: ID, $filter: DecisionFilter) {
+            decisions(workspaceId: $w, status: $status, first: $first, after: $after, filter: $filter) { id }
+          }`,
+          { w: roomId, ...args },
+        );
+        return result.errors ? result.errors[0].message : result.data!.decisions.map((d) => d.id);
+      };
+      expect(await list({ filter: { askerName: 'pillar LOOP' } })).toEqual([d1]);
+      expect(await list({ filter: { askerName: me.name } })).toEqual([d3]);
+      expect(await list({ filter: { blockedTaskId: task.id } })).toEqual([d1]);
+      expect(await list({ filter: { blockedTaskId: task.displayId.toLowerCase() } })).toEqual([d1]);
+      expect(await list({ filter: { deciderId: me.id } })).toEqual([d3, d2, d1]);
+      expect(
+        await list({
+          status: 'ANSWERED',
+          filter: { askerName: 'Other bot', answeredSince: firstAnswer },
+        }),
+      ).toEqual([d2]);
+      expect(await list({ status: 'ANSWERED', filter: { answeredSince: firstAnswer } })).toEqual([
+        d2,
+      ]);
+
+      // One at a time, each page starting after the last ID of the one before.
+      const pages: string[] = [];
+      let after: string | undefined;
+      for (;;) {
+        const page = await list({ first: 1, after });
+        if (typeof page === 'string' || page.length === 0) break;
+        pages.push(...page);
+        after = page[0];
+      }
+      expect(pages).toEqual([d3, d2, d1]);
+      expect(await list({ after: 'not-a-decision' })).toBe(
+        '`after` is not a decision this list can page from',
+      );
+      // A cursor keeps working after its decision leaves the list (d2 was answered).
+      expect(await list({ status: 'OPEN', after: d2 })).toEqual([]);
+      expect(await list({ status: null, after: d2 })).toEqual([d1]);
+      expect(await list({ status: 'ANSWERED', after: d2 })).toEqual([d1]);
+      // An open decision has no place in the answered order.
+      expect(await list({ status: 'ANSWERED', after: d3 })).toBe(
+        '`after` is not a decision this list can page from',
+      );
+
+      const mine = await run<{ myDecisions: Array<{ id: string }> }>(
+        `query Op($filter: DecisionFilter) { myDecisions(status: ANSWERED, filter: $filter) { id } }`,
+        { filter: { askerName: 'Pillar loop' } },
+      );
+      expect(mine.data!.myDecisions.map((d) => d.id)).toEqual([d1]);
+
+      // A myDecisions cursor still pages after its decision goes to another decider.
+      const added = await run<{ addMember: { invitation?: { id: string } } }>(
+        `mutation Op($input: AddMemberInput!) {
+          addMember(input: $input) { ... on InvitationCreated { invitation { id } } }
+        }`,
+        { input: { workspaceId: roomId, email: 'other@orca.local', role: 'MEMBER' } },
+      );
+      const otherToken = await loginAs('other@orca.local');
+      if (added.data!.addMember.invitation) {
+        await gql(`mutation Op($id: ID!) { acceptInvitation(id: $id) { id } }`, otherToken, {
+          operationName: 'Op',
+          variables: { id: added.data!.addMember.invitation.id },
+        });
+      }
+      const otherId = (
+        (await gql(`query Op { me { id } }`, otherToken, { operationName: 'Op' })).body as {
+          data: { me: { id: string } };
+        }
+      ).data.me.id;
+      await run(
+        `mutation Op($id: ID!, $input: UpdateDecisionInput!) { updateDecision(id: $id, input: $input) { id } }`,
+        {
+          id: d3,
+          input: { deciderId: otherId },
+        },
+      );
+      const afterHandOff = await run<{ myDecisions: Array<{ id: string }> }>(
+        `query Op($after: ID) { myDecisions(status: null, after: $after) { id } }`,
+        { after: d3 },
+      );
+      expect(afterHandOff.errors).toBeUndefined();
+      expect(afterHandOff.data!.myDecisions.map((d) => d.id)).toEqual(
+        expect.arrayContaining([d2, d1]),
+      );
+
+      const byIds = await run<{ decisionsByIds: Array<{ id: string; status: string } | null> }>(
+        `query Op($ids: [ID!]!) { decisionsByIds(ids: $ids) { id status } }`,
+        { ids: [d3, 'not-a-decision', d1] },
+      );
+      expect(byIds.errors).toBeUndefined();
+      expect(byIds.data!.decisionsByIds).toEqual([
+        { id: d3, status: 'OPEN' },
+        null,
+        { id: d1, status: 'ANSWERED' },
+      ]);
+      const tooMany = await run(`query Op($ids: [ID!]!) { decisionsByIds(ids: $ids) { id } }`, {
+        ids: Array.from({ length: 51 }, () => d1),
+      });
+      expect(tooMany.errors?.[0].message).toBe('Ask for at most 50 decisions at once');
+    } finally {
+      await run(`mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });
+    }
+  });
+
+  it('records a pull request link apart from updatedAt, so ifUpdatedAt still holds', async () => {
+    type Result<T> = { data?: T; errors?: Array<{ message: string }> };
+    const run = async <T>(query: string, variables: Record<string, unknown> = {}) =>
+      (await gql(query, authToken, { operationName: 'Op', variables })).body as Result<T>;
+    const roomId = (
+      await run<{ createWorkspace: { id: string } }>(
+        `mutation Op($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }`,
+        { input: { name: 'PR link times', slug: 'pr-link-times' } },
+      )
+    ).data!.createWorkspace.id;
+    const prisma = createPrismaClient();
+    try {
+      const task = (
+        await run<{ createTask: { id: string; updatedAt: string } }>(
+          `mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id updatedAt } }`,
+          { input: { workspaceId: roomId, title: 'Gets a PR' } },
+        )
+      ).data!.createTask;
+      await markPullRequestsChanged(prisma, [task.id]);
+
+      const read = await run<{ task: { updatedAt: string; pullRequestsChangedAt: string } }>(
+        `query Op($id: ID!) { task(id: $id) { updatedAt pullRequestsChangedAt } }`,
+        { id: task.id },
+      );
+      expect(read.data!.task.updatedAt).toBe(task.updatedAt);
+      expect(Date.parse(read.data!.task.pullRequestsChangedAt)).toBeGreaterThanOrEqual(
+        Date.parse(task.updatedAt),
+      );
+      const update = await run(
+        `mutation Op($id: ID!, $input: UpdateTaskInput!) { updateTask(id: $id, input: $input) { id } }`,
+        { id: task.id, input: { title: 'Still mine', ifUpdatedAt: task.updatedAt } },
+      );
+      expect(update.errors).toBeUndefined();
+    } finally {
+      await prisma.$disconnect();
+      await run(`mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });
     }
   });
 

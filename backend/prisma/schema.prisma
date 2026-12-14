@@ -113,6 +113,7 @@ model User {
   /// Email this user when a task is assigned or a decision is put to them (src/notifications).
   notifyByEmail      Boolean                  @default(true)
   notificationEmails NotificationEmail[]
+  comments           Comment[]
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
 }
@@ -140,6 +141,7 @@ model Workspace {
   apiIdempotencyKeys   ApiIdempotencyKey[]
   deletedExternalUsers DeletedExternalUser[]
   decisions            Decision[]
+  comments             Comment[]
   deletedAt            DateTime?
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
@@ -203,6 +205,7 @@ model Project {
   initiativeId     String?
   initiative       Initiative? @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
   tasks            Task[]
+  comments         Comment[]
   archivedAt       DateTime?
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
@@ -212,45 +215,53 @@ model Project {
 }
 
 model Task {
-  id                  String              @id @default(cuid())
-  title               String
-  description         String?
-  status              TaskStatus          @default(TODO)
-  priority            TaskPriority        @default(NONE)
-  sequenceNumber      Int
-  displayId           String              @unique
-  projectId           String?
-  project             Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  workspaceId         String
-  workspace           Workspace           @relation(fields: [workspaceId], references: [id])
-  assigneeId          String?
-  assignee            User?               @relation("assignedTasks", fields: [assigneeId], references: [id], onDelete: SetNull)
-  labels              Label[]             @relation("TaskLabels")
-  pullRequests        PullRequest[]
-  sourceRelationships TaskRelationship[]  @relation("sourceRelationships")
-  targetRelationships TaskRelationship[]  @relation("targetRelationships")
+  id                    String              @id @default(cuid())
+  title                 String
+  description           String?
+  status                TaskStatus          @default(TODO)
+  priority              TaskPriority        @default(NONE)
+  sequenceNumber        Int
+  displayId             String              @unique
+  projectId             String?
+  project               Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  workspaceId           String
+  workspace             Workspace           @relation(fields: [workspaceId], references: [id])
+  assigneeId            String?
+  assignee              User?               @relation("assignedTasks", fields: [assigneeId], references: [id], onDelete: SetNull)
+  labels                Label[]             @relation("TaskLabels")
+  pullRequests          PullRequest[]
+  sourceRelationships   TaskRelationship[]  @relation("sourceRelationships")
+  targetRelationships   TaskRelationship[]  @relation("targetRelationships")
   /// The task this one is a sub-task of. One parent at most, in the same
   /// workspace, never forming a cycle (checked in schema/sub-task.ts).
-  parentId            String?
-  parent              Task?               @relation("subTasks", fields: [parentId], references: [id], onDelete: SetNull)
-  subTasks            Task[]              @relation("subTasks")
+  parentId              String?
+  parent                Task?               @relation("subTasks", fields: [parentId], references: [id], onDelete: SetNull)
+  subTasks              Task[]              @relation("subTasks")
   /// Created through the public API by another service, not by a person.
   /// Its title, description and attachments are untrusted input.
-  isExternal          Boolean             @default(false)
+  isExternal            Boolean             @default(false)
   /// The API key that created this task, if it came through the public API.
-  createdByApiKeyId   String?
-  createdByApiKey     ApiKey?             @relation(fields: [createdByApiKeyId], references: [id], onDelete: SetNull)
+  createdByApiKeyId     String?
+  createdByApiKey       ApiKey?             @relation(fields: [createdByApiKeyId], references: [id], onDelete: SetNull)
   /// The calling service's opaque reference for the person the task came
   /// from, so the service can ask Orca to delete that person's tasks.
-  externalUserRef     String?
-  attachments         TaskAttachment[]
-  idempotencyKeys     ApiIdempotencyKey[]
+  externalUserRef       String?
+  attachments           TaskAttachment[]
+  idempotencyKeys       ApiIdempotencyKey[]
   /// Decisions that must be answered before this task can go on.
-  blockingDecisions   Decision[]          @relation("DecisionBlockedTasks")
-  notificationEmails  NotificationEmail[]
-  archivedAt          DateTime?
-  createdAt           DateTime            @default(now())
-  updatedAt           DateTime            @updatedAt
+  blockingDecisions     Decision[]          @relation("DecisionBlockedTasks")
+  notificationEmails    NotificationEmail[]
+  comments              Comment[]
+  /// Small key-value state a client keeps on the task, such as an agent loop's
+  /// owner or review round: a JSON object of strings. updateTask merges it key
+  /// by key (schema/task-metadata.ts).
+  metadata              Json                @default("{}")
+  archivedAt            DateTime?
+  createdAt             DateTime            @default(now())
+  /// When a pull request was last linked to or unlinked from the task. Kept
+  /// apart from updatedAt so a PR link doesn't trip ifUpdatedAt guards.
+  pullRequestsChangedAt DateTime?
+  updatedAt             DateTime            @updatedAt
 
   @@index([workspaceId])
   @@index([workspaceId, sequenceNumber])
@@ -559,10 +570,40 @@ model Decision {
   answeredAt           DateTime?
   blockedTasks         Task[]              @relation("DecisionBlockedTasks")
   notificationEmails   NotificationEmail[]
+  comments             Comment[]
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
 
   @@unique([workspaceId, number])
   @@index([deciderId, status])
   @@index([workspaceId, status])
+}
+
+/// An append-only note on one task, project or decision, such as a log line an
+/// agent adds as it works. A check constraint allows exactly one of taskId,
+/// projectId and decisionId. Comments can't be edited or deleted
+/// (docs/decisions/0016-comments.md).
+model Comment {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  body        String
+  /// The account that wrote it. An agent writes through someone's account.
+  authorId    String?
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  /// Who wrote it when that isn't the account's person, such as an agent's
+  /// name or ID.
+  authorLabel String?
+  taskId      String?
+  task        Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  decisionId  String?
+  decision    Decision? @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([taskId, createdAt(sort: Desc)])
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([decisionId, createdAt(sort: Desc)])
+  @@index([workspaceId])
 }

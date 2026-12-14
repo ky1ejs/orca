@@ -170,6 +170,24 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           .describe(
             'UUID of a task in the same workspace to make this task a sub-task of, or null to make it a top-level task. The parent cannot be the task itself or one of its sub-tasks.',
           ),
+        descriptionAppend: z
+          .string()
+          .optional()
+          .describe(
+            "Text to add to the end of the description, on a new line, without rewriting the rest. Can't be given with description. To log progress without touching the description, use add_comment.",
+          ),
+        ifUpdatedAt: z
+          .string()
+          .optional()
+          .describe(
+            "The task's updatedAt from when you read it, as returned by get_task. The update fails with a CONFLICT error, changing nothing, if the task has changed since; read it again and retry.",
+          ),
+        metadata: z
+          .record(z.string(), z.union([z.string(), z.number()]).nullable())
+          .optional()
+          .describe(
+            'Keys to set in the task\'s metadata, such as {"owner": "loop-7", "round": "2"}. Merged key by key: keys not named are kept, and a null value removes its key. Keys are up to 100 letters, digits and . _ : - characters; values are strings or numbers (kept as text) up to 2,000 characters; a task holds up to 50 keys.',
+          ),
       },
     },
     async ({
@@ -182,6 +200,9 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
       assigneeId,
       labelIds,
       parentId,
+      descriptionAppend,
+      ifUpdatedAt,
+      metadata,
     }) => {
       const token = resolveToken(deps.getToken);
       if (typeof token !== 'string') return token;
@@ -192,6 +213,8 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
             id displayId title description status priority projectId parentId isExternal
             assignee { id name }
             labels { id name color }
+            metadata { key value }
+            updatedAt
           }
         }
       `;
@@ -208,6 +231,14 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
             assigneeId,
             labelIds,
             parentId,
+            descriptionAppend,
+            ifUpdatedAt,
+            metadata: metadata
+              ? Object.entries(metadata).map(([key, value]) => ({
+                  key,
+                  value: value === null ? null : String(value),
+                }))
+              : undefined,
           },
         });
 

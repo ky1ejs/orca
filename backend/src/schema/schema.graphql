@@ -198,8 +198,11 @@ type Project {
   initiative: Initiative
   tasks: [Task!]!
   activity(first: Int = 20, after: String): AuditEventConnection!
+  "Its comments, newest first: at most `first` (50 by default, 200 at most), only those added after `since` when given."
+  comments(first: Int = 50, since: DateTime): [Comment!]!
   archivedAt: DateTime
   createdAt: DateTime!
+  "When it last changed. Comments don't change it."
   updatedAt: DateTime!
 }
 
@@ -336,10 +339,37 @@ type Task {
   subTasks: [Task!]!
   "Decisions that hold this task up, open ones first, then newest first."
   blockingDecisions: [Decision!]!
+  "Key-value state a client keeps on the task, such as an agent loop's owner or review round, by key."
+  metadata: [MetadataEntry!]!
   activity(first: Int = 20, after: String): AuditEventConnection!
+  "Its comments, newest first: at most `first` (50 by default, 200 at most), only those added after `since` when given."
+  comments(first: Int = 50, since: DateTime): [Comment!]!
   archivedAt: DateTime
   createdAt: DateTime!
+  "When it last changed. Comments and pull request links don't change it."
   updatedAt: DateTime!
+  "When a pull request was last linked to or unlinked from it, if ever."
+  pullRequestsChangedAt: DateTime
+}
+
+"One key of a task's metadata."
+type MetadataEntry {
+  key: String!
+  value: String!
+}
+
+"""
+An append-only note on a task, project or decision, such as a log line an
+agent adds as it works. Comments can't be edited or deleted.
+"""
+type Comment {
+  id: ID!
+  body: String!
+  "The account it was added through."
+  author: User
+  "Who wrote it when that isn't the account's person, such as an agent's name."
+  authorLabel: String
+  createdAt: DateTime!
 }
 
 input RegisterInput {
@@ -381,8 +411,19 @@ input CreateProjectInput {
 input UpdateProjectInput {
   name: String
   description: String
+  """
+  Adds this text to the end of the description, on a new line, without
+  rewriting the rest. Can't be given with description.
+  """
+  descriptionAppend: String
   defaultDirectory: String
   initiativeId: ID
+  """
+  Changes nothing unless the project's updatedAt is still this value, so an
+  update made from a stale copy fails with a CONFLICT error instead of
+  overwriting someone else's change.
+  """
+  ifUpdatedAt: DateTime
 }
 
 input CreateTaskInput {
@@ -419,6 +460,41 @@ input UpdateTaskInput {
   one of its sub-tasks.
   """
   parentId: ID
+  """
+  Adds this text to the end of the description, on a new line, without
+  rewriting the rest. Can't be given with description.
+  """
+  descriptionAppend: String
+  """
+  Changes nothing unless the task's updatedAt is still this value, so an
+  update made from a stale copy fails with a CONFLICT error instead of
+  overwriting someone else's change.
+  """
+  ifUpdatedAt: DateTime
+  """
+  Merged into the task's metadata key by key: each entry sets its key, and an
+  entry with a null value removes its key. Keys not named are kept.
+  """
+  metadata: [MetadataEntryInput!]
+}
+
+input MetadataEntryInput {
+  "Up to 100 letters, digits and . _ : - characters."
+  key: String!
+  "Up to 2,000 characters. Null removes the key."
+  value: String
+}
+
+input AddCommentInput {
+  "Exactly one of taskId, projectId and decisionId."
+  taskId: ID
+  projectId: ID
+  "A decision's ID or its display ID, such as ORCA-D3."
+  decisionId: ID
+  "Up to 20,000 characters."
+  body: String!
+  "Who is writing when that isn't the account's person, such as an agent's name. Up to 100 characters."
+  authorLabel: String
 }
 
 input CreateLabelInput {
@@ -558,10 +634,36 @@ type Query {
   apiKeys(workspaceId: ID!): [ApiKey!]!
   "A decision, by its ID or its display ID (such as ORCA-D3)."
   decision(id: ID!): Decision
-  "A workspace's decisions, newest first (answered ones by when they were answered): at most `first` of them (50 by default, 200 at most). All statuses when status is left out."
-  decisions(workspaceId: ID!, status: DecisionStatus, first: Int = 50): [Decision!]!
-  "Decisions you are the decider for, in every workspace you belong to, newest first (answered ones by when they were answered): at most `first` of them (50 by default, 200 at most)."
-  myDecisions(status: DecisionStatus = OPEN, first: Int = 50): [Decision!]!
+  """
+  Several decisions by ID or display ID (up to 50), in the order given. A decision that
+  doesn't exist or that you can't see comes back as null.
+  """
+  decisionsByIds(ids: [ID!]!): [Decision]!
+  """
+  A workspace's decisions, newest first (answered ones by when they were answered): at most
+  `first` of them (50 by default, 200 at most). All statuses when status is left out.
+  `filter` narrows the list. `after` is the ID of the last decision of the previous page; it still
+  works if that decision has since been answered, cancelled or handed to another decider. A
+  reopened decision can't page the ANSWERED list, since it has no answer time.
+  """
+  decisions(
+    workspaceId: ID!
+    status: DecisionStatus
+    first: Int = 50
+    after: ID
+    filter: DecisionFilter
+  ): [Decision!]!
+  """
+  Decisions you are the decider for, in every workspace you belong to, newest first (answered
+  ones by when they were answered): at most `first` of them (50 by default, 200 at most).
+  `filter` and `after` work as on `decisions`.
+  """
+  myDecisions(
+    status: DecisionStatus = OPEN
+    first: Int = 50
+    after: ID
+    filter: DecisionFilter
+  ): [Decision!]!
 }
 
 type Mutation {
@@ -619,6 +721,8 @@ type Mutation {
   cancelDecision(id: ID!): Decision!
   "Opens an answered or cancelled decision again and clears its answer."
   reopenDecision(id: ID!): Decision!
+  "Adds a comment to a task, project or decision in a workspace you belong to."
+  addComment(input: AddCommentInput!): Comment!
 }
 
 type Subscription {
@@ -692,8 +796,23 @@ type Decision {
   answeredAt: DateTime
   blockedTasks: [Task!]!
   activity(first: Int = 20, after: String): AuditEventConnection!
+  "Its comments, newest first: at most `first` (50 by default, 200 at most), only those added after `since` when given."
+  comments(first: Int = 50, since: DateTime): [Comment!]!
   createdAt: DateTime!
+  "When it last changed. Comments don't change it."
   updatedAt: DateTime!
+}
+
+"Narrows a list of decisions. Every field given must match."
+input DecisionFilter {
+  "Who asked: an agent's or bot's name, or a person asker's name. Case doesn't matter."
+  askerName: String
+  "The decider's user ID."
+  deciderId: ID
+  "Only decisions answered after this time."
+  answeredSince: DateTime
+  "Only decisions that block this task, by its ID or display ID such as ORCA-12."
+  blockedTaskId: ID
 }
 
 input DecisionOptionInput {

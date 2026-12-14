@@ -8,6 +8,7 @@ import type {
   Workspace,
 } from '../__generated__/prisma/client.js';
 import type {
+  DecisionFilter,
   DecisionResolvers,
   MutationResolvers,
   QueryResolvers,
@@ -41,6 +42,7 @@ const MAX_REASON_LENGTH = 5_000;
 const MAX_ANSWER_LENGTH = 20_000;
 const MAX_BLOCKED_TASKS = 50;
 const MAX_LIST_SIZE = 200;
+const MAX_LOOKUP = 50;
 
 /** How many decisions a list returns: `first`, kept between 1 and MAX_LIST_SIZE. */
 function listSize(first: number | null | undefined): number {
@@ -142,7 +144,7 @@ async function requireTasksInWorkspace(
  * member of its workspace. Missing decisions and decisions the user can't see
  * give the same NOT_FOUND.
  */
-async function requireDecisionAccess(
+export async function requireDecisionAccess(
   prisma: PrismaClient,
   ref: string,
   userId: string,
@@ -232,13 +234,105 @@ async function userName(context: ServerContext, userId: string | null): Promise<
   return (await context.loaders.userById.load(userId))?.name ?? null;
 }
 
-/** Newest first: answered decisions by when they were answered, the rest by when they were filed. */
+/**
+ * Newest first: answered decisions by when they were answered, the rest by
+ * when they were filed. The ID breaks ties, so a page's last ID is a cursor.
+ */
 function listOrder(
   status: DecisionStatus | null | undefined,
 ): Prisma.DecisionOrderByWithRelationInput[] {
   return status === 'ANSWERED'
-    ? [{ answeredAt: 'desc' }, { createdAt: 'desc' }]
-    : [{ createdAt: 'desc' }];
+    ? [{ answeredAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }]
+    : [{ createdAt: 'desc' }, { id: 'desc' }];
+}
+
+/** The where clause for a list's `filter`. */
+function filterWhere(filter: DecisionFilter | null | undefined): Prisma.DecisionWhereInput[] {
+  if (!filter) return [];
+  const where: Prisma.DecisionWhereInput[] = [];
+  const askerName = filter.askerName?.trim();
+  if (askerName) {
+    const name = { equals: askerName, mode: 'insensitive' as const };
+    where.push({
+      OR: [{ askerName: name }, { askerType: 'PERSON', createdBy: { name } }],
+    });
+  }
+  if (filter.deciderId) where.push({ deciderId: filter.deciderId });
+  if (filter.answeredSince) where.push({ answeredAt: { gt: filter.answeredSince } });
+  const blockedTaskId = filter.blockedTaskId?.trim();
+  if (blockedTaskId) {
+    where.push({
+      blockedTasks: {
+        some: {
+          OR: [
+            { id: blockedTaskId },
+            { displayId: { equals: blockedTaskId, mode: 'insensitive' } },
+          ],
+        },
+      },
+    });
+  }
+  return where;
+}
+
+/**
+ * The decisions that come after `cursor` in list order. Paging by its sort
+ * values rather than its place keeps a cursor working after that decision
+ * leaves the list, such as an open decision answered between two pages.
+ */
+function afterCursor(
+  cursor: Decision,
+  status: DecisionStatus | null | undefined,
+): Prisma.DecisionWhereInput | null {
+  const byCreated: Prisma.DecisionWhereInput[] = [
+    { createdAt: { lt: cursor.createdAt } },
+    { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+  ];
+  if (status !== 'ANSWERED') return { OR: byCreated };
+  if (!cursor.answeredAt) return null;
+  return {
+    OR: [
+      { answeredAt: { lt: cursor.answeredAt } },
+      ...byCreated.map((tie) => ({ answeredAt: cursor.answeredAt, ...tie })),
+    ],
+  };
+}
+
+/**
+ * One page of decisions: those matching `where`, in list order, after the
+ * decision `after` (the last ID of the previous page) when given. The cursor
+ * only has to be in `cursorScope`, so it outlives an answer or a new decider.
+ */
+async function listDecisions(
+  prisma: PrismaClient,
+  where: Prisma.DecisionWhereInput,
+  cursorScope: Prisma.DecisionWhereInput,
+  args: {
+    status?: DecisionStatus | null;
+    first?: number | null;
+    after?: string | null;
+    filter?: DecisionFilter | null;
+  },
+): Promise<Decision[]> {
+  const scoped: Prisma.DecisionWhereInput[] = [
+    where,
+    ...(args.status ? [{ status: args.status }] : []),
+    ...filterWhere(args.filter),
+  ];
+  if (args.after) {
+    // Only a decision from this list's workspaces is a cursor, though it may since have left the list.
+    const cursor = await prisma.decision.findFirst({
+      where: { AND: [cursorScope, { id: args.after }] },
+    });
+    const after = cursor && afterCursor(cursor, args.status);
+    if (!after) throw invalidInput('`after` is not a decision this list can page from');
+    scoped.push(after);
+  }
+  return prisma.decision.findMany({
+    where: { AND: scoped },
+    orderBy: listOrder(args.status),
+    take: listSize(args.first),
+  });
 }
 
 function optionSummary(options: DecisionOption[]): string | null {
@@ -251,26 +345,41 @@ export const decisionResolvers = {
       const { decision } = await requireDecisionAccess(context.prisma, args.id, context.userId);
       return decision;
     },
+    decisionsByIds: async (_parent, args, context) => {
+      if (args.ids.length > MAX_LOOKUP) {
+        throw invalidInput(`Ask for at most ${MAX_LOOKUP} decisions at once`);
+      }
+      return Promise.all(
+        args.ids.map((id) =>
+          requireDecisionAccess(context.prisma, id, context.userId).then(
+            ({ decision }) => decision,
+            (error: unknown) => {
+              if (error instanceof GraphQLError && error.extensions.code === 'NOT_FOUND') {
+                return null;
+              }
+              throw error;
+            },
+          ),
+        ),
+      );
+    },
     decisions: async (_parent, args, context) => {
       await requireWorkspaceAccess(context.prisma, args.workspaceId, context.userId);
-      return context.prisma.decision.findMany({
-        where: { workspaceId: args.workspaceId, ...(args.status && { status: args.status }) },
-        orderBy: listOrder(args.status),
-        take: listSize(args.first),
-      });
+      const scope = { workspaceId: args.workspaceId };
+      return listDecisions(context.prisma, scope, scope, args);
     },
     myDecisions: async (_parent, args, context) => {
-      return context.prisma.decision.findMany({
-        where: {
-          deciderId: context.userId,
-          ...(args.status && { status: args.status }),
-          workspace: { deletedAt: null, memberships: { some: { userId: context.userId } } },
-        },
-        orderBy: listOrder(args.status),
-        take: listSize(args.first),
-      });
+      const workspaces: Prisma.DecisionWhereInput = {
+        workspace: { deletedAt: null, memberships: { some: { userId: context.userId } } },
+      };
+      return listDecisions(
+        context.prisma,
+        { ...workspaces, deciderId: context.userId },
+        workspaces,
+        args,
+      );
     },
-  } satisfies Pick<QueryResolvers, 'decision' | 'decisions' | 'myDecisions'>,
+  } satisfies Pick<QueryResolvers, 'decision' | 'decisionsByIds' | 'decisions' | 'myDecisions'>,
   Mutation: {
     createDecision: async (_parent, args, context) => {
       const { input } = args;

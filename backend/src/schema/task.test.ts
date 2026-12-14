@@ -259,6 +259,109 @@ describe('task resolvers', () => {
       expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', task);
     });
 
+    describe('guarded updates', () => {
+      const STORED_AT = new Date('2026-12-14T06:00:00.000Z');
+      const TASK = { id: '1', title: 'T', description: 'old', workspaceId: 'ws1', metadata: {} };
+
+      function setUp() {
+        const ctx = createMockContext();
+        ctx.prisma.task.findUnique.mockResolvedValue(TASK);
+        ctx.prisma.$queryRaw.mockResolvedValue([{ updatedAt: STORED_AT }]);
+        ctx.prisma.task.findUniqueOrThrow.mockResolvedValue({ ...TASK, description: 'old\nnew' });
+        return ctx;
+      }
+
+      it('descriptionAppend appends under the row lock and records it', async () => {
+        const ctx = setUp();
+        const result = await taskResolvers.Mutation.updateTask(
+          {} as never,
+          { id: '1', input: { descriptionAppend: 'new' } },
+          ctx as never,
+        );
+        expect(ctx.prisma.$transaction).toHaveBeenCalled();
+        expect(ctx.prisma.$queryRaw.mock.calls[0][0].join('?')).toMatch(/FOR UPDATE/);
+        expect(ctx.prisma.$executeRaw.mock.calls[0]).toContain('new');
+        // Nothing but the append changes, so no other update runs.
+        expect(ctx.prisma.task.update).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ description: 'old\nnew' });
+        expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', result);
+        expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            changes: [{ field: 'descriptionAppended', oldValue: null, newValue: 'new' }],
+          }),
+        });
+      });
+
+      it('ifUpdatedAt refuses a stale copy before changing anything', async () => {
+        const ctx = setUp();
+        await expect(
+          taskResolvers.Mutation.updateTask(
+            {} as never,
+            {
+              id: '1',
+              input: { title: 'Mine', ifUpdatedAt: new Date(STORED_AT.getTime() - 1) },
+            },
+            ctx as never,
+          ),
+        ).rejects.toMatchObject({ extensions: { code: 'CONFLICT' } });
+        expect(ctx.prisma.task.update).not.toHaveBeenCalled();
+        expect(ctx.pubsub.publish).not.toHaveBeenCalled();
+      });
+
+      it('ifUpdatedAt lets a current copy through', async () => {
+        const ctx = setUp();
+        ctx.prisma.task.update.mockResolvedValue({ ...TASK, title: 'Mine' });
+        const result = await taskResolvers.Mutation.updateTask(
+          {} as never,
+          { id: '1', input: { title: 'Mine', ifUpdatedAt: new Date(STORED_AT) } },
+          ctx as never,
+        );
+        expect(result).toMatchObject({ title: 'Mine' });
+      });
+
+      it('metadata merges key by key and audits each key', async () => {
+        const ctx = setUp();
+        ctx.prisma.task.findUniqueOrThrow.mockResolvedValue({ ...TASK, metadata: { a: '1' } });
+        ctx.prisma.task.update.mockImplementation(({ data }) =>
+          Promise.resolve({ ...TASK, ...data }),
+        );
+        const result = await taskResolvers.Mutation.updateTask(
+          {} as never,
+          { id: '1', input: { metadata: [{ key: 'b', value: '2' }] } },
+          ctx as never,
+        );
+        expect(ctx.prisma.task.update).toHaveBeenCalledWith({
+          where: { id: '1' },
+          data: { metadata: { a: '1', b: '2' } },
+        });
+        expect(result).toMatchObject({ metadata: { a: '1', b: '2' } });
+        expect(ctx.prisma.auditEvent.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            changes: [{ field: 'metadata', oldValue: null, newValue: 'b=2' }],
+          }),
+        });
+      });
+
+      it('refuses bad metadata and description with descriptionAppend before touching the task', async () => {
+        const ctx = setUp();
+        await expect(
+          taskResolvers.Mutation.updateTask(
+            {} as never,
+            { id: '1', input: { metadata: [{ key: 'bad key', value: 'x' }] } },
+            ctx as never,
+          ),
+        ).rejects.toThrow(/Metadata key/);
+        await expect(
+          taskResolvers.Mutation.updateTask(
+            {} as never,
+            { id: '1', input: { description: 'x', descriptionAppend: 'y' } },
+            ctx as never,
+          ),
+        ).rejects.toThrow(/together/);
+        expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+      });
+    });
+
     it('updateTask changes projectId within the same workspace', async () => {
       const ctx = createMockContext();
       const task = {
@@ -533,7 +636,7 @@ describe('task resolvers', () => {
       ).rejects.toThrow('Assignee must be a workspace member');
     });
 
-    it('updateTask sets labelIds', async () => {
+    it('updateTask sets labelIds and moves updatedAt', async () => {
       const ctx = createMockContext();
       const task = { id: '1', title: 'Task', projectId: 'p1', workspaceId: 'ws1' };
       // First call: requireTaskAccess
@@ -555,7 +658,7 @@ describe('task resolvers', () => {
       );
       expect(ctx.prisma.task.update).toHaveBeenCalledWith({
         where: { id: '1' },
-        data: { labels: { set: [{ id: 'l1' }, { id: 'l2' }] } },
+        data: { labels: { set: [{ id: 'l1' }, { id: 'l2' }] }, updatedAt: expect.any(Date) },
       });
     });
   });
@@ -770,6 +873,27 @@ describe('task resolvers', () => {
           changes: [{ field: 'subTaskRemoved', oldValue: 'PERSONAL-2', newValue: null }],
         }),
       });
+    });
+
+    it('updateTask with a parent change and ifUpdatedAt locks the workspace before the task', async () => {
+      const ctx = createMockContext();
+      const child = { ...CHILD, updatedAt: new Date(0) };
+      tasksById(ctx, [PARENT, child]);
+      ctx.prisma.$queryRaw.mockResolvedValue([{ updatedAt: new Date(0) }]);
+      ctx.prisma.task.update.mockResolvedValue({ ...child, parentId: 'parent' });
+
+      await taskResolvers.Mutation.updateTask(
+        {} as never,
+        { id: 'child', input: { parentId: 'parent', ifUpdatedAt: new Date(0) } },
+        ctx as never,
+      );
+
+      const workspaceLock = ctx.prisma.$executeRaw.mock.invocationCallOrder[0];
+      const taskLock = ctx.prisma.$queryRaw.mock.invocationCallOrder[0];
+      expect(ctx.prisma.$executeRaw.mock.calls[0][0].join('?')).toMatch(/"Workspace".*FOR UPDATE/);
+      expect(ctx.prisma.$queryRaw.mock.calls[0][0].join('?')).toMatch(/FOR UPDATE/);
+      expect(workspaceLock).toBeLessThan(taskLock);
+      expect(ctx.prisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
     it('updateTask leaves the parent alone when parentId is unchanged', async () => {

@@ -20,7 +20,9 @@ const TASK_LIST_FIELDS = `
   id displayId title description status priority projectId parentId isExternal
   assignee { id name }
   labels { id name color }
-  createdAt
+  metadata { key value }
+  pullRequests { number }
+  createdAt updatedAt pullRequestsChangedAt
 `;
 
 const TASK_DETAIL_FIELDS = `
@@ -35,6 +37,7 @@ const TASK_DETAIL_FIELDS = `
   subTasks { id displayId title status isExternal }
   isExternal
   attachments { id filename mimeType byteSize }
+  metadata { key value }
   createdAt updatedAt
 `;
 
@@ -48,15 +51,103 @@ const LABEL_FILTER = z
   .optional()
   .describe('Only return tasks that have every one of these label IDs');
 
+const METADATA_KEY_FILTER = z
+  .string()
+  .optional()
+  .describe('Only return tasks whose metadata has this key');
+
+const METADATA_VALUE_FILTER = z
+  .string()
+  .optional()
+  .describe('With metadataKey: only return tasks where that key has this value');
+
+const SUMMARY = z
+  .boolean()
+  .optional()
+  .describe(
+    "Leave out each task's description, the largest part of a list. Everything else stays: status, labels, parent, metadata, pull request numbers, updatedAt.",
+  );
+
+const DESCRIPTION_TAIL = z
+  .number()
+  .int()
+  .min(1)
+  .max(20_000)
+  .optional()
+  .describe(
+    'Return only the last N characters of each description, as descriptionTail with descriptionLength, in place of description. For clients that keep state at the end of a description.',
+  );
+
+const UPDATED_SINCE = z
+  .string()
+  .optional()
+  .describe(
+    "Only tasks changed after this time (ISO 8601), such as the latest changedAt of your last read. A task's changedAt is its updatedAt or, if later, when a pull request was last linked to or unlinked from it; comments don't count.",
+  );
+
 type TaskListItem = {
   title: string;
+  description: string | null;
   projectId: string | null;
   status: string;
   labels: Array<{ id: string }>;
+  metadata: Array<{ key: string; value: string }>;
+  updatedAt: string;
+  pullRequestsChangedAt: string | null;
 };
+
+/** The time `updatedSince` names, or an error message. */
+function parseSince(updatedSince: string | undefined): number | string | undefined {
+  if (updatedSince === undefined) return undefined;
+  const time = Date.parse(updatedSince);
+  return Number.isNaN(time) ? `updatedSince is not a time: ${updatedSince}` : time;
+}
+
+/** When the task last changed, counting pull requests linked or unlinked. */
+function changedAt(task: TaskListItem): string {
+  const { updatedAt, pullRequestsChangedAt } = task;
+  return pullRequestsChangedAt && Date.parse(pullRequestsChangedAt) > Date.parse(updatedAt)
+    ? pullRequestsChangedAt
+    : updatedAt;
+}
+
+function changedSince(task: TaskListItem, since: number | undefined): boolean {
+  return since === undefined || Date.parse(changedAt(task)) > since;
+}
+
+/** A list's tasks as returned: without descriptions, or with only their ends, when asked. */
+function presentTasks(
+  tasks: TaskListItem[],
+  { summary, descriptionTail }: { summary?: boolean; descriptionTail?: number },
+) {
+  return flagExternalTasks(
+    tasks.map((item) => {
+      const { description, pullRequestsChangedAt: _, ...rest } = item;
+      const task = { ...rest, changedAt: changedAt(item) };
+      if (descriptionTail !== undefined) {
+        return {
+          ...task,
+          descriptionTail: description?.slice(-descriptionTail) ?? null,
+          descriptionLength: description?.length ?? 0,
+        };
+      }
+      return summary ? task : { ...task, description };
+    }),
+  );
+}
 
 function hasLabels(task: TaskListItem, labelIds: string[] | undefined): boolean {
   return labelIds?.every((id) => task.labels.some((l) => l.id === id)) ?? true;
+}
+
+function hasMetadata(
+  task: TaskListItem,
+  key: string | undefined,
+  value: string | undefined,
+): boolean {
+  if (key === undefined) return true;
+  const entry = task.metadata.find((m) => m.key === key);
+  return entry !== undefined && (value === undefined || entry.value === value);
 }
 
 async function fetchWorkspaceTasks(
@@ -302,19 +393,40 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'list_tasks',
     {
       description:
-        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status and labels. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored.',
+        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status, labels, a metadata key and when they last changed. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored. Use summary or descriptionTail to keep the result small.',
       inputSchema: {
         projectId: z.string().optional().describe('Project ID to list tasks from'),
         workspaceSlug: z.string().optional().describe('Workspace slug to list all tasks from'),
         status: TASK_STATUS_ENUM,
         labelIds: LABEL_FILTER,
+        metadataKey: METADATA_KEY_FILTER,
+        metadataValue: METADATA_VALUE_FILTER,
+        updatedSince: UPDATED_SINCE,
+        summary: SUMMARY,
+        descriptionTail: DESCRIPTION_TAIL,
         limit: z.number().optional().describe('Maximum number of tasks to return (default 100)'),
       },
     },
-    async ({ projectId, workspaceSlug, status, labelIds, limit }) => {
+    async ({
+      projectId,
+      workspaceSlug,
+      status,
+      labelIds,
+      metadataKey,
+      metadataValue,
+      updatedSince,
+      summary,
+      descriptionTail,
+      limit,
+    }) => {
       if (!projectId && !workspaceSlug) {
         return toolError('Provide either projectId or workspaceSlug.');
       }
+      if (metadataValue !== undefined && metadataKey === undefined) {
+        return toolError('metadataValue needs metadataKey.');
+      }
+      const since = parseSince(updatedSince);
+      if (typeof since === 'string') return toolError(since);
 
       let tasks: TaskListItem[];
 
@@ -340,10 +452,20 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           tasks = result;
         }
 
-        tasks = tasks.filter((t) => (!status || t.status === status) && hasLabels(t, labelIds));
+        tasks = tasks.filter(
+          (t) =>
+            (!status || t.status === status) &&
+            hasLabels(t, labelIds) &&
+            hasMetadata(t, metadataKey, metadataValue) &&
+            changedSince(t, since),
+        );
 
         return toolSuccess(
-          JSON.stringify(flagExternalTasks(tasks.slice(0, limit ?? 100)), null, 2),
+          JSON.stringify(
+            presentTasks(tasks.slice(0, limit ?? 100), { summary, descriptionTail }),
+            null,
+            2,
+          ),
         );
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
@@ -398,17 +520,32 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'search_tasks',
     {
       description:
-        'Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId, status and labels. Returns up to `limit` results (default 100).',
+        'Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId, status, labels and when they last changed. Returns up to `limit` results (default 100). Use summary or descriptionTail to keep the result small.',
       inputSchema: {
         workspaceSlug: z.string().describe('The workspace slug'),
         query: z.string().describe('Search term to match against task titles'),
         projectId: z.string().optional().describe('Filter to tasks in this project'),
         status: TASK_STATUS_ENUM,
         labelIds: LABEL_FILTER,
+        updatedSince: UPDATED_SINCE,
+        summary: SUMMARY,
+        descriptionTail: DESCRIPTION_TAIL,
         limit: z.number().optional().describe('Maximum number of results to return (default 100)'),
       },
     },
-    async ({ workspaceSlug, query: searchQuery, projectId, status, labelIds, limit }) => {
+    async ({
+      workspaceSlug,
+      query: searchQuery,
+      projectId,
+      status,
+      labelIds,
+      updatedSince,
+      summary,
+      descriptionTail,
+      limit,
+    }) => {
+      const since = parseSince(updatedSince);
+      if (typeof since === 'string') return toolError(since);
       try {
         const result = await fetchWorkspaceTasks(deps.graphql, workspaceSlug, 'search tasks');
         if (!Array.isArray(result)) return result;
@@ -419,11 +556,16 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
             t.title.toLowerCase().includes(lowerQuery) &&
             (!projectId || t.projectId === projectId) &&
             (!status || t.status === status) &&
-            hasLabels(t, labelIds),
+            hasLabels(t, labelIds) &&
+            changedSince(t, since),
         );
 
         return toolSuccess(
-          JSON.stringify(flagExternalTasks(matches.slice(0, limit ?? 100)), null, 2),
+          JSON.stringify(
+            presentTasks(matches.slice(0, limit ?? 100), { summary, descriptionTail }),
+            null,
+            2,
+          ),
         );
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);

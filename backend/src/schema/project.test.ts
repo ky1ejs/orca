@@ -166,6 +166,56 @@ describe('project resolvers', () => {
       expect(ctx.pubsub.publish).toHaveBeenCalledWith('projectChanged', project);
     });
 
+    it('updateProject appends to the description under the row lock', async () => {
+      const ctx = createMockContext();
+      const project = { id: '1', name: 'P', workspaceId: 'ws1', workspace: WORKSPACE };
+      const appended = { ...project, description: 'old\nnew' };
+      ctx.prisma.project.findUnique.mockResolvedValue(project);
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([{ updatedAt: new Date(5) }]),
+        $executeRaw: vi.fn().mockResolvedValue(1),
+        project: { update: vi.fn(), findUniqueOrThrow: vi.fn().mockResolvedValue(appended) },
+      };
+      Object.assign(ctx.prisma, {
+        $transaction: vi.fn((cb: (client: typeof tx) => unknown) => cb(tx)),
+      });
+
+      const result = await projectResolvers.Mutation.updateProject(
+        {} as never,
+        { id: '1', input: { descriptionAppend: 'new', ifUpdatedAt: new Date(5) } },
+        ctx as never,
+      );
+      expect(tx.$executeRaw.mock.calls[0]).toContain('new');
+      expect(tx.project.update).not.toHaveBeenCalled();
+      expect(result).toEqual(appended);
+      expect(ctx.pubsub.publish).toHaveBeenCalledWith('projectChanged', appended);
+    });
+
+    it('updateProject refuses a stale ifUpdatedAt with CONFLICT', async () => {
+      const ctx = createMockContext();
+      ctx.prisma.project.findUnique.mockResolvedValue({
+        id: '1',
+        workspaceId: 'ws1',
+        workspace: WORKSPACE,
+      });
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([{ updatedAt: new Date(6) }]),
+        project: { update: vi.fn() },
+      };
+      Object.assign(ctx.prisma, {
+        $transaction: vi.fn((cb: (client: typeof tx) => unknown) => cb(tx)),
+      });
+
+      await expect(
+        projectResolvers.Mutation.updateProject(
+          {} as never,
+          { id: '1', input: { name: 'Mine', ifUpdatedAt: new Date(5) } },
+          ctx as never,
+        ),
+      ).rejects.toMatchObject({ extensions: { code: 'CONFLICT' } });
+      expect(tx.project.update).not.toHaveBeenCalled();
+    });
+
     it('archiveProject sets archivedAt and publishes', async () => {
       const ctx = createMockContext();
       const project = { id: '1', name: 'Test', workspaceId: 'ws1', workspace: WORKSPACE };

@@ -1,5 +1,36 @@
 [
   {
+    "name": "add_comment",
+    "description": "Add a comment to one task, project or decision, such as a log line about what you did, without rewriting its description. Comments can't be edited or deleted, and adding one doesn't change the task's updatedAt. Give exactly one of taskId, projectId and decisionId.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "description": "The task ID",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "The project ID",
+          "type": "string"
+        },
+        "decisionId": {
+          "description": "The decision ID, or its display ID such as ORCA-D3",
+          "type": "string"
+        },
+        "body": {
+          "type": "string",
+          "description": "The comment, in Markdown. Up to 20,000 characters."
+        },
+        "authorLabel": {
+          "description": "Who is writing, when that isn't the signed-in person, such as your agent's or loop's name. Up to 100 characters.",
+          "type": "string"
+        }
+      },
+      "required": ["body"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "answer_decision",
     "description": "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them.",
     "inputSchema": {
@@ -351,7 +382,7 @@
   },
   {
     "name": "get_decision",
-    "description": "Get a decision: its question, options, recommendation, decider, status, answer and blocked tasks.",
+    "description": "Get a decision: its question, options, recommendation, decider, status, answer, blocked tasks and its newest 50 comments (list_comments pages further).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -361,6 +392,27 @@
         }
       },
       "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "get_decisions",
+    "description": "Check several decisions at once: each one's status, chosen option, answer and when it was answered, and nothing else. A decision that can't be found comes back with an error in its place.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "The decision ID, or its display ID such as ORCA-D3"
+          },
+          "description": "Decision IDs or display IDs such as ORCA-D3, up to 50"
+        }
+      },
+      "required": ["ids"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -507,8 +559,40 @@
     }
   },
   {
+    "name": "list_comments",
+    "description": "List the comments on one task, project or decision, newest first. Give exactly one of taskId, projectId and decisionId.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "description": "The task ID",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "The project ID",
+          "type": "string"
+        },
+        "decisionId": {
+          "description": "The decision ID, or its display ID such as ORCA-D3",
+          "type": "string"
+        },
+        "since": {
+          "description": "Only comments added after this time, as an ISO 8601 timestamp",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Maximum number of comments to return (default 50, at most 200)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "list_decisions",
-    "description": "List decisions, newest first. With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace.",
+    "description": "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince and blockedTaskId; askerName with answeredSince checks for new answers to your own decisions in one small call. To page, pass the last ID of one page as `after` for the next.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -517,15 +601,35 @@
           "type": "string"
         },
         "status": {
-          "description": "Which decisions to list (default OPEN)",
+          "description": "Which decisions to list (default OPEN, or ANSWERED with answeredSince)",
           "type": "string",
           "enum": ["OPEN", "ANSWERED", "CANCELLED", "ALL"]
+        },
+        "askerName": {
+          "description": "Only decisions asked by this agent, bot or person (case doesn't matter)",
+          "type": "string"
+        },
+        "deciderId": {
+          "description": "Only decisions with this decider's user ID",
+          "type": "string"
+        },
+        "answeredSince": {
+          "description": "Only decisions answered after this time (ISO 8601)",
+          "type": "string"
+        },
+        "blockedTaskId": {
+          "description": "Only decisions that block this task, by ID or display ID such as ORCA-12",
+          "type": "string"
         },
         "first": {
           "description": "At most this many, newest first (default 50)",
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "after": {
+          "description": "The ID of the last decision of the previous page, with the same filters. It still works if that decision has since been answered, cancelled or handed on.",
+          "type": "string"
         }
       },
       "$schema": "http://json-schema.org/draft-07/schema#"
@@ -623,7 +727,7 @@
   },
   {
     "name": "list_tasks",
-    "description": "List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status and labels. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored.",
+    "description": "List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status, labels, a metadata key and when they last changed. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored. Use summary or descriptionTail to keep the result small.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -646,6 +750,28 @@
           "items": {
             "type": "string"
           }
+        },
+        "metadataKey": {
+          "description": "Only return tasks whose metadata has this key",
+          "type": "string"
+        },
+        "metadataValue": {
+          "description": "With metadataKey: only return tasks where that key has this value",
+          "type": "string"
+        },
+        "updatedSince": {
+          "description": "Only tasks changed after this time (ISO 8601), such as the latest changedAt of your last read. A task's changedAt is its updatedAt or, if later, when a pull request was last linked to or unlinked from it; comments don't count.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "Leave out each task's description, the largest part of a list. Everything else stays: status, labels, parent, metadata, pull request numbers, updatedAt.",
+          "type": "boolean"
+        },
+        "descriptionTail": {
+          "description": "Return only the last N characters of each description, as descriptionTail with descriptionLength, in place of description. For clients that keep state at the end of a description.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
         },
         "limit": {
           "description": "Maximum number of tasks to return (default 100)",
@@ -791,7 +917,7 @@
   },
   {
     "name": "search_tasks",
-    "description": "Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId, status and labels. Returns up to `limit` results (default 100).",
+    "description": "Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId, status, labels and when they last changed. Returns up to `limit` results (default 100). Use summary or descriptionTail to keep the result small.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -818,6 +944,20 @@
           "items": {
             "type": "string"
           }
+        },
+        "updatedSince": {
+          "description": "Only tasks changed after this time (ISO 8601), such as the latest changedAt of your last read. A task's changedAt is its updatedAt or, if later, when a pull request was last linked to or unlinked from it; comments don't count.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "Leave out each task's description, the largest part of a list. Everything else stays: status, labels, parent, metadata, pull request numbers, updatedAt.",
+          "type": "boolean"
+        },
+        "descriptionTail": {
+          "description": "Return only the last N characters of each description, as descriptionTail with descriptionLength, in place of description. For clients that keep state at the end of a description.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
         },
         "limit": {
           "description": "Maximum number of results to return (default 100)",
@@ -982,6 +1122,14 @@
         "initiativeId": {
           "description": "Initiative ID to associate with, or null to disassociate",
           "type": ["string", "null"]
+        },
+        "descriptionAppend": {
+          "description": "Text to add to the end of the description, on a new line, without rewriting the rest. Can't be given with description.",
+          "type": "string"
+        },
+        "ifUpdatedAt": {
+          "description": "The project's updatedAt from when you read it, as returned by get_project. The update fails with a CONFLICT error, changing nothing, if the project has changed since; read it again and retry.",
+          "type": "string"
         }
       },
       "required": ["id"],
@@ -1034,6 +1182,24 @@
         "parentId": {
           "description": "UUID of a task in the same workspace to make this task a sub-task of, or null to make it a top-level task. The parent cannot be the task itself or one of its sub-tasks.",
           "type": ["string", "null"]
+        },
+        "descriptionAppend": {
+          "description": "Text to add to the end of the description, on a new line, without rewriting the rest. Can't be given with description. To log progress without touching the description, use add_comment.",
+          "type": "string"
+        },
+        "ifUpdatedAt": {
+          "description": "The task's updatedAt from when you read it, as returned by get_task. The update fails with a CONFLICT error, changing nothing, if the task has changed since; read it again and retry.",
+          "type": "string"
+        },
+        "metadata": {
+          "description": "Keys to set in the task's metadata, such as {\"owner\": \"loop-7\", \"round\": \"2\"}. Merged key by key: keys not named are kept, and a null value removes its key. Keys are up to 100 letters, digits and . _ : - characters; values are strings or numbers (kept as text) up to 2,000 characters; a task holds up to 50 keys.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": ["string", "number", "null"]
+          }
         }
       },
       "required": ["id"],

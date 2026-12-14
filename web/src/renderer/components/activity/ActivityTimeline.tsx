@@ -20,7 +20,7 @@ function displayEnum(value: string): string {
   return ENUM_DISPLAY[value] ?? value;
 }
 
-function describeChange(change: {
+export function describeChange(change: {
   field: string;
   oldValue?: string | null;
   newValue?: string | null;
@@ -38,6 +38,12 @@ function describeChange(change: {
       return 'renamed task';
     case 'description':
       return 'updated description';
+    case 'descriptionAppended':
+      return 'added to the description';
+    case 'metadata':
+      // Logged as key=value; keys can't contain =.
+      if (!change.newValue) return `removed metadata ${change.oldValue?.split('=')[0]}`;
+      return `set metadata ${change.newValue.replace('=', ' to ')}`;
     case 'project':
       if (!change.oldValue && change.newValue) return `moved to ${change.newValue}`;
       if (change.oldValue && !change.newValue) return 'removed from project';

@@ -21,6 +21,7 @@ import { taskAttachmentResolvers } from './task-attachment.js';
 import { notificationSettingsResolvers } from './notification-settings.js';
 import { taskGraphQueryResolvers } from './task-graph.js';
 import { decisionResolvers } from './decision.js';
+import { commentResolvers } from './comment.js';
 import {
   taskRelationshipFieldResolvers,
   taskRelationshipMutationResolvers,
@@ -67,6 +68,7 @@ const resolvers: Resolvers = {
     ...apiKeyResolvers.Mutation,
     ...notificationSettingsResolvers.Mutation,
     ...decisionResolvers.Mutation,
+    ...commentResolvers.Mutation,
   },
   Subscription: {
     ...initiativeResolvers.Subscription,
@@ -82,6 +84,7 @@ const resolvers: Resolvers = {
   Project: {
     ...projectResolvers.Project,
     ...auditEventResolvers.Project,
+    ...commentResolvers.Project,
   },
   Task: {
     ...taskResolvers.Task,
@@ -90,8 +93,10 @@ const resolvers: Resolvers = {
     ...auditEventResolvers.Task,
     ...taskAttachmentResolvers.Task,
     ...decisionResolvers.Task,
+    ...commentResolvers.Task,
   },
-  Decision: decisionResolvers.Decision,
+  Decision: { ...decisionResolvers.Decision, ...commentResolvers.Decision },
+  Comment: commentResolvers.Comment,
   TaskRelationship: taskRelationshipTypeResolvers,
   AuditEvent: auditEventResolvers.AuditEvent,
   ApiKey: apiKeyResolvers.ApiKey,
