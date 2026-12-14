@@ -58,13 +58,33 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
           .nullable()
           .optional()
           .describe('Initiative ID to associate with, or null to disassociate'),
+        descriptionAppend: z
+          .string()
+          .optional()
+          .describe(
+            "Text to add to the end of the description, on a new line, without rewriting the rest. Can't be given with description.",
+          ),
+        ifUpdatedAt: z
+          .string()
+          .optional()
+          .describe(
+            "The project's updatedAt from when you read it, as returned by get_project. The update fails with a CONFLICT error, changing nothing, if the project has changed since; read it again and retry.",
+          ),
       },
     },
-    async ({ id, name, description, defaultDirectory, initiativeId }) => {
+    async ({
+      id,
+      name,
+      description,
+      defaultDirectory,
+      initiativeId,
+      descriptionAppend,
+      ifUpdatedAt,
+    }) => {
       const mutation = `
         mutation UpdateProject($id: ID!, $input: UpdateProjectInput!) {
           updateProject(id: $id, input: $input) {
-            id name description defaultDirectory initiativeId
+            id name description defaultDirectory initiativeId updatedAt
           }
         }
       `;
@@ -72,7 +92,14 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
       try {
         const json = await deps.graphql(mutation, {
           id,
-          input: { name, description, defaultDirectory, initiativeId },
+          input: {
+            name,
+            description,
+            defaultDirectory,
+            initiativeId,
+            descriptionAppend,
+            ifUpdatedAt,
+          },
         });
 
         if (json.errors || !json.data?.updateProject) {

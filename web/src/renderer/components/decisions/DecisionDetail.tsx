@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
@@ -20,6 +20,7 @@ import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 import { CollapsibleContent } from '../shared/CollapsibleContent.js';
 import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 import { TaskLinkRow } from '../tasks/TaskLinkRow.js';
+import { CommentsSection } from '../comments/CommentsSection.js';
 import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
 import type { CombinedError } from 'urql';
 
@@ -65,7 +66,9 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
       onAnswer={async (input) => failure(await answerDecision(decision.id, input))}
       onCancel={async () => failure(await cancelDecision(decision.id))}
       onReopen={async () => failure(await reopenDecision(decision.id))}
-    />
+    >
+      <CommentsSection subject={{ kind: 'decision', id: decision.id }} />
+    </DecisionDetailContent>
   );
 }
 
@@ -79,8 +82,14 @@ interface DecisionActions {
 export function DecisionDetailContent({
   decision,
   meId,
+  children,
   ...actions
-}: { decision: DecisionDetailFragment; meId: string | null } & DecisionActions) {
+}: {
+  decision: DecisionDetailFragment;
+  meId: string | null;
+  /** Shown after the decision's own sections, such as its comments. */
+  children?: ReactNode;
+} & DecisionActions) {
   const isDecider = meId !== null && decision.decider.id === meId;
   const isOpen = decision.status === DecisionStatus.Open;
   const [chosen, setChosen] = useState<string | null>(null);
@@ -201,6 +210,7 @@ export function DecisionDetailContent({
             </div>
           </section>
         )}
+        {children}
       </div>
     </div>
   );

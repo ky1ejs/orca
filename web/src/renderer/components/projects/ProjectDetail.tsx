@@ -5,6 +5,7 @@ import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { TaskTable } from '../tasks/TaskTable.js';
 import { ProjectDetailSkeleton } from '../layout/Skeleton.js';
 import { ProjectActivityFeed } from '../activity/ProjectActivityFeed.js';
+import { CommentsSection } from '../comments/CommentsSection.js';
 import { DetailHeader } from '../layout/DetailHeader.js';
 import { CollapsibleContent } from '../shared/CollapsibleContent.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
@@ -171,6 +172,10 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
           })
         }
       />
+
+      <div className="mt-8">
+        <CommentsSection subject={{ kind: 'project', id: projectId }} />
+      </div>
 
       <div className="mt-6">
         <ProjectActivityFeed projectId={projectId} />

@@ -62,6 +62,10 @@ import {
   ReopenDecisionDocument,
   DecisionChangedDocument,
   DecisionStatus,
+  TaskCommentsDocument,
+  ProjectCommentsDocument,
+  DecisionCommentsDocument,
+  AddCommentDocument,
 } from '../graphql/__generated__/generated.js';
 import type {
   CreateTaskRelationshipInput,
@@ -575,6 +579,58 @@ export function useReopenDecision() {
   const [result, executeMutation] = useMutation(ReopenDecisionDocument);
   const reopenDecision = useCallback((id: string) => executeMutation({ id }), [executeMutation]);
   return { ...result, reopenDecision };
+}
+
+/** What a comment is on: exactly one task, project or decision. */
+export type CommentSubject =
+  { kind: 'task'; id: string } | { kind: 'project'; id: string } | { kind: 'decision'; id: string };
+
+/** How many comments a page shows: the newest ones, up to the server's limit. */
+export const COMMENTS_SHOWN = 200;
+
+/** Comments on one subject, newest first, as the server returns them. */
+export function useComments(subject: CommentSubject) {
+  const variables = { id: subject.id, first: COMMENTS_SHOWN };
+  const [task] = useQuery({
+    query: TaskCommentsDocument,
+    variables,
+    pause: subject.kind !== 'task',
+  });
+  const [project] = useQuery({
+    query: ProjectCommentsDocument,
+    variables,
+    pause: subject.kind !== 'project',
+  });
+  const [decision] = useQuery({
+    query: DecisionCommentsDocument,
+    variables,
+    pause: subject.kind !== 'decision',
+  });
+  const result = subject.kind === 'task' ? task : subject.kind === 'project' ? project : decision;
+  const owner =
+    subject.kind === 'task'
+      ? task.data?.task
+      : subject.kind === 'project'
+        ? project.data?.project
+        : decision.data?.decision;
+  return { comments: owner?.comments ?? [], fetching: result.fetching, error: result.error };
+}
+
+export function useAddComment() {
+  const [result, executeMutation] = useMutation(AddCommentDocument);
+  const addComment = useCallback(
+    (subject: CommentSubject, body: string) =>
+      executeMutation({
+        input: {
+          body,
+          taskId: subject.kind === 'task' ? subject.id : undefined,
+          projectId: subject.kind === 'project' ? subject.id : undefined,
+          decisionId: subject.kind === 'decision' ? subject.id : undefined,
+        },
+      }),
+    [executeMutation],
+  );
+  return { ...result, addComment };
 }
 
 // Subscription hooks — Graphcache handles cache updates automatically

@@ -425,3 +425,11 @@ export const ReopenDecisionDocument = /* GraphQL */ `
     }
   }
 `;
+
+export const AddCommentDocument = /* GraphQL */ `
+  mutation AddComment($input: AddCommentInput!) {
+    addComment(input: $input) {
+      ...CommentFields
+    }
+  }
+`;

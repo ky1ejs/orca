@@ -142,7 +142,7 @@ async function requireTasksInWorkspace(
  * member of its workspace. Missing decisions and decisions the user can't see
  * give the same NOT_FOUND.
  */
-async function requireDecisionAccess(
+export async function requireDecisionAccess(
   prisma: PrismaClient,
   ref: string,
   userId: string,
