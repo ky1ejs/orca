@@ -44,7 +44,11 @@ export function startOutgoingWebhooks(
       transport,
       busyWebhookIds,
       maxBusyWebhooks: MAX_BUSY_WEBHOOKS,
-      onClaimed: doneClaiming,
+      // More may be due than one round takes, so start the next straight away.
+      onClaimed: () => {
+        doneClaiming();
+        round();
+      },
     })
       .then(({ sent, retrying, failed }) => {
         if (sent + retrying + failed > 0) {
