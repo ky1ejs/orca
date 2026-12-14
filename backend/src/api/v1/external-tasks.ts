@@ -1,5 +1,6 @@
 import type { PrismaClient } from '../../__generated__/prisma/client.js';
 import type { PubSubLike } from '../../context.js';
+import { writeChanges } from '../../changes.js';
 import { getAttachmentStorage } from '../../attachments/storage.js';
 import { apiError, authenticateApiRequest, jsonResponse } from './http.js';
 import { lockExternalUser } from './external-user-lock.js';
@@ -21,7 +22,7 @@ export async function handlePurgeExternalTasks(
   url: URL,
   deps: { prisma: PrismaClient; pubsub: PubSubLike },
 ): Promise<Response> {
-  const { prisma, pubsub } = deps;
+  const { prisma } = deps;
   const caller = await authenticateApiRequest(request, prisma, ['TASKS_DELETE_EXTERNAL']);
   if (caller instanceof Response) return caller;
   const workspaceId = caller.workspace.id;
@@ -73,31 +74,33 @@ export async function handlePurgeExternalTasks(
   }
 
   const taskIds = tasks.map((task) => task.id);
-  await prisma.$transaction([
-    prisma.auditEvent.deleteMany({ where: { entityType: 'TASK', entityId: { in: taskIds } } }),
+  const purged = new Set(taskIds);
+  const relatedIds = [
+    ...new Set(
+      tasks
+        .flatMap((t) => [
+          ...t.sourceRelationships.map((r) => r.targetTaskId),
+          ...t.targetRelationships.map((r) => r.sourceTaskId),
+          ...t.subTasks.map((s) => s.id),
+          ...(t.parentId ? [t.parentId] : []),
+        ])
+        .filter((id) => !purged.has(id)),
+    ),
+  ];
+  await writeChanges(deps, async (tx, emit) => {
+    await tx.auditEvent.deleteMany({ where: { entityType: 'TASK', entityId: { in: taskIds } } });
     // Attachments, relationships and pull request links cascade; idempotency
     // keys stay, without their task, so a retried create gets 410.
-    prisma.task.deleteMany({ where: { id: { in: taskIds } } }),
-  ]);
-
-  // Open apps drop the deleted tasks and refresh tasks that linked to them,
-  // their parents, and their sub-tasks (now top-level through ON DELETE SET NULL).
-  for (const id of taskIds) pubsub.publish('taskDeleted', { id, workspaceId });
-  const purged = new Set(taskIds);
-  const relatedIds = new Set(
-    tasks
-      .flatMap((t) => [
-        ...t.sourceRelationships.map((r) => r.targetTaskId),
-        ...t.targetRelationships.map((r) => r.sourceTaskId),
-        ...t.subTasks.map((s) => s.id),
-        ...(t.parentId ? [t.parentId] : []),
-      ])
-      .filter((id) => !purged.has(id)),
-  );
-  if (relatedIds.size > 0) {
-    const related = await prisma.task.findMany({ where: { id: { in: [...relatedIds] } } });
-    for (const task of related) pubsub.publish('taskChanged', task);
-  }
+    await tx.task.deleteMany({ where: { id: { in: taskIds } } });
+    // Open apps and webhooks drop the deleted tasks and refresh tasks that
+    // linked to them, their parents, and their sub-tasks (now top-level
+    // through ON DELETE SET NULL).
+    for (const id of taskIds) emit('taskDeleted', { id, workspaceId });
+    if (relatedIds.length > 0) {
+      const related = await tx.task.findMany({ where: { id: { in: relatedIds } } });
+      for (const task of related) emit('taskChanged', task);
+    }
+  });
 
   const displayIds = tasks.map((t) => t.displayId);
   // No audit event can describe this (its tasks are gone), so the server log

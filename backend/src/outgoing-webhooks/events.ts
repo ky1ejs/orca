@@ -3,14 +3,15 @@ import type {
   Decision,
   Initiative,
   OutgoingWebhookDelivery,
+  Prisma,
   PrismaClient,
   Project,
   Task,
   WebhookEventType,
 } from '../__generated__/prisma/client.js';
-import type { PubSubLike } from '../context.js';
+import type { ChangeTopics } from '../pubsub.js';
 import { decisionDisplayId } from '../schema/decision-display-id.js';
-import { kickWebhookSender } from './config.js';
+import { getWebhookConfig, kickWebhookSender } from './config.js';
 
 /**
  * Payloads are thin: ids and state, not titles or bodies, so a receiver
@@ -100,40 +101,6 @@ export function eventBody(type: string, data: object, now: Date = new Date()): s
   return JSON.stringify({ type, timestamp: now.toISOString(), data });
 }
 
-/**
- * Queues one delivery of an event for every enabled webhook in the workspace
- * that subscribes to it and whose creator is still a member, so a webhook
- * never tells someone about a workspace they've left.
- */
-export async function enqueueEvent(
-  prisma: PrismaClient,
-  workspaceId: string,
-  eventType: WebhookEventType,
-  data: object | ((workspaceSlug: string) => object),
-): Promise<number> {
-  const webhooks = await prisma.outgoingWebhook.findMany({
-    where: {
-      workspaceId,
-      events: { has: eventType },
-      disabledAt: null,
-      workspace: { deletedAt: null },
-      createdBy: { memberships: { some: { workspaceId } } },
-    },
-    select: { id: true, workspace: { select: { slug: true } } },
-  });
-  if (webhooks.length === 0) return 0;
-  const type = WIRE_EVENT_NAMES[eventType];
-  const payload = eventBody(
-    type,
-    typeof data === 'function' ? data(webhooks[0].workspace.slug) : data,
-  );
-  await prisma.outgoingWebhookDelivery.createMany({
-    data: webhooks.map((webhook) => ({ webhookId: webhook.id, eventType: type, payload })),
-  });
-  kickWebhookSender();
-  return webhooks.length;
-}
-
 /** Queues a ping to one webhook. */
 export async function enqueuePing(
   prisma: PrismaClient,
@@ -150,39 +117,84 @@ export async function enqueuePing(
   return delivery;
 }
 
+type Event<K extends keyof ChangeTopics> = ChangeTopics[K][0];
+
+/** An event's data, or a function of the workspace's slug that gives it. */
+type EventData = object | ((workspaceSlug: string) => object);
+
+/** Each change topic's webhook event, workspace and payload. */
+const TOPIC_EVENTS: {
+  [K in keyof ChangeTopics]: (event: Event<K>) => [WebhookEventType, string, EventData];
+} = {
+  taskChanged: (task) => ['TASK_CHANGED', task.workspaceId, taskData(task)],
+  taskDeleted: ({ id, workspaceId }) => ['TASK_DELETED', workspaceId, { id, workspaceId }],
+  projectChanged: (project) => ['PROJECT_CHANGED', project.workspaceId, projectData(project)],
+  initiativeChanged: (initiative) => [
+    'INITIATIVE_CHANGED',
+    initiative.workspaceId,
+    initiativeData(initiative),
+  ],
+  decisionChanged: (decision) => [
+    'DECISION_CHANGED',
+    decision.workspaceId,
+    (slug) => decisionData(decision, slug),
+  ],
+  commentAdded: (comment) => ['COMMENT_ADDED', comment.workspaceId, commentData(comment)],
+};
+
+/** One change, as writeChanges (changes.ts) records it. */
+export type Change = {
+  [K in keyof ChangeTopics]: { topic: K; event: Event<K> };
+}[keyof ChangeTopics];
+
 /**
- * Turns pubsub events into queued deliveries for as long as the server runs.
- * A failure to queue is logged, never thrown into the code that published.
+ * Queues the webhook deliveries for a transaction's changes, in that
+ * transaction, so the changes and their deliveries commit together. Each
+ * change goes to every enabled webhook in its workspace that subscribes to it
+ * and whose creator is still a member, so a webhook never tells someone about
+ * a workspace they've left. Queues nothing while webhooks are off.
  */
-export function listenForWebhookEvents(prisma: PrismaClient, pubsub: PubSubLike): void {
-  const queue = (
-    workspaceId: string,
-    type: WebhookEventType,
-    data: Parameters<typeof enqueueEvent>[3],
-  ) => {
-    enqueueEvent(prisma, workspaceId, type, data).catch((err) =>
-      console.error(`webhooks:enqueue ${WIRE_EVENT_NAMES[type]} failed`, err),
-    );
-  };
-  const listen = async <T>(iterator: AsyncIterable<T>, handle: (payload: T) => void) => {
-    for await (const payload of iterator) handle(payload);
-  };
-  void listen(pubsub.subscribe('taskChanged'), (task) =>
-    queue(task.workspaceId, 'TASK_CHANGED', taskData(task)),
-  );
-  void listen(pubsub.subscribe('taskDeleted'), (task) =>
-    queue(task.workspaceId, 'TASK_DELETED', { id: task.id, workspaceId: task.workspaceId }),
-  );
-  void listen(pubsub.subscribe('projectChanged'), (project) =>
-    queue(project.workspaceId, 'PROJECT_CHANGED', projectData(project)),
-  );
-  void listen(pubsub.subscribe('initiativeChanged'), (initiative) =>
-    queue(initiative.workspaceId, 'INITIATIVE_CHANGED', initiativeData(initiative)),
-  );
-  void listen(pubsub.subscribe('decisionChanged'), (decision) =>
-    queue(decision.workspaceId, 'DECISION_CHANGED', (slug) => decisionData(decision, slug)),
-  );
-  void listen(pubsub.subscribe('commentAdded'), (comment) =>
-    queue(comment.workspaceId, 'COMMENT_ADDED', commentData(comment)),
-  );
+export async function enqueueChanges(
+  db: Prisma.TransactionClient,
+  changes: Change[],
+  now: Date = new Date(),
+): Promise<number> {
+  if (!getWebhookConfig() || changes.length === 0) return 0;
+  // One lookup per workspace and event type, however many changes share them.
+  const groups = new Map<
+    string,
+    { workspaceId: string; eventType: WebhookEventType; data: EventData[] }
+  >();
+  for (const { topic, event } of changes) {
+    const [eventType, workspaceId, data] = (
+      TOPIC_EVENTS[topic] as (event: Change['event']) => [WebhookEventType, string, EventData]
+    )(event);
+    const key = `${workspaceId}:${eventType}`;
+    const group = groups.get(key) ?? { workspaceId, eventType, data: [] };
+    group.data.push(data);
+    groups.set(key, group);
+  }
+  const rows: Prisma.OutgoingWebhookDeliveryCreateManyInput[] = [];
+  for (const { workspaceId, eventType, data } of groups.values()) {
+    const webhooks = await db.outgoingWebhook.findMany({
+      where: {
+        workspaceId,
+        events: { has: eventType },
+        disabledAt: null,
+        workspace: { deletedAt: null },
+        createdBy: { memberships: { some: { workspaceId } } },
+      },
+      select: { id: true, workspace: { select: { slug: true } } },
+    });
+    if (webhooks.length === 0) continue;
+    const type = WIRE_EVENT_NAMES[eventType];
+    const slug = webhooks[0].workspace.slug;
+    for (const item of data) {
+      const payload = eventBody(type, typeof item === 'function' ? item(slug) : item, now);
+      for (const webhook of webhooks)
+        rows.push({ webhookId: webhook.id, eventType: type, payload });
+    }
+  }
+  if (rows.length > 0) await db.outgoingWebhookDelivery.createMany({ data: rows });
+  return rows.length;
 }

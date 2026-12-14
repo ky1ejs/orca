@@ -7,7 +7,8 @@ import type {
   Initiative,
 } from './__generated__/prisma/client.js';
 
-export const pubsub = createPubSub<{
+/** What each topic carries. writeChanges (changes.ts) publishes them. */
+export type ChangeTopics = {
   taskChanged: [Task];
   /** A task was deleted (by the public API's purge). */
   taskDeleted: [{ id: string; workspaceId: string }];
@@ -16,4 +17,6 @@ export const pubsub = createPubSub<{
   decisionChanged: [Decision];
   /** A comment was added. Its subject's changed event is published too. */
   commentAdded: [Comment];
-}>();
+};
+
+export const pubsub = createPubSub<ChangeTopics>();

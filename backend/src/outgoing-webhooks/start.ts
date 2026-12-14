@@ -1,7 +1,5 @@
 import type { PrismaClient } from '../__generated__/prisma/client.js';
-import type { PubSubLike } from '../context.js';
 import { setWebhookConfig, type WebhookConfig } from './config.js';
-import { listenForWebhookEvents } from './events.js';
 import { pruneWebhookDeliveries, sendDueWebhookDeliveries } from './sender.js';
 import { createHttpTransport } from './transport.js';
 
@@ -11,16 +9,13 @@ const MAX_BUSY_WEBHOOKS = 100;
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
- * Turns pubsub events into deliveries and sends them: every 5 seconds, and
- * straight away when one is queued or a webhook's sends finish. One round
+ * Sends queued deliveries: every 5 seconds, and straight away when a change
+ * queues one or a webhook's sends finish. Changes queue their deliveries in
+ * their own transactions (writeChanges in changes.ts). One round
  * claims at a time; once it has claimed, the next can start while its sends
  * run, so a slow receiver holds up only its own deliveries.
  */
-export function startOutgoingWebhooks(
-  prisma: PrismaClient,
-  pubsub: PubSubLike,
-  config: WebhookConfig,
-): void {
+export function startOutgoingWebhooks(prisma: PrismaClient, config: WebhookConfig): void {
   const transport = createHttpTransport({ allowPrivate: config.allowPrivateUrls });
   const busyWebhookIds = new Set<string>();
   let claiming = false;
@@ -63,7 +58,6 @@ export function startOutgoingWebhooks(
   };
 
   setWebhookConfig(config, round);
-  listenForWebhookEvents(prisma, pubsub);
   setInterval(round, SEND_INTERVAL_MS).unref();
 
   const prune = () => {

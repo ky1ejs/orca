@@ -16,6 +16,7 @@ import type {
   SubscriptionResolvers,
   TaskResolvers,
 } from '../__generated__/graphql.js';
+import { writeChange } from '../changes.js';
 import type { ServerContext } from '../context.js';
 import { requireWorkspaceAccess, workspaceScopedSubscription } from '../auth/workspace.js';
 import { recordAuditEvent } from '../audit/record-event.js';
@@ -216,7 +217,7 @@ function requireOpen(decision: Decision, action: string): void {
  * locks the row until the blocked tasks change with it.
  */
 async function updateIfStatus(
-  prisma: PrismaClient,
+  context: Pick<ServerContext, 'prisma' | 'pubsub'>,
   decision: Decision,
   data: Prisma.DecisionUncheckedUpdateManyInput,
   {
@@ -230,7 +231,7 @@ async function updateIfStatus(
     alongside?: (tx: Prisma.TransactionClient) => Promise<unknown>;
   } = {},
 ): Promise<Decision> {
-  return prisma.$transaction(async (tx) => {
+  return writeChange(context, 'decisionChanged', async (tx) => {
     const { count } = await tx.decision.updateMany({
       where: { ...guard, id: decision.id, status: decision.status },
       data: { ...data, updatedAt: new Date() },
@@ -244,14 +245,13 @@ async function updateIfStatus(
   });
 }
 
-/** Publishes the change, and records it in the decision's activity. */
+/** Records a change in the decision's activity. */
 function afterChange(
   context: ServerContext,
   decision: Decision,
   action: 'CREATED' | 'UPDATED',
   changes: AuditChange[] = [],
 ): void {
-  context.pubsub.publish('decisionChanged', decision);
   if (action === 'UPDATED' && changes.length === 0) return;
   recordAuditEvent(context.prisma, {
     entityType: 'DECISION',
@@ -459,7 +459,7 @@ export const decisionResolvers = {
         input.blockedTaskIds ?? [],
       );
 
-      const decision = await context.prisma.$transaction(async (tx) => {
+      const decision = await writeChange(context, 'decisionChanged', async (tx) => {
         // The atomic increment locks the workspace row, so concurrent creates
         // get different numbers.
         const { decisionCounter } = await tx.workspace.update({
@@ -593,7 +593,7 @@ export const decisionResolvers = {
         }
       }
 
-      const decision = await updateIfStatus(context.prisma, existing, data, { blockedTasks });
+      const decision = await updateIfStatus(context, existing, data, { blockedTasks });
       afterChange(context, decision, 'UPDATED', changes);
       if (decision.deciderId !== existing.deciderId) {
         await queueDecisionEmail(context, decision.id, decision.deciderId);
@@ -623,7 +623,7 @@ export const decisionResolvers = {
       // Guarded on the decider too, so an answer can't land after the
       // decision was handed to someone else.
       const decision = await updateIfStatus(
-        context.prisma,
+        context,
         existing,
         {
           status: 'ANSWERED',
@@ -650,7 +650,7 @@ export const decisionResolvers = {
         context.userId,
       );
       requireOpen(existing, 'cancelled');
-      const decision = await updateIfStatus(context.prisma, existing, { status: 'CANCELLED' });
+      const decision = await updateIfStatus(context, existing, { status: 'CANCELLED' });
       afterChange(context, decision, 'UPDATED', change('status', existing.status, decision.status));
       return decision;
     },
@@ -663,7 +663,7 @@ export const decisionResolvers = {
       if (existing.status === 'OPEN') throw invalidInput('This decision is already open');
       const { answeredAt } = existing;
       const decision = await updateIfStatus(
-        context.prisma,
+        context,
         existing,
         {
           status: 'OPEN',
@@ -727,7 +727,7 @@ export const decisionResolvers = {
       // Guarded on the answer too, so an acknowledgement can't land on a
       // decision that was reopened and answered again in between.
       const decision = await updateIfStatus(
-        context.prisma,
+        context,
         existing,
         { acknowledgedAt: new Date(), acknowledgedById: context.userId },
         { guard: { answeredAt: existing.answeredAt } },

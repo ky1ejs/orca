@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { commentResolvers } from './comment.js';
+import { withTransactions } from '../test-support/transactions.js';
 
 const WORKSPACE = { id: 'ws1', slug: 'orca', deletedAt: null };
 const TASK = { id: 't1', workspaceId: 'ws1' };
@@ -8,7 +9,7 @@ const DECISION = { id: 'd1', workspaceId: 'ws1', number: 3 };
 
 function createMockContext() {
   return {
-    prisma: {
+    prisma: withTransactions({
       task: { findUnique: vi.fn().mockResolvedValue(TASK) },
       project: { findUnique: vi.fn().mockResolvedValue(PROJECT) },
       decision: { findUnique: vi.fn().mockResolvedValue(DECISION) },
@@ -18,7 +19,7 @@ function createMockContext() {
         create: vi.fn(({ data }) => Promise.resolve({ id: 'c1', createdAt: new Date(), ...data })),
         findMany: vi.fn().mockResolvedValue([]),
       },
-    },
+    }),
     pubsub: { publish: vi.fn() },
     loaders: { userById: { load: vi.fn().mockResolvedValue({ id: 'user1', name: 'Kyle' }) } },
     userId: 'user1',

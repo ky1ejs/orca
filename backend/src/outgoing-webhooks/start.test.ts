@@ -1,4 +1,3 @@
-import { createPubSub } from 'graphql-yoga';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { kickWebhookSender, setWebhookConfig } from './config.js';
 import { sendDueWebhookDeliveries, type SenderOptions } from './sender.js';
@@ -8,7 +7,6 @@ vi.mock('./sender.js', () => ({
   sendDueWebhookDeliveries: vi.fn(),
   pruneWebhookDeliveries: vi.fn().mockResolvedValue(0),
 }));
-vi.mock('./events.js', () => ({ listenForWebhookEvents: vi.fn() }));
 
 afterEach(() => setWebhookConfig(null));
 
@@ -24,7 +22,7 @@ describe('startOutgoingWebhooks', () => {
       options.onClaimed?.();
       return new Promise(() => {});
     });
-    startOutgoingWebhooks({} as never, createPubSub() as never, {
+    startOutgoingWebhooks({} as never, {
       signingKey: 'k'.repeat(32),
       allowPrivateUrls: false,
     });

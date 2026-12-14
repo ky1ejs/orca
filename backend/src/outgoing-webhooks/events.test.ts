@@ -1,26 +1,35 @@
-import { createPubSub } from 'graphql-yoga';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setWebhookConfig } from './config.js';
-import { enqueueEvent, eventBody, listenForWebhookEvents, taskData } from './events.js';
+import { enqueueChanges, eventBody, taskData } from './events.js';
+
+afterEach(() => setWebhookConfig(null));
 
 const NOW = new Date('2026-12-14T10:00:00Z');
 
-describe('enqueueEvent', () => {
+const CONFIG = { signingKey: 'k'.repeat(32), allowPrivateUrls: false };
+
+const mockDb = (webhooks = [{ id: 'w1', workspace: { slug: 'orca' } }]) => ({
+  outgoingWebhook: { findMany: vi.fn().mockResolvedValue(webhooks) },
+  outgoingWebhookDelivery: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
+});
+
+const comment = (id: string, workspaceId = 'ws1') =>
+  ({ id, workspaceId, body: 'hi', createdAt: NOW }) as never;
+
+describe('enqueueChanges', () => {
   it('queues one delivery per subscribed webhook whose creator is still a member', async () => {
-    const kick = vi.fn();
-    setWebhookConfig({ signingKey: 'k'.repeat(32), allowPrivateUrls: false }, kick);
-    const prisma = {
-      outgoingWebhook: {
-        findMany: vi.fn().mockResolvedValue([
-          { id: 'w1', workspace: { slug: 'orca' } },
-          { id: 'w2', workspace: { slug: 'orca' } },
-        ]),
-      },
-      outgoingWebhookDelivery: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
-    };
-    const count = await enqueueEvent(prisma as never, 'ws1', 'COMMENT_ADDED', { id: 'c1' });
+    setWebhookConfig(CONFIG);
+    const db = mockDb([
+      { id: 'w1', workspace: { slug: 'orca' } },
+      { id: 'w2', workspace: { slug: 'orca' } },
+    ]);
+    const count = await enqueueChanges(
+      db as never,
+      [{ topic: 'commentAdded', event: comment('c1') }],
+      NOW,
+    );
     expect(count).toBe(2);
-    expect(prisma.outgoingWebhook.findMany).toHaveBeenCalledWith(
+    expect(db.outgoingWebhook.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           workspaceId: 'ws1',
@@ -31,24 +40,75 @@ describe('enqueueEvent', () => {
         },
       }),
     );
-    const [{ data }] = prisma.outgoingWebhookDelivery.createMany.mock.calls[0];
+    const [{ data }] = db.outgoingWebhookDelivery.createMany.mock.calls[0];
     expect(data.map((d: { webhookId: string }) => d.webhookId)).toEqual(['w1', 'w2']);
     expect(data[0]).toMatchObject({ eventType: 'comment.added' });
     expect(JSON.parse(data[0].payload)).toMatchObject({
       type: 'comment.added',
       data: { id: 'c1' },
     });
-    expect(kick).toHaveBeenCalledOnce();
-    setWebhookConfig(null);
   });
 
   it('queues nothing when no webhook subscribes', async () => {
-    const prisma = {
-      outgoingWebhook: { findMany: vi.fn().mockResolvedValue([]) },
-      outgoingWebhookDelivery: { createMany: vi.fn() },
-    };
-    expect(await enqueueEvent(prisma as never, 'ws1', 'TASK_CHANGED', {})).toBe(0);
-    expect(prisma.outgoingWebhookDelivery.createMany).not.toHaveBeenCalled();
+    setWebhookConfig(CONFIG);
+    const db = mockDb([]);
+    expect(
+      await enqueueChanges(db as never, [{ topic: 'commentAdded', event: comment('c1') }]),
+    ).toBe(0);
+    expect(db.outgoingWebhookDelivery.createMany).not.toHaveBeenCalled();
+  });
+
+  it('looks up webhooks once per workspace and event type', async () => {
+    setWebhookConfig(CONFIG);
+    const db = mockDb();
+    const count = await enqueueChanges(db as never, [
+      { topic: 'commentAdded', event: comment('c1') },
+      { topic: 'commentAdded', event: comment('c2') },
+      { topic: 'commentAdded', event: comment('c3', 'ws2') },
+      { topic: 'taskDeleted', event: { id: 't1', workspaceId: 'ws1' } },
+    ]);
+    expect(count).toBe(4);
+    expect(db.outgoingWebhook.findMany).toHaveBeenCalledTimes(3);
+    expect(db.outgoingWebhookDelivery.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues the matching event for each change topic', async () => {
+    setWebhookConfig(CONFIG);
+    const db = mockDb();
+    const entity = { id: 'x1', workspaceId: 'ws1', number: 7 } as never;
+    const topics = [
+      'taskChanged',
+      'taskDeleted',
+      'projectChanged',
+      'initiativeChanged',
+      'decisionChanged',
+      'commentAdded',
+    ] as const;
+    expect(
+      await enqueueChanges(
+        db as never,
+        topics.map((topic) => ({ topic, event: entity })),
+      ),
+    ).toBe(6);
+    const [{ data }] = db.outgoingWebhookDelivery.createMany.mock.calls[0];
+    const rows = data as { eventType: string; payload: string }[];
+    expect(rows.map((row) => row.eventType)).toEqual([
+      'task.changed',
+      'task.deleted',
+      'project.changed',
+      'initiative.changed',
+      'decision.changed',
+      'comment.added',
+    ]);
+    expect(JSON.parse(rows[1].payload).data).toEqual({ id: 'x1', workspaceId: 'ws1' });
+  });
+
+  it('queues nothing while webhooks are off', async () => {
+    const db = mockDb();
+    expect(
+      await enqueueChanges(db as never, [{ topic: 'commentAdded', event: comment('c1') }]),
+    ).toBe(0);
+    expect(db.outgoingWebhook.findMany).not.toHaveBeenCalled();
   });
 });
 
@@ -87,41 +147,5 @@ describe('payloads', () => {
         updatedAt: NOW.toISOString(),
       },
     });
-  });
-});
-
-describe('listenForWebhookEvents', () => {
-  it('queues the matching event for each pubsub topic', async () => {
-    const prisma = {
-      outgoingWebhook: {
-        findMany: vi.fn().mockResolvedValue([{ id: 'w1', workspace: { slug: 'orca' } }]),
-      },
-      outgoingWebhookDelivery: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
-    };
-    const bus = createPubSub() as typeof import('../pubsub.js').pubsub;
-    listenForWebhookEvents(prisma as never, bus);
-    // Let each subscription start before publishing.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const entity = { id: 'x1', workspaceId: 'ws1', number: 7 };
-    bus.publish('taskChanged', entity as never);
-    bus.publish('taskDeleted', entity as never);
-    bus.publish('projectChanged', entity as never);
-    bus.publish('initiativeChanged', entity as never);
-    bus.publish('decisionChanged', entity as never);
-    bus.publish('commentAdded', entity as never);
-    await vi.waitFor(() =>
-      expect(prisma.outgoingWebhookDelivery.createMany).toHaveBeenCalledTimes(6),
-    );
-    const sent = prisma.outgoingWebhookDelivery.createMany.mock.calls.map(
-      ([{ data }]) => (data as { eventType: string }[])[0].eventType,
-    );
-    expect(sent.sort()).toEqual([
-      'comment.added',
-      'decision.changed',
-      'initiative.changed',
-      'project.changed',
-      'task.changed',
-      'task.deleted',
-    ]);
   });
 });

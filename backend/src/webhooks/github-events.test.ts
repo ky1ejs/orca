@@ -9,6 +9,7 @@ import {
   syncTaskLinkForPullRequestEvent,
 } from './github-events.js';
 import { syncPullRequestTaskLink } from './pr-task-link.js';
+import { withTransactions } from '../test-support/transactions.js';
 
 vi.mock('./pr-task-link.js', () => ({
   syncPullRequestTaskLink: vi.fn().mockResolvedValue('updated'),
@@ -16,7 +17,7 @@ vi.mock('./pr-task-link.js', () => ({
 
 // Mock prisma
 function createMockPrisma(overrides: Record<string, unknown> = {}) {
-  return {
+  return withTransactions({
     gitHubInstallation: {
       findMany: vi.fn().mockResolvedValue([
         {
@@ -53,7 +54,7 @@ function createMockPrisma(overrides: Record<string, unknown> = {}) {
       }),
     },
     ...overrides,
-  } as unknown as Parameters<typeof handlePullRequestOpenedOrEdited>[1];
+  }) as unknown as Parameters<typeof handlePullRequestOpenedOrEdited>[1];
 }
 
 function createMockPubsub() {

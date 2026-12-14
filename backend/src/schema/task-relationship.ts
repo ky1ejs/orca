@@ -11,6 +11,7 @@ import type {
   TaskRelationshipResolvers,
   TaskRelationshipDisplayType,
 } from '../__generated__/graphql.js';
+import { writeChanges } from '../changes.js';
 import { requireTaskAccess, requireWorkspaceAccess } from '../auth/workspace.js';
 import { recordAuditEvent } from '../audit/record-event.js';
 
@@ -109,17 +110,19 @@ export const taskRelationshipMutationResolvers = {
       });
     }
 
-    const relationship = await context.prisma.taskRelationship.create({
-      data: {
-        type,
-        sourceTaskId,
-        targetTaskId,
-        workspaceId: sourceTask.workspaceId,
-      },
+    const relationship = await writeChanges(context, async (tx, emit) => {
+      const created = await tx.taskRelationship.create({
+        data: {
+          type,
+          sourceTaskId,
+          targetTaskId,
+          workspaceId: sourceTask.workspaceId,
+        },
+      });
+      emit('taskChanged', sourceTask);
+      emit('taskChanged', targetTask);
+      return created;
     });
-
-    context.pubsub.publish('taskChanged', sourceTask);
-    context.pubsub.publish('taskChanged', targetTask);
 
     const sourceDisplayType = computeDisplayType(type, 'source');
     const targetDisplayType = computeDisplayType(type, 'target');
@@ -173,14 +176,13 @@ export const taskRelationshipMutationResolvers = {
       context.userId,
     );
 
-    await context.prisma.taskRelationship.delete({ where: { id: args.id } });
-
-    const targetTask = await context.prisma.task.findUnique({
-      where: { id: relationship.targetTaskId },
+    const targetTask = await writeChanges(context, async (tx, emit) => {
+      await tx.taskRelationship.delete({ where: { id: args.id } });
+      const target = await tx.task.findUnique({ where: { id: relationship.targetTaskId } });
+      emit('taskChanged', sourceTask);
+      if (target) emit('taskChanged', target);
+      return target;
     });
-
-    if (sourceTask) context.pubsub.publish('taskChanged', sourceTask);
-    if (targetTask) context.pubsub.publish('taskChanged', targetTask);
 
     const sourceDisplayType = computeDisplayType(relationship.type, 'source');
     const targetDisplayType = computeDisplayType(relationship.type, 'target');

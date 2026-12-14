@@ -6,6 +6,7 @@ import type {
   MutationResolvers,
   SubscriptionResolvers,
 } from '../__generated__/graphql.js';
+import { writeChange } from '../changes.js';
 import type { ServerContext } from '../context.js';
 import {
   requireInitiativeAccess,
@@ -25,14 +26,15 @@ export const initiativeResolvers = {
   Mutation: {
     createInitiative: async (_parent, args, context) => {
       await requireWorkspaceAccess(context.prisma, args.input.workspaceId, context.userId);
-      const initiative = await context.prisma.initiative.create({
-        data: {
-          name: args.input.name,
-          description: args.input.description,
-          workspaceId: args.input.workspaceId,
-        },
-      });
-      context.pubsub.publish('initiativeChanged', initiative);
+      const initiative = await writeChange(context, 'initiativeChanged', (tx) =>
+        tx.initiative.create({
+          data: {
+            name: args.input.name,
+            description: args.input.description,
+            workspaceId: args.input.workspaceId,
+          },
+        }),
+      );
       recordAuditEvent(context.prisma, {
         entityType: 'INITIATIVE',
         entityId: initiative.id,
@@ -62,11 +64,9 @@ export const initiativeResolvers = {
         ['name', 'description'],
       );
 
-      const initiative = await context.prisma.initiative.update({
-        where: { id: args.id },
-        data,
-      });
-      context.pubsub.publish('initiativeChanged', initiative);
+      const initiative = await writeChange(context, 'initiativeChanged', (tx) =>
+        tx.initiative.update({ where: { id: args.id }, data }),
+      );
 
       if (auditChanges.length > 0) {
         recordAuditEvent(context.prisma, {
@@ -84,11 +84,9 @@ export const initiativeResolvers = {
     },
     archiveInitiative: async (_parent, args, context) => {
       await requireInitiativeAccess(context.prisma, args.id, context.userId);
-      const initiative = await context.prisma.initiative.update({
-        where: { id: args.id },
-        data: { archivedAt: new Date() },
-      });
-      context.pubsub.publish('initiativeChanged', initiative);
+      const initiative = await writeChange(context, 'initiativeChanged', (tx) =>
+        tx.initiative.update({ where: { id: args.id }, data: { archivedAt: new Date() } }),
+      );
       recordAuditEvent(context.prisma, {
         entityType: 'INITIATIVE',
         entityId: initiative.id,

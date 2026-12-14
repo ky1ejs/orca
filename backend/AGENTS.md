@@ -101,7 +101,8 @@ src/
 ├── __generated__/prisma/      — Generated Prisma client (do not edit; see Prisma)
 ├── index.ts                   — Server entry point
 ├── context.ts                 — GraphQL context (auth, Prisma client)
-├── pubsub.ts                  — Pub/Sub for subscriptions
+├── pubsub.ts                  — Pub/Sub for subscriptions, and the change topics
+├── changes.ts                 — writeChanges: a write, its webhook deliveries in the same transaction, then pubsub
 ├── api/v1/                    — Public API for other services, authenticated with API keys (see docs/api.md)
 ├── attachments/               — Task attachment storage (S3 or a local folder) and GET /attachments/:id
 ├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
@@ -112,7 +113,7 @@ src/
 │   ├── tools/                 — MCP tools; mirror web/src/shared/hooks/mcp-tools/ (see docs/mcp.md)
 │   └── tools.manifest.json    — Tool definitions both packages' tests check against
 ├── oauth/                     — OAuth 2.1 authorization server for `/mcp` (see docs/mcp.md)
-├── outgoing-webhooks/         — Webhooks Orca calls: event queue (events.ts), sender (sender.ts), signing, URL checks, HTTP transport
+├── outgoing-webhooks/         — Webhooks Orca calls: event queue (events.ts, written by changes.ts), sender (sender.ts), signing, URL checks, HTTP transport
 ├── schema/
 │   ├── schema.graphql         — SDL schema definition (source of truth)
 │   ├── index.ts               — Schema composition
@@ -132,6 +133,7 @@ src/
 │   ├── webhook.ts             — Webhook registration (outgoing webhooks; see docs/webhooks.md)
 │   └── workspace.ts           — Workspace resolvers
 ├── scripts/                   — Seed and backfill scripts; check-database.ts (the release command's database check)
+├── test-support/              — Helpers for unit tests (a mocked Prisma client's $transaction)
 └── webhooks/                  — Incoming GitHub webhook handlers; PR task link (pr-task-link.ts) and its page (task-link-page.ts)
 ```
 
@@ -162,9 +164,9 @@ Emails go through Resend. They're on only when `RESEND_API_KEY` (a key with send
 
 ## Outgoing webhooks
 
-Members register webhooks (`schema/webhook.ts`, the `*_webhook` MCP tools) so agents hear about changes instead of polling ([decision 0020](../docs/decisions/0020-outgoing-webhooks.md), [docs/webhooks.md](../docs/webhooks.md)). `outgoing-webhooks/events.ts` subscribes to `pubsub` and, for each event, queues an `OutgoingWebhookDelivery` row with the exact JSON body for every enabled webhook in the workspace that wants it and whose creator is still a member. Pubsub is per machine, so each event is queued once, by the machine that handled the write. A new event that should reach webhooks needs a `pubsub` topic, a `WebhookEventType` value (Prisma and GraphQL) and a wire name in `WIRE_EVENT_NAMES`.
+Members register webhooks (`schema/webhook.ts`, the `*_webhook` MCP tools) so agents hear about changes instead of polling ([decision 0020](../docs/decisions/0020-outgoing-webhooks.md), [docs/webhooks.md](../docs/webhooks.md)). Every write that announces a change goes through `writeChanges` or `writeChange` (`changes.ts`), never `pubsub.publish`. It runs the write in a transaction, and `emit` records each changed row. Before the transaction commits, `enqueueChanges` (`outgoing-webhooks/events.ts`) inserts an `OutgoingWebhookDelivery` row with the exact JSON body for every enabled webhook in the workspace that wants the event and whose creator is still a member, so a committed change always has its deliveries (an outbox). After the commit it publishes each change to `pubsub` for live subscriptions and wakes the sender. A failed transaction announces nothing, and a failure to queue fails the write. Unit tests with a mocked Prisma client need `$transaction` (`test-support/transactions.ts`); with webhooks off (`setWebhookConfig(null)`, the default) nothing is queued. A new event that should reach webhooks needs a `ChangeTopics` topic (`pubsub.ts`), a `WebhookEventType` value (Prisma and GraphQL), a wire name in `WIRE_EVENT_NAMES` and an entry in `TOPIC_EVENTS`.
 
-`outgoing-webhooks/sender.ts` runs every 5 seconds and when a row is queued. Each round takes up to 4 due rows from each of the 25 webhooks with the oldest due rows and sends them all at once. One round claims at a time, and the next starts as soon as the last one has claimed, while its sends run. A round skips webhooks that are still being sent to, frees each webhook as soon as its own sends finish and starts another round for it, so slow receivers hold up only their own deliveries until more than 100 webhooks on a machine are slow at once. A round that sent anything starts another. It claims rows by pushing `nextAttemptAt` past a two-minute lease (`updateManyAndReturn` re-checks each row under its lock, so two machines never send one attempt), signs each to the Standard Webhooks spec and posts it through `transport.ts`. The transport allows https only, follows no redirects, gives up after 10 seconds and refuses to connect when the host resolves to any private or reserved address (`url-policy.ts`), so a webhook can't reach Fly's private network. A failure retries after 10 s, 30 s, 2 min, 10 min, 30 min, 2 h and 6 h (±10%), then fails. A webhook is disabled when its receiver answers 410, or when a delivery is given up 3 days after the first one was (`failingSince`) with no success since. One whose creator has left the workspace gets no new events, and is disabled if a delivery queued before they left comes up. Delivery rows are deleted after a week.
+`outgoing-webhooks/sender.ts` runs every 5 seconds and when a change commits with rows queued. Each round takes up to 4 due rows from each of the 25 webhooks with the oldest due rows and sends them all at once. One round claims at a time, and the next starts as soon as the last one has claimed, while its sends run. A round skips webhooks that are still being sent to, frees each webhook as soon as its own sends finish and starts another round for it, so slow receivers hold up only their own deliveries until more than 100 webhooks on a machine are slow at once. A round that sent anything starts another. It claims rows by pushing `nextAttemptAt` past a two-minute lease (`updateManyAndReturn` re-checks each row under its lock, so two machines never send one attempt), signs each to the Standard Webhooks spec and posts it through `transport.ts`. The transport allows https only, follows no redirects, gives up after 10 seconds and refuses to connect when the host resolves to any private or reserved address (`url-policy.ts`), so a webhook can't reach Fly's private network. A failure retries after 10 s, 30 s, 2 min, 10 min, 30 min, 2 h and 6 h (±10%), then fails. A webhook is disabled when its receiver answers 410, or when a delivery is given up 3 days after the first one was (`failingSince`) with no success since. One whose creator has left the workspace gets no new events, and is disabled if a delivery queued before they left comes up. Delivery rows are deleted after a week.
 
 Webhooks are on only when `WEBHOOK_SIGNING_KEY` (32 characters or more) is set. Each webhook's secret is an HMAC of the key, its id and its `secretVersion`, so no secret is stored; rotating bumps the version and signs with both for 24 hours. A short key turns webhooks off rather than stopping the server. `WEBHOOK_ALLOW_PRIVATE_URLS=true` allows http and private addresses for tests and local development, and is ignored in production.
 

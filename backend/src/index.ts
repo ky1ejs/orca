@@ -282,7 +282,7 @@ if (mailer) {
 
 const webhookConfig = webhookConfigFromEnv();
 if (webhookConfig) {
-  startOutgoingWebhooks(prisma, pubsub, webhookConfig);
+  startOutgoingWebhooks(prisma, webhookConfig);
   console.log(
     webhookConfig.allowPrivateUrls
       ? 'Outgoing webhooks: on, private URLs allowed (development only)'
