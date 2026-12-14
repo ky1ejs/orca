@@ -29,8 +29,9 @@ export default defineConfig(
         {
           // A change published straight to pubsub never reaches webhooks.
           selector: [
-            'CallExpression[callee.property.name="publish"]',
-            'MemberExpression[computed=true][property.value="publish"]',
+            'MemberExpression[property.name="publish"]',
+            'MemberExpression[property.value="publish"]',
+            'MemberExpression[property.quasis.0.value.cooked="publish"]',
             'ObjectPattern > Property[key.name="publish"]',
           ].join(', '),
           message:
