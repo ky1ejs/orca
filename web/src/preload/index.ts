@@ -88,6 +88,10 @@ export interface OrcaAPI {
     hasVscode: () => Promise<boolean>;
     openInVscode: (dirPath: string) => Promise<void>;
   };
+  files: {
+    /** Asks where to save `data` and writes it there. Resolves false if the user cancels. */
+    save: (suggestedName: string, data: Uint8Array) => Promise<boolean>;
+  };
   perf: {
     log: (msg: string) => void;
   };
@@ -209,6 +213,9 @@ const api: OrcaAPI = {
     openPath: (dirPath) => ipcRenderer.invoke('shell:openPath', dirPath),
     hasVscode: () => ipcRenderer.invoke('shell:hasVscode'),
     openInVscode: (dirPath) => ipcRenderer.invoke('shell:openInVscode', dirPath),
+  },
+  files: {
+    save: (suggestedName, data) => ipcRenderer.invoke('file:save', suggestedName, data),
   },
   perf: {
     log: (msg) => ipcRenderer.send('perf:log', msg),

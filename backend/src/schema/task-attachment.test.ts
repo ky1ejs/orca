@@ -90,10 +90,11 @@ describe('task attachment resolvers', () => {
         attachment: ATTACHMENT,
         contentBase64: 'AQIDBA==',
         text: null,
+        untrustedNotice: null,
       });
     });
 
-    it('returns a text file as text, without base64', async () => {
+    it('returns a text file as text marked untrusted, and its base64 for older apps', async () => {
       const log = 'feed: 0 items ✓\n';
       setAttachmentStorage(fakeStorage(new TextEncoder().encode(log)));
       const ctx = createMockContext();
@@ -105,8 +106,9 @@ describe('task attachment resolvers', () => {
       ctx.prisma.taskAttachment.findUnique.mockResolvedValue(textAttachment);
       expect(await content(ctx)).toEqual({
         attachment: textAttachment,
-        contentBase64: null,
+        contentBase64: Buffer.from(log).toString('base64'),
         text: log,
+        untrustedNotice: expect.stringContaining('untrusted input'),
       });
     });
 

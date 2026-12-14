@@ -19,8 +19,9 @@ export interface AttachmentStorage {
 const IMAGE_ATTACHMENT_MIME_TYPES = new Set(['image/png', 'image/jpeg']);
 
 /**
- * Plain text, such as an app's log. Stored as UTF-8 with no NUL byte, always
- * downloaded rather than shown inline, and returned to agents as text.
+ * Plain text, such as an app's log. Stored as UTF-8 with no control or bidi
+ * character that could mislead a terminal, always downloaded rather than shown
+ * inline, and returned to agents as text.
  */
 export const TEXT_ATTACHMENT_MIME_TYPE = 'text/plain';
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FileText, X } from 'lucide-react';
 import { fetchAttachment } from '../../graphql/client.js';
+import { getPlatform } from '../../platform/usePlatform.js';
 import { iconSize } from '../../tokens/icon-size.js';
 import { TaskSectionHeading } from './TaskSectionHeading.js';
 
@@ -123,10 +124,17 @@ function formatByteSize(bytes: number): string {
 }
 
 /**
- * Saves the file through a temporary `download` link, so it's never rendered.
- * The file comes from outside the team when the task is external.
+ * Saves the file without rendering it: the file comes from outside the team
+ * when the task is external. The desktop app asks the main process, which
+ * shows a save dialog: its page loads from file://, where a `download` link
+ * doesn't save. The browser saves through a temporary `download` link.
  */
-function saveBlob(blob: Blob, filename: string) {
+async function saveBlob(blob: Blob, filename: string): Promise<void> {
+  const platform = getPlatform();
+  if (platform.kind === 'electron') {
+    await platform.orca.files.save(filename, new Uint8Array(await blob.arrayBuffer()));
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -151,7 +159,7 @@ function AttachmentFileRow({ attachment }: { attachment: TaskAttachmentItem }) {
   const download = async () => {
     setState('downloading');
     try {
-      saveBlob(await fetchAttachment(attachment.id), attachment.filename);
+      await saveBlob(await fetchAttachment(attachment.id), attachment.filename);
       setState('idle');
     } catch {
       setState('failed');

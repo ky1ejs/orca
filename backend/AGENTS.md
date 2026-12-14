@@ -117,7 +117,7 @@ src/
 │   ├── scalars.ts             — Custom scalars (DateTime)
 │   ├── auth.ts                — Auth resolvers
 │   ├── api-key.ts             — API key management (workspace owners)
-│   ├── task-attachment.ts     — Task.attachments, taskAttachment, taskAttachmentContent (images as base64, text as text)
+│   ├── task-attachment.ts     — Task.attachments, taskAttachment, taskAttachmentContent (base64 for every file, text for text, marked untrusted)
 │   ├── task.ts                — Task CRUD
 │   ├── task-graph.ts          — taskGraph query: a task, its linked tasks and its sub-tasks, one query per edge source per hop; a new kind of link is a new EdgeSource
 │   ├── sub-task.ts            — Task.parent/subTasks, parent checks and audit (sub-tasks are Task.parentId)

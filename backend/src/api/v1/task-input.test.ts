@@ -43,8 +43,8 @@ describe('taskInputSchema', () => {
 
 describe('validateAttachments', () => {
   const png = (name = 'a.png') => new File([PNG], name, { type: 'image/png' });
-  const text = (body: BlobPart, type = 'text/plain; charset=utf-8') =>
-    new File([body], 'logs.txt', { type });
+  const text = (body: BlobPart, type = 'text/plain; charset=utf-8', name = 'logs.txt') =>
+    new File([body], name, { type });
 
   it('accepts a PNG and a JPEG and names them itself', async () => {
     expect(
@@ -70,14 +70,33 @@ describe('validateAttachments', () => {
 
   it.each([
     ['a sixth image', Array.from({ length: 6 }, () => png()), 'At most 5 image attachments'],
-    ['a second text file', [text('a'), text('b')], 'At most 1 text/plain attachment'],
+    ['a second text file', [text('a'), text('b')], 'At most 1 text file (.txt or .log)'],
   ])('refuses %s', async (_name, files, message) => {
     expect(await validateAttachments(files)).toBe(message);
   });
 
+  it('accepts a text file named .log, as Bun types it text/plain', async () => {
+    expect(
+      await validateAttachments([text('log\n', 'text/plain;charset=utf-8', 'App.LOG')]),
+    ).toMatchObject([{ mimeType: 'text/plain', filename: 'attachment-1.txt' }]);
+  });
+
+  it('keeps tab, line feed and carriage return', async () => {
+    expect(await validateAttachments([text('a\tb\r\nc\n')])).toHaveLength(1);
+  });
+
+  it('says a type comes from the filename when the file has none', async () => {
+    expect(await validateAttachments([text('log', '', 'bugreport')])).toBe(
+      "Attachment 1 isn't a type Orca accepts (its filename gives it no type). Send PNG or " +
+        'JPEG images and at most one text file with a name ending .txt or .log: Orca takes ' +
+        "each file's type from its filename, not from its Content-Type",
+    );
+  });
+
   it.each([
-    ['another type', new File([PNG], 'a.svg', { type: 'image/svg+xml' }), 'must be image/png'],
-    ['text as another type', text('log', 'text/html'), 'must be image/png'],
+    ['another type', new File([PNG], 'a.svg', { type: 'image/svg+xml' }), 'makes it image/svg+xml'],
+    ['text as another type', text('log', 'text/html'), 'makes it text/html'],
+    ['text/plain with another name', text('log', 'text/plain', 'app.conf'), 'makes it text/plain'],
     ['an empty file', new File([], 'a.png', { type: 'image/png' }), 'is empty'],
     ['an empty text file', text(''), 'is empty'],
     [
@@ -93,7 +112,13 @@ describe('validateAttachments', () => {
     ['text over 2 MB', text('x'.repeat(MAX_TEXT_ATTACHMENT_BYTES + 1)), 'over 2 MB'],
     ['text that is not UTF-8', text(new Uint8Array([0x6c, 0x6f, 0x67, 0xff])), 'not valid UTF-8'],
     ['text cut mid-character', text(new Uint8Array([0xe2, 0x9c])), 'not valid UTF-8'],
-    ['text with a NUL byte', text('a\u0000b'), 'contains a NUL byte'],
+    ['text with a NUL byte', text('a\u0000b'), 'contains U+0000 on line 1'],
+    // An OSC 8 hyperlink, then a screen clear: terminal escapes start with ESC.
+    ['a terminal escape', text('ok\n\u001b]8;;https://x.example\u001b\\hi'), 'U+001B on line 2'],
+    ['DEL', text('a\u007f'), 'contains U+007F'],
+    ['a form feed', text('a\fb'), 'contains U+000C'],
+    ['a right-to-left override', text('a\n\nfile\u202Etxt.exe'), 'U+202E on line 3'],
+    ['a bidi isolate', text('\u2066x\u2069'), 'contains U+2066'],
   ])('refuses %s', async (_name, file, message) => {
     expect(await validateAttachments([file])).toContain(message);
   });

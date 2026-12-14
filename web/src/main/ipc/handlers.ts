@@ -2,7 +2,7 @@
  * IPC handlers — thin proxies to the PTY daemon for PTY/DB/agent operations.
  * Settings, fonts, and auth stay local in Electron.
  */
-import { ipcMain, shell } from 'electron';
+import { BrowserWindow, ipcMain, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -19,6 +19,7 @@ import { DAEMON_METHODS } from '../../shared/daemon-protocol.js';
 import type { AgentLaunchOptions, TaskMetadata } from '../../shared/daemon-protocol.js';
 import { createPerfTimer } from '../../shared/perf.js';
 import { logger } from '../logger.js';
+import { saveFileWithDialog } from '../save-file.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -295,6 +296,10 @@ export function registerIpcHandlers(client: DaemonClient, connector: DaemonConne
     vscodePath = cli;
     await execFileAsync(cli, [dirPath]);
   });
+
+  ipcMain.handle(IPC_CHANNELS.FILE_SAVE, (event, suggestedName: unknown, data: unknown) =>
+    saveFileWithDialog(BrowserWindow.fromWebContents(event.sender), suggestedName, data),
+  );
 
   // ── Perf logging (fire-and-forget from renderer → main.log) ─────────
   ipcMain.on(IPC_CHANNELS.PERF_LOG, (_event, msg: string) => {

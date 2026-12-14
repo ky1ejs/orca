@@ -875,7 +875,39 @@ describe('server integration', () => {
       ]);
       expect(secondLog).toMatchObject({
         status: 400,
-        body: { error: { message: 'At most 1 text/plain attachment' } },
+        body: { error: { message: 'At most 1 text file (.txt or .log)' } },
+      });
+      // A terminal escape (ESC) in a log is refused, so it never reaches a terminal.
+      const escaped = await postTask(key, `log-3-${runId}`, { title: 'Escape' }, [
+        { ...logFile, bytes: new TextEncoder().encode('ok\n\u001b[2Jcleared\n') },
+      ]);
+      expect(escaped).toMatchObject({
+        status: 400,
+        body: {
+          error: { message: expect.stringContaining('Attachment 1 contains U+001B on line 2') },
+        },
+      });
+      // The type comes from the filename, so a log without .txt or .log is refused, saying so.
+      const unnamed = await postTask(key, `log-4-${runId}`, { title: 'No name' }, [
+        { ...logFile, filename: 'bugreport' },
+      ]);
+      expect(unnamed).toMatchObject({
+        status: 400,
+        body: {
+          error: {
+            message: expect.stringContaining("Orca takes each file's type from its filename"),
+          },
+        },
+      });
+      const tooMany = await postTask(
+        key,
+        `log-5-${runId}`,
+        { title: 'Too many' },
+        Array.from({ length: 7 }, () => ({ bytes: PNG, type: 'image/png' })),
+      );
+      expect(tooMany).toMatchObject({
+        status: 400,
+        body: { error: { message: 'At most 5 images and 1 text file' } },
       });
 
       const listed = await gql(
@@ -904,12 +936,17 @@ describe('server integration', () => {
       expect(await download.text()).toBe(log);
 
       const content = await gql(
-        `query C($id: ID!) { taskAttachmentContent(id: $id) { contentBase64 text } }`,
+        `query C($id: ID!) { taskAttachmentContent(id: $id) { contentBase64 text untrustedNotice } }`,
         authToken,
         { operationName: 'C', variables: { id: text.id } },
       );
       expect(content.body.data).toEqual({
-        taskAttachmentContent: { contentBase64: null, text: log },
+        taskAttachmentContent: {
+          // Still filled, for desktop apps that read only contentBase64.
+          contentBase64: Buffer.from(log).toString('base64'),
+          text: log,
+          untrustedNotice: expect.stringContaining('untrusted input'),
+        },
       });
 
       const mcpRes = await fetch(`http://127.0.0.1:${TEST_PORT}/mcp`, {
@@ -931,6 +968,9 @@ describe('server integration', () => {
       };
       expect(tool.result.isError).toBeUndefined();
       expect(tool.result.content[0].text).toContain("The next block is the file's text");
+      expect(tool.result.content[0].text).toContain(
+        `The whole file follows (${new TextEncoder().encode(log).length} bytes).`,
+      );
       expect(tool.result.content[0].text).toContain('This task was created by another service');
       expect(tool.result.content[1]).toEqual({ type: 'text', text: log });
     });

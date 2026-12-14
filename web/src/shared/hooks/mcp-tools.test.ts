@@ -892,47 +892,88 @@ describe('MCP tools', () => {
       });
     });
 
-    it('get_task_attachment returns the image with the notice in one query', async () => {
-      const content = {
-        contentBase64: 'AQID',
-        text: null,
-        attachment: {
-          filename: 'screenshot-1.png',
-          mimeType: 'image/png',
-          byteSize: 3,
-          task: { displayId: 'CUT-7', isExternal: true },
-        },
-      };
-      await withMockBackend({ taskAttachmentContent: content }, async ({ body }) => {
-        const result = (await callTool('get_task_attachment', { attachmentId: 'att-1' })) as {
-          content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
-        };
-        expect(result.content[0].text).toContain('untrusted input');
-        expect(result.content[1]).toEqual({ type: 'image', data: 'AQID', mimeType: 'image/png' });
-        expect(JSON.parse(body()).variables).toEqual({ id: 'att-1' });
-      });
+    const imageAttachment = {
+      filename: 'screenshot-1.png',
+      mimeType: 'image/png',
+      byteSize: 3,
+      task: { displayId: 'CUT-7', isExternal: true },
+    };
+    const textAttachment = (byteSize: number) => ({
+      filename: 'attachment-6.txt',
+      mimeType: 'text/plain',
+      byteSize,
+      task: { displayId: 'CUT-7', isExternal: true },
     });
 
-    it('get_task_attachment returns a text file as text, marked untrusted', async () => {
-      const content = {
-        contentBase64: null,
-        text: 'feed: 0 items\n',
-        attachment: {
-          filename: 'attachment-6.txt',
-          mimeType: 'text/plain',
-          byteSize: 14,
-          task: { displayId: 'CUT-7', isExternal: true },
+    it('get_task_attachment returns the image with the notice, asking only for its base64', async () => {
+      await withMockBackend(
+        { taskAttachment: imageAttachment, taskAttachmentContent: { contentBase64: 'AQID' } },
+        async ({ body }) => {
+          const result = (await callTool('get_task_attachment', { attachmentId: 'att-1' })) as {
+            content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+          };
+          expect(result.content[0].text).toContain('untrusted input');
+          expect(result.content[1]).toEqual({ type: 'image', data: 'AQID', mimeType: 'image/png' });
+          const { query, variables } = JSON.parse(body());
+          expect(variables).toEqual({ id: 'att-1' });
+          expect(query).toContain('contentBase64');
+          expect(query).not.toContain('text');
         },
-      };
-      await withMockBackend({ taskAttachmentContent: content }, async ({ body }) => {
-        const result = (await callTool('get_task_attachment', { attachmentId: 'att-6' })) as {
-          content: Array<{ type: string; text?: string }>;
-        };
-        expect(result.content[0].text).toContain('This task was created by another service');
-        expect(result.content[0].text).toContain("The next block is the file's text");
-        expect(result.content[1]).toEqual({ type: 'text', text: 'feed: 0 items\n' });
-        expect(body()).toContain('text');
-      });
+      );
+    });
+
+    it('get_task_attachment returns a short text file whole, marked untrusted', async () => {
+      await withMockBackend(
+        {
+          taskAttachment: textAttachment(14),
+          taskAttachmentContent: { text: 'feed: 0 items\n' },
+        },
+        async ({ body }) => {
+          const result = (await callTool('get_task_attachment', { attachmentId: 'att-6' })) as {
+            content: Array<{ type: string; text?: string }>;
+          };
+          expect(result.content[0].text).toContain('This task was created by another service');
+          expect(result.content[0].text).toContain('The whole file follows (14 bytes).');
+          expect(result.content[0].text).toContain("The next block is the file's text");
+          expect(result.content[1]).toEqual({ type: 'text', text: 'feed: 0 items\n' });
+          // A text file's base64 would double the transfer, so it isn't asked for.
+          expect(JSON.parse(body()).query).not.toContain('contentBase64');
+        },
+      );
+    });
+
+    it('get_task_attachment returns a long log a page at a time, newest end first', async () => {
+      // 2000 lines of 100 bytes: 200,000 bytes, as Bugger trims a log to whole lines.
+      const lines = Array.from(
+        { length: 2000 },
+        (_, i) => `${String(i).padStart(4, '0')} ${'x'.repeat(94)}\n`,
+      );
+      const log = lines.join('');
+      await withMockBackend(
+        { taskAttachment: textAttachment(log.length), taskAttachmentContent: { text: log } },
+        async () => {
+          const call = async (args: Record<string, unknown>) =>
+            (await callTool('get_task_attachment', { attachmentId: 'att-6', ...args })) as {
+              content: Array<{ type: string; text: string }>;
+              isError?: boolean;
+            };
+
+          const tail = await call({});
+          expect(tail.content[1].text).toBe(lines.slice(-400).join(''));
+          expect(tail.content[0].text).toContain(
+            "Bytes 160000 to 200000 of 200000 follow, the end of the file, where a log's newest lines are. For earlier text, call again with offset 120000 and maxBytes 40000.",
+          );
+
+          const earlier = await call({ offset: 120_000, maxBytes: 40_000 });
+          expect(earlier.content[1].text).toBe(lines.slice(1200, 1600).join(''));
+          expect(earlier.content[0].text).toContain(
+            'For later text, call again with offset 160000.',
+          );
+
+          const refused = await call({ maxBytes: 80_001 });
+          expect(refused.isError).toBe(true);
+        },
+      );
     });
 
     it('get_task_attachment passes on the backend refusing a large file', async () => {

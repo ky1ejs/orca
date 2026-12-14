@@ -117,4 +117,43 @@ describe('MCP tool GraphQL documents', () => {
     // Three levels with fields, then one level of IDs.
     expect(queries[0].match(/subTasks \{/g)).toHaveLength(4);
   });
+
+  it.each([
+    ['an image', 'image/png', 'contentBase64'],
+    ['a text file', 'text/plain', 'text'],
+  ])('get_task_attachment asks only for the field %s needs', async (_name, mimeType, field) => {
+    const queries: string[] = [];
+    const server = createMcpServer({
+      graphql: async (query) => {
+        queries.push(query);
+        return {
+          data: {
+            taskAttachment: {
+              filename: 'attachment-1',
+              mimeType,
+              byteSize: 3,
+              task: { displayId: 'CUT-1', isExternal: true },
+            },
+            taskAttachmentContent: { contentBase64: 'AQID', text: 'log' },
+          },
+        };
+      },
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    await client.connect(clientTransport);
+    const result = await client.callTool({
+      name: 'get_task_attachment',
+      arguments: { attachmentId: 'a1' },
+    });
+    await client.close();
+
+    expect(result.isError).toBeFalsy();
+    expect(queries).toHaveLength(2);
+    for (const query of queries) {
+      expect(validate(schema, parse(query)).map((e) => e.message)).toEqual([]);
+    }
+    expect(queries[1]).toMatch(new RegExp(`taskAttachmentContent\\(id: \\$id\\) \\{ ${field} \\}`));
+  });
 });

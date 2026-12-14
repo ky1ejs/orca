@@ -9,6 +9,7 @@ import { acquireIntakeSlot } from './limits.js';
 import { lockExternalUser } from './external-user-lock.js';
 import {
   MAX_ATTACHMENTS_PER_TASK,
+  TOO_MANY_ATTACHMENTS_MESSAGE,
   isValidIdempotencyKey,
   requestFingerprint,
   taskInputSchema,
@@ -132,7 +133,7 @@ async function createTask(
   const fileParts = form.getAll('attachment');
   // A cheap first check; validateAttachments counts images and text apart.
   if (fileParts.length > MAX_ATTACHMENTS_PER_TASK) {
-    return apiError(400, 'invalid_request', `At most ${MAX_ATTACHMENTS_PER_TASK} attachments`);
+    return apiError(400, 'invalid_request', TOO_MANY_ATTACHMENTS_MESSAGE);
   }
   const files: File[] = [];
   for (const [index, part] of fileParts.entries()) {
