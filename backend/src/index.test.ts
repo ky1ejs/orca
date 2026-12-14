@@ -13,6 +13,7 @@ import { requestFingerprint } from './api/v1/task-input.js';
 import { sendDueNotificationEmails } from './notifications/notification-email.js';
 import { setMailer, type EmailMessage } from './notifications/mailer.js';
 import { decisionResolvers } from './schema/decision.js';
+import { markPullRequestsChanged } from './schema/pull-requests-changed.js';
 import { createLoaders } from './loaders.js';
 import { pubsub } from './pubsub.js';
 import { fileURLToPath } from 'node:url';
@@ -1455,6 +1456,41 @@ describe('server integration', () => {
       );
       expect(mine.data!.myDecisions.map((d) => d.id)).toEqual([d1]);
 
+      // A myDecisions cursor still pages after its decision goes to another decider.
+      const added = await run<{ addMember: { invitation?: { id: string } } }>(
+        `mutation Op($input: AddMemberInput!) {
+          addMember(input: $input) { ... on InvitationCreated { invitation { id } } }
+        }`,
+        { input: { workspaceId: roomId, email: 'other@orca.local', role: 'MEMBER' } },
+      );
+      const otherToken = await loginAs('other@orca.local');
+      if (added.data!.addMember.invitation) {
+        await gql(`mutation Op($id: ID!) { acceptInvitation(id: $id) { id } }`, otherToken, {
+          operationName: 'Op',
+          variables: { id: added.data!.addMember.invitation.id },
+        });
+      }
+      const otherId = (
+        (await gql(`query Op { me { id } }`, otherToken, { operationName: 'Op' })).body as {
+          data: { me: { id: string } };
+        }
+      ).data.me.id;
+      await run(
+        `mutation Op($id: ID!, $input: UpdateDecisionInput!) { updateDecision(id: $id, input: $input) { id } }`,
+        {
+          id: d3,
+          input: { deciderId: otherId },
+        },
+      );
+      const afterHandOff = await run<{ myDecisions: Array<{ id: string }> }>(
+        `query Op($after: ID) { myDecisions(status: null, after: $after) { id } }`,
+        { after: d3 },
+      );
+      expect(afterHandOff.errors).toBeUndefined();
+      expect(afterHandOff.data!.myDecisions.map((d) => d.id)).toEqual(
+        expect.arrayContaining([d2, d1]),
+      );
+
       const byIds = await run<{ decisionsByIds: Array<{ id: string; status: string } | null> }>(
         `query Op($ids: [ID!]!) { decisionsByIds(ids: $ids) { id status } }`,
         { ids: [d3, 'not-a-decision', d1] },
@@ -1470,6 +1506,45 @@ describe('server integration', () => {
       });
       expect(tooMany.errors?.[0].message).toBe('Ask for at most 50 decisions at once');
     } finally {
+      await run(`mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });
+    }
+  });
+
+  it('records a pull request link apart from updatedAt, so ifUpdatedAt still holds', async () => {
+    type Result<T> = { data?: T; errors?: Array<{ message: string }> };
+    const run = async <T>(query: string, variables: Record<string, unknown> = {}) =>
+      (await gql(query, authToken, { operationName: 'Op', variables })).body as Result<T>;
+    const roomId = (
+      await run<{ createWorkspace: { id: string } }>(
+        `mutation Op($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }`,
+        { input: { name: 'PR link times', slug: 'pr-link-times' } },
+      )
+    ).data!.createWorkspace.id;
+    const prisma = createPrismaClient();
+    try {
+      const task = (
+        await run<{ createTask: { id: string; updatedAt: string } }>(
+          `mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id updatedAt } }`,
+          { input: { workspaceId: roomId, title: 'Gets a PR' } },
+        )
+      ).data!.createTask;
+      await markPullRequestsChanged(prisma, [task.id]);
+
+      const read = await run<{ task: { updatedAt: string; pullRequestsChangedAt: string } }>(
+        `query Op($id: ID!) { task(id: $id) { updatedAt pullRequestsChangedAt } }`,
+        { id: task.id },
+      );
+      expect(read.data!.task.updatedAt).toBe(task.updatedAt);
+      expect(Date.parse(read.data!.task.pullRequestsChangedAt)).toBeGreaterThanOrEqual(
+        Date.parse(task.updatedAt),
+      );
+      const update = await run(
+        `mutation Op($id: ID!, $input: UpdateTaskInput!) { updateTask(id: $id, input: $input) { id } }`,
+        { id: task.id, input: { title: 'Still mine', ifUpdatedAt: task.updatedAt } },
+      );
+      expect(update.errors).toBeUndefined();
+    } finally {
+      await prisma.$disconnect();
       await run(`mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });
     }
   });

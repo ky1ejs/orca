@@ -29,7 +29,12 @@ async function connect(data: Record<string, unknown>) {
   return { calls, call };
 }
 
-function task(id: string, updatedAt: string, description: string | null) {
+function task(
+  id: string,
+  updatedAt: string,
+  description: string | null,
+  pullRequestsChangedAt: string | null = null,
+) {
   return {
     id,
     displayId: id.toUpperCase(),
@@ -46,11 +51,12 @@ function task(id: string, updatedAt: string, description: string | null) {
     pullRequests: [{ number: 7 }],
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt,
+    pullRequestsChangedAt,
   };
 }
 
 const TASKS = [
-  task('t1', '2026-12-10T00:00:00.000Z', 'old description'),
+  task('t1', '2026-12-10T00:00:00.000Z', 'old description', '2026-12-14T09:30:00.000Z'),
   task('t2', '2026-12-14T09:00:00.000Z', 'a long description that ends with the latest note'),
   task('t3', '2026-12-14T10:00:00.000Z', null),
 ];
@@ -89,7 +95,18 @@ describe('list_tasks', () => {
     const tasks = JSON.parse(
       (await call('list_tasks', { projectId: 'p1', updatedSince: '2026-12-14T09:00:00Z' })).text,
     );
-    expect(tasks.map((t: { id: string }) => t.id)).toEqual(['t3']);
+    expect(tasks.map((t: { id: string }) => t.id)).toEqual(['t1', 't3']);
+  });
+
+  it('returns changedAt, counting a pull request linked after the last update', async () => {
+    const { call } = await connect({ project: { tasks: TASKS } });
+    const tasks = JSON.parse((await call('list_tasks', { projectId: 'p1', summary: true })).text);
+    expect(tasks.map((t: { changedAt: string }) => t.changedAt)).toEqual([
+      '2026-12-14T09:30:00.000Z',
+      '2026-12-14T09:00:00.000Z',
+      '2026-12-14T10:00:00.000Z',
+    ]);
+    expect(tasks[0]).not.toHaveProperty('pullRequestsChangedAt');
   });
 
   it('refuses an updatedSince that is not a time', async () => {
@@ -110,7 +127,7 @@ describe('search_tasks', () => {
       updatedSince: '2026-12-13T00:00:00Z',
     });
     const tasks = JSON.parse(result.text);
-    expect(tasks.map((t: { id: string }) => t.id)).toEqual(['t2', 't3']);
+    expect(tasks.map((t: { id: string }) => t.id)).toEqual(['t1', 't2', 't3']);
     expect(tasks[0]).not.toHaveProperty('description');
   });
 });

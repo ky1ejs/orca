@@ -300,11 +300,13 @@ function afterCursor(
 
 /**
  * One page of decisions: those matching `where`, in list order, after the
- * decision `after` (the last ID of the previous page) when given.
+ * decision `after` (the last ID of the previous page) when given. The cursor
+ * only has to be in `cursorScope`, so it outlives an answer or a new decider.
  */
 async function listDecisions(
   prisma: PrismaClient,
   where: Prisma.DecisionWhereInput,
+  cursorScope: Prisma.DecisionWhereInput,
   args: {
     status?: DecisionStatus | null;
     first?: number | null;
@@ -318,8 +320,10 @@ async function listDecisions(
     ...filterWhere(args.filter),
   ];
   if (args.after) {
-    // Only a decision this list could hold is a cursor, though it may since have left it.
-    const cursor = await prisma.decision.findFirst({ where: { AND: [where, { id: args.after }] } });
+    // Only a decision from this list's workspaces is a cursor, though it may since have left the list.
+    const cursor = await prisma.decision.findFirst({
+      where: { AND: [cursorScope, { id: args.after }] },
+    });
     const after = cursor && afterCursor(cursor, args.status);
     if (!after) throw invalidInput('`after` is not a decision this list can page from');
     scoped.push(after);
@@ -361,15 +365,17 @@ export const decisionResolvers = {
     },
     decisions: async (_parent, args, context) => {
       await requireWorkspaceAccess(context.prisma, args.workspaceId, context.userId);
-      return listDecisions(context.prisma, { workspaceId: args.workspaceId }, args);
+      const scope = { workspaceId: args.workspaceId };
+      return listDecisions(context.prisma, scope, scope, args);
     },
     myDecisions: async (_parent, args, context) => {
+      const workspaces: Prisma.DecisionWhereInput = {
+        workspace: { deletedAt: null, memberships: { some: { userId: context.userId } } },
+      };
       return listDecisions(
         context.prisma,
-        {
-          deciderId: context.userId,
-          workspace: { deletedAt: null, memberships: { some: { userId: context.userId } } },
-        },
+        { ...workspaces, deciderId: context.userId },
+        workspaces,
         args,
       );
     },

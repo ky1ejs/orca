@@ -9,7 +9,7 @@ import { extractDisplayIds } from './display-id-parser.js';
 import { fetchCombinedCheckStatus, getInstallationAccessToken } from './github-api.js';
 import { getWorkspaceSettings } from './workspace-settings.js';
 import { recordAuditEvent } from '../audit/record-event.js';
-import { touchTasks } from '../schema/touch-tasks.js';
+import { markPullRequestsChanged } from '../schema/pull-requests-changed.js';
 import { syncPullRequestTaskLink } from './pr-task-link.js';
 
 interface PullRequestPayload {
@@ -132,6 +132,12 @@ export async function handlePullRequestOpenedOrEdited(
   if (workspaces.length === 0) return;
 
   const pr = payload.pull_request;
+  // The PR row has one task, so when it names several the last one keeps it.
+  const previous = await prisma.pullRequest.findUnique({
+    where: { githubId: pr.id },
+    select: { taskId: true },
+  });
+  let linkedTaskId: string | undefined;
 
   for (const { workspaceId, slug } of workspaces) {
     const searchText = `${pr.title} ${pr.head.ref}`;
@@ -141,10 +147,6 @@ export async function handlePullRequestOpenedOrEdited(
     const settings = await getWorkspaceSettings(prisma, workspaceId);
 
     for (const task of tasks) {
-      const previous = await prisma.pullRequest.findUnique({
-        where: { githubId: pr.id },
-        select: { taskId: true },
-      });
       await prisma.pullRequest.upsert({
         where: { githubId: pr.id },
         create: {
@@ -169,9 +171,7 @@ export async function handlePullRequestOpenedOrEdited(
           taskId: task.id,
         },
       });
-      if (previous?.taskId !== task.id) {
-        await touchTasks(prisma, [task.id, previous?.taskId]);
-      }
+      linkedTaskId = task.id;
 
       if (
         settings.autoInReviewOnPrOpen &&
@@ -198,6 +198,10 @@ export async function handlePullRequestOpenedOrEdited(
         pubsub.publish('taskChanged', task);
       }
     }
+  }
+
+  if (linkedTaskId && linkedTaskId !== previous?.taskId) {
+    await markPullRequestsChanged(prisma, [linkedTaskId, previous?.taskId]);
   }
 }
 

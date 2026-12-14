@@ -10,7 +10,7 @@ import {
 import { syncPullRequestTaskLink } from '../webhooks/pr-task-link.js';
 import { configuredPublicOrigin } from '../oauth/config.js';
 import type { PrismaClient } from '../__generated__/prisma/client.js';
-import { touchTasks } from './touch-tasks.js';
+import { markPullRequestsChanged } from './pull-requests-changed.js';
 
 export const pullRequestFieldResolvers = {
   pullRequests: (parent, _args, context) => {
@@ -128,7 +128,7 @@ export const pullRequestMutationResolvers = {
       update: prData,
     });
     if (previous?.taskId !== taskId) {
-      await touchTasks(context.prisma, [taskId, previous?.taskId]);
+      await markPullRequestsChanged(context.prisma, [taskId, previous?.taskId]);
     }
 
     if (status === PullRequestStatus.OPEN) {
@@ -154,7 +154,7 @@ export const pullRequestMutationResolvers = {
     }
     await requireTaskAccess(context.prisma, pr.taskId, context.userId);
     await context.prisma.pullRequest.delete({ where: { id: args.id } });
-    await touchTasks(context.prisma, [pr.taskId]);
+    await markPullRequestsChanged(context.prisma, [pr.taskId]);
 
     if (pr.status === PullRequestStatus.OPEN) {
       const installation = await findInstallation(context.prisma, pr.workspaceId, pr.repository);

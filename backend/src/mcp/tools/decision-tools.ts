@@ -136,7 +136,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .string()
           .optional()
           .describe(
-            'The ID of the last decision of the previous page, with the same filters. It still works if that decision has since left the list.',
+            'The ID of the last decision of the previous page, with the same filters. It still works if that decision has since been answered, cancelled or handed on.',
           ),
       },
     },

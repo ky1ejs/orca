@@ -326,8 +326,10 @@ type Task {
   comments(first: Int = 50, since: DateTime): [Comment!]!
   archivedAt: DateTime
   createdAt: DateTime!
-  "When it last changed. Comments don't change it."
+  "When it last changed. Comments and pull request links don't change it."
   updatedAt: DateTime!
+  "When a pull request was last linked to or unlinked from it, if ever."
+  pullRequestsChangedAt: DateTime
 }
 
 "One key of a task's metadata."
@@ -621,7 +623,8 @@ type Query {
   A workspace's decisions, newest first (answered ones by when they were answered): at most
   `first` of them (50 by default, 200 at most). All statuses when status is left out.
   `filter` narrows the list. `after` is the ID of the last decision of the previous page; it still
-  works if that decision has since left the list, such as an open decision that was answered.
+  works if that decision has since been answered, cancelled or handed to another decider. A
+  reopened decision can't page the ANSWERED list, since it has no answer time.
   """
   decisions(
     workspaceId: ID!

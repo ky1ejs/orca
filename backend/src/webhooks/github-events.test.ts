@@ -32,8 +32,8 @@ function createMockPrisma(overrides: Record<string, unknown> = {}) {
       findMany: vi.fn().mockResolvedValue([{ id: 'task-1', status: 'IN_PROGRESS' }]),
       findUnique: vi.fn().mockResolvedValue({ id: 'task-1', status: 'IN_PROGRESS' }),
       update: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'task-1', ...data })),
-      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
+    $executeRaw: vi.fn().mockResolvedValue(1),
     pullRequest: {
       upsert: vi.fn().mockResolvedValue({}),
       findUnique: vi
@@ -132,14 +132,27 @@ describe('handlePullRequestOpenedOrEdited', () => {
   it('marks the task changed when the PR is new to it, and only then', async () => {
     const payload = createPrPayload() as Parameters<typeof handlePullRequestOpenedOrEdited>[0];
     await handlePullRequestOpenedOrEdited(payload, prisma, pubsub);
-    expect(prisma.task.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
 
     vi.mocked(prisma.pullRequest.findUnique).mockResolvedValue(null as never);
     await handlePullRequestOpenedOrEdited(payload, prisma, pubsub);
-    expect(prisma.task.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['task-1'] } },
-      data: { updatedAt: expect.any(Date) },
-    });
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), ['task-1']);
+  });
+
+  it('marks nothing when a PR naming two tasks is edited without moving', async () => {
+    const twoTasks = [
+      { id: 'task-1', status: 'IN_PROGRESS' },
+      { id: 'task-2', status: 'IN_PROGRESS' },
+    ];
+    vi.mocked(prisma.task.findMany).mockResolvedValue(twoTasks as never);
+    vi.mocked(prisma.pullRequest.findUnique).mockResolvedValue({ taskId: 'task-2' } as never);
+    await handlePullRequestOpenedOrEdited(
+      createPrPayload() as Parameters<typeof handlePullRequestOpenedOrEdited>[0],
+      prisma,
+      pubsub,
+    );
+    expect(prisma.pullRequest.upsert).toHaveBeenCalledTimes(2);
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
   });
 
   it('creates PR record and links to task', async () => {

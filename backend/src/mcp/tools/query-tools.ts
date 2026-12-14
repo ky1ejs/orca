@@ -15,7 +15,7 @@ const TASK_LIST_FIELDS = `
   labels { id name color }
   metadata { key value }
   pullRequests { number }
-  createdAt updatedAt
+  createdAt updatedAt pullRequestsChangedAt
 `;
 
 const TASK_DETAIL_FIELDS = `
@@ -75,7 +75,7 @@ const UPDATED_SINCE = z
   .string()
   .optional()
   .describe(
-    "Only tasks changed after this time (ISO 8601), such as the updatedAt of your last read. Linking or unlinking a pull request counts as a change; a comment doesn't.",
+    "Only tasks changed after this time (ISO 8601), such as the latest changedAt of your last read. A task's changedAt is its updatedAt or, if later, when a pull request was last linked to or unlinked from it; comments don't count.",
   );
 
 type TaskListItem = {
@@ -86,6 +86,7 @@ type TaskListItem = {
   labels: Array<{ id: string }>;
   metadata: Array<{ key: string; value: string }>;
   updatedAt: string;
+  pullRequestsChangedAt: string | null;
 };
 
 /** The time `updatedSince` names, or an error message. */
@@ -95,8 +96,16 @@ function parseSince(updatedSince: string | undefined): number | string | undefin
   return Number.isNaN(time) ? `updatedSince is not a time: ${updatedSince}` : time;
 }
 
+/** When the task last changed, counting pull requests linked or unlinked. */
+function changedAt(task: TaskListItem): string {
+  const { updatedAt, pullRequestsChangedAt } = task;
+  return pullRequestsChangedAt && Date.parse(pullRequestsChangedAt) > Date.parse(updatedAt)
+    ? pullRequestsChangedAt
+    : updatedAt;
+}
+
 function changedSince(task: TaskListItem, since: number | undefined): boolean {
-  return since === undefined || Date.parse(task.updatedAt) > since;
+  return since === undefined || Date.parse(changedAt(task)) > since;
 }
 
 /** A list's tasks as returned: without descriptions, or with only their ends, when asked. */
@@ -105,7 +114,9 @@ function presentTasks(
   { summary, descriptionTail }: { summary?: boolean; descriptionTail?: number },
 ) {
   return flagExternalTasks(
-    tasks.map(({ description, ...task }) => {
+    tasks.map((item) => {
+      const { description, pullRequestsChangedAt: _, ...rest } = item;
+      const task = { ...rest, changedAt: changedAt(item) };
       if (descriptionTail !== undefined) {
         return {
           ...task,
