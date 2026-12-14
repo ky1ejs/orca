@@ -150,9 +150,8 @@ describe('writeChanges in Postgres', () => {
     expect(JSON.parse(deliveries[0].payload).data).toMatchObject({ id: initiativeId });
   });
 
-  it('keeps the change when a webhook is deleted while its deliveries are queued', async () => {
-    setWebhookConfig(CONFIG);
-    const doomed = await prisma.outgoingWebhook.create({
+  const doomedWebhook = () =>
+    prisma.outgoingWebhook.create({
       data: {
         workspaceId,
         createdById: userId,
@@ -160,14 +159,19 @@ describe('writeChanges in Postgres', () => {
         events: ['INITIATIVE_CHANGED'],
       },
     });
-    const queued = await prisma.$transaction(async (tx) => {
+
+  /**
+   * Queues a rename's deliveries with `race` run between enqueueChanges'
+   * webhook lookup and its insert, as another request deleting a webhook.
+   */
+  const queueRacing = (race: () => Promise<void>) =>
+    prisma.$transaction(async (tx) => {
       const initiative = await rename('Raced')(tx);
-      // Another request deletes a webhook after the lookup, before the insert.
       const racing = {
         outgoingWebhook: {
           findMany: async (args: Parameters<typeof tx.outgoingWebhook.findMany>[0]) => {
             const found = await tx.outgoingWebhook.findMany(args);
-            await prisma.outgoingWebhook.delete({ where: { id: doomed.id } });
+            await race();
             return found;
           },
         },
@@ -177,9 +181,42 @@ describe('writeChanges in Postgres', () => {
       return enqueueChanges(racing as never, [{ topic: 'initiativeChanged', event: initiative }]);
     });
 
+  it('keeps the change when a webhook was deleted after the lookup', async () => {
+    setWebhookConfig(CONFIG);
+    const doomed = await doomedWebhook();
+
+    const queued = await queueRacing(async () => {
+      await prisma.outgoingWebhook.delete({ where: { id: doomed.id } });
+    });
+
     expect(queued).toBe(1);
     const initiative = await prisma.initiative.findUniqueOrThrow({ where: { id: initiativeId } });
     expect(initiative.name).toBe('Raced');
+    expect(await prisma.outgoingWebhookDelivery.count({ where: { webhookId } })).toBe(1);
+  });
+
+  it('waits for a deletion under way and then skips that webhook', async () => {
+    setWebhookConfig(CONFIG);
+    const doomed = await doomedWebhook();
+    let deletion: Promise<unknown> = Promise.resolve();
+
+    // The deletion holds its row lock, uncommitted, past the moment the lock
+    // is asked for. A plain SELECT would still see the row, and the insert
+    // would then fail its foreign key when the deletion commits.
+    const queued = await queueRacing(async () => {
+      let deleted = () => {};
+      const rowLocked = new Promise<void>((resolve) => (deleted = resolve));
+      deletion = prisma.$transaction(async (other) => {
+        await other.outgoingWebhook.delete({ where: { id: doomed.id } });
+        deleted();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      await rowLocked;
+    });
+    await deletion;
+
+    expect(queued).toBe(1);
+    expect(await prisma.outgoingWebhook.count({ where: { id: doomed.id } })).toBe(0);
     expect(await prisma.outgoingWebhookDelivery.count({ where: { webhookId } })).toBe(1);
   });
 

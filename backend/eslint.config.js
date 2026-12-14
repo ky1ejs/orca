@@ -28,7 +28,11 @@ export default defineConfig(
         noLooseRecords,
         {
           // A change published straight to pubsub never reaches webhooks.
-          selector: 'CallExpression[callee.property.name="publish"]',
+          selector: [
+            'CallExpression[callee.property.name="publish"]',
+            'MemberExpression[computed=true][property.value="publish"]',
+            'ObjectPattern > Property[key.name="publish"]',
+          ].join(', '),
           message:
             'Announce changes with writeChanges or writeChange (src/changes.ts), which queue their webhook deliveries in the same transaction.',
         },
