@@ -15,6 +15,7 @@ const TASK_LIST_FIELDS = `
   assignee { id name }
   labels { id name color }
   metadata { key value }
+  pullRequests { number }
   createdAt updatedAt
 `;
 
@@ -54,13 +55,69 @@ const METADATA_VALUE_FILTER = z
   .optional()
   .describe('With metadataKey: only return tasks where that key has this value');
 
+const SUMMARY = z
+  .boolean()
+  .optional()
+  .describe(
+    "Leave out each task's description, the largest part of a list. Everything else stays: status, labels, parent, metadata, pull request numbers, updatedAt.",
+  );
+
+const DESCRIPTION_TAIL = z
+  .number()
+  .int()
+  .min(1)
+  .max(20_000)
+  .optional()
+  .describe(
+    'Return only the last N characters of each description, as descriptionTail with descriptionLength, in place of description. For clients that keep state at the end of a description.',
+  );
+
+const UPDATED_SINCE = z
+  .string()
+  .optional()
+  .describe(
+    "Only tasks changed after this time (ISO 8601), such as the updatedAt of your last read. Comments don't count as a change.",
+  );
+
 type TaskListItem = {
   title: string;
+  description: string | null;
   projectId: string | null;
   status: string;
   labels: Array<{ id: string }>;
   metadata: Array<{ key: string; value: string }>;
+  updatedAt: string;
 };
+
+/** The time `updatedSince` names, or an error message. */
+function parseSince(updatedSince: string | undefined): number | string | undefined {
+  if (updatedSince === undefined) return undefined;
+  const time = Date.parse(updatedSince);
+  return Number.isNaN(time) ? `updatedSince is not a time: ${updatedSince}` : time;
+}
+
+function changedSince(task: TaskListItem, since: number | undefined): boolean {
+  return since === undefined || Date.parse(task.updatedAt) > since;
+}
+
+/** A list's tasks as returned: without descriptions, or with only their ends, when asked. */
+function presentTasks(
+  tasks: TaskListItem[],
+  { summary, descriptionTail }: { summary?: boolean; descriptionTail?: number },
+) {
+  return flagExternalTasks(
+    tasks.map(({ description, ...task }) => {
+      if (descriptionTail !== undefined) {
+        return {
+          ...task,
+          descriptionTail: description?.slice(-descriptionTail) ?? null,
+          descriptionLength: description?.length ?? 0,
+        };
+      }
+      return summary ? task : { ...task, description };
+    }),
+  );
+}
 
 function hasLabels(task: TaskListItem, labelIds: string[] | undefined): boolean {
   return labelIds?.every((id) => task.labels.some((l) => l.id === id)) ?? true;
@@ -302,7 +359,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'list_tasks',
     {
       description:
-        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status, labels and a metadata key. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored.',
+        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status, labels, a metadata key and when they last changed. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored. Use summary or descriptionTail to keep the result small.',
       inputSchema: {
         projectId: z.string().optional().describe('Project ID to list tasks from'),
         workspaceSlug: z.string().optional().describe('Workspace slug to list all tasks from'),
@@ -310,10 +367,24 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
         labelIds: LABEL_FILTER,
         metadataKey: METADATA_KEY_FILTER,
         metadataValue: METADATA_VALUE_FILTER,
+        updatedSince: UPDATED_SINCE,
+        summary: SUMMARY,
+        descriptionTail: DESCRIPTION_TAIL,
         limit: z.number().optional().describe('Maximum number of tasks to return (default 100)'),
       },
     },
-    async ({ projectId, workspaceSlug, status, labelIds, metadataKey, metadataValue, limit }) => {
+    async ({
+      projectId,
+      workspaceSlug,
+      status,
+      labelIds,
+      metadataKey,
+      metadataValue,
+      updatedSince,
+      summary,
+      descriptionTail,
+      limit,
+    }) => {
       const token = resolveToken(deps.getToken);
       if (typeof token !== 'string') return token;
 
@@ -323,6 +394,8 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
       if (metadataValue !== undefined && metadataKey === undefined) {
         return toolError('metadataValue needs metadataKey.');
       }
+      const since = parseSince(updatedSince);
+      if (typeof since === 'string') return toolError(since);
 
       let tasks: TaskListItem[];
 
@@ -357,11 +430,16 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           (t) =>
             (!status || t.status === status) &&
             hasLabels(t, labelIds) &&
-            hasMetadata(t, metadataKey, metadataValue),
+            hasMetadata(t, metadataKey, metadataValue) &&
+            changedSince(t, since),
         );
 
         return toolSuccess(
-          JSON.stringify(flagExternalTasks(tasks.slice(0, limit ?? 100)), null, 2),
+          JSON.stringify(
+            presentTasks(tasks.slice(0, limit ?? 100), { summary, descriptionTail }),
+            null,
+            2,
+          ),
         );
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
@@ -419,17 +497,32 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'search_tasks',
     {
       description:
-        'Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId, status and labels. Returns up to `limit` results (default 100).',
+        'Search tasks by title within a workspace. Performs case-insensitive substring matching. Optionally filter by projectId, status, labels and when they last changed. Returns up to `limit` results (default 100). Use summary or descriptionTail to keep the result small.',
       inputSchema: {
         workspaceSlug: z.string().describe('The workspace slug'),
         query: z.string().describe('Search term to match against task titles'),
         projectId: z.string().optional().describe('Filter to tasks in this project'),
         status: TASK_STATUS_ENUM,
         labelIds: LABEL_FILTER,
+        updatedSince: UPDATED_SINCE,
+        summary: SUMMARY,
+        descriptionTail: DESCRIPTION_TAIL,
         limit: z.number().optional().describe('Maximum number of results to return (default 100)'),
       },
     },
-    async ({ workspaceSlug, query: searchQuery, projectId, status, labelIds, limit }) => {
+    async ({
+      workspaceSlug,
+      query: searchQuery,
+      projectId,
+      status,
+      labelIds,
+      updatedSince,
+      summary,
+      descriptionTail,
+      limit,
+    }) => {
+      const since = parseSince(updatedSince);
+      if (typeof since === 'string') return toolError(since);
       const token = resolveToken(deps.getToken);
       if (typeof token !== 'string') return token;
 
@@ -448,11 +541,16 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
             t.title.toLowerCase().includes(lowerQuery) &&
             (!projectId || t.projectId === projectId) &&
             (!status || t.status === status) &&
-            hasLabels(t, labelIds),
+            hasLabels(t, labelIds) &&
+            changedSince(t, since),
         );
 
         return toolSuccess(
-          JSON.stringify(flagExternalTasks(matches.slice(0, limit ?? 100)), null, 2),
+          JSON.stringify(
+            presentTasks(matches.slice(0, limit ?? 100), { summary, descriptionTail }),
+            null,
+            2,
+          ),
         );
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);

@@ -1360,6 +1360,114 @@ describe('server integration', () => {
     }
   });
 
+  it('filters and pages decision lists', async () => {
+    type Result<T> = { data?: T; errors?: Array<{ message: string }> };
+    const run = async <T>(query: string, variables: Record<string, unknown> = {}) =>
+      (await gql(query, authToken, { operationName: 'Op', variables })).body as Result<T>;
+    const ws = await run<{ createWorkspace: { id: string } }>(
+      `mutation Op($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { id } }`,
+      { input: { name: 'Decision filters', slug: 'decision-filters' } },
+    );
+    const roomId = ws.data!.createWorkspace.id;
+    try {
+      const me = (await run<{ me: { id: string; name: string } }>(`query Op { me { id name } }`))
+        .data!.me;
+      const task = (
+        await run<{ createTask: { id: string } }>(
+          `mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id } }`,
+          { input: { workspaceId: roomId, title: 'Waits' } },
+        )
+      ).data!.createTask;
+      const create = async (input: Record<string, unknown>) =>
+        (
+          await run<{ createDecision: { id: string } }>(
+            `mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { id } }`,
+            { input: { workspaceId: roomId, deciderId: me.id, question: 'Which?', ...input } },
+          )
+        ).data!.createDecision.id;
+      const answer = async (id: string) =>
+        (
+          await run<{ answerDecision: { answeredAt: string } }>(
+            `mutation Op($id: ID!) { answerDecision(id: $id, input: { answer: "Yes" }) { answeredAt } }`,
+            { id },
+          )
+        ).data!.answerDecision.answeredAt;
+
+      const d1 = await create({
+        askerType: 'AGENT',
+        askerName: 'Pillar loop',
+        blockedTaskIds: [task.id],
+      });
+      const d2 = await create({ askerType: 'BOT', askerName: 'Other bot' });
+      const d3 = await create({});
+      const firstAnswer = await answer(d1);
+      await answer(d2);
+
+      const list = async (args: Record<string, unknown>) => {
+        const result = await run<{ decisions: Array<{ id: string }> }>(
+          `query Op($w: ID!, $status: DecisionStatus, $first: Int, $after: ID, $filter: DecisionFilter) {
+            decisions(workspaceId: $w, status: $status, first: $first, after: $after, filter: $filter) { id }
+          }`,
+          { w: roomId, ...args },
+        );
+        return result.errors ? result.errors[0].message : result.data!.decisions.map((d) => d.id);
+      };
+      expect(await list({ filter: { askerName: 'pillar LOOP' } })).toEqual([d1]);
+      expect(await list({ filter: { askerName: me.name } })).toEqual([d3]);
+      expect(await list({ filter: { blockedTaskId: task.id } })).toEqual([d1]);
+      expect(await list({ filter: { deciderId: me.id } })).toEqual([d3, d2, d1]);
+      expect(
+        await list({
+          status: 'ANSWERED',
+          filter: { askerName: 'Other bot', answeredSince: firstAnswer },
+        }),
+      ).toEqual([d2]);
+      expect(await list({ status: 'ANSWERED', filter: { answeredSince: firstAnswer } })).toEqual([
+        d2,
+      ]);
+
+      // One at a time, each page starting after the last ID of the one before.
+      const pages: string[] = [];
+      let after: string | undefined;
+      for (;;) {
+        const page = await list({ first: 1, after });
+        if (typeof page === 'string' || page.length === 0) break;
+        pages.push(...page);
+        after = page[0];
+      }
+      expect(pages).toEqual([d3, d2, d1]);
+      expect(await list({ after: 'not-a-decision' })).toBe(
+        '`after` is not a decision in this list',
+      );
+      expect(await list({ status: 'OPEN', after: d1 })).toBe(
+        '`after` is not a decision in this list',
+      );
+
+      const mine = await run<{ myDecisions: Array<{ id: string }> }>(
+        `query Op($filter: DecisionFilter) { myDecisions(status: ANSWERED, filter: $filter) { id } }`,
+        { filter: { askerName: 'Pillar loop' } },
+      );
+      expect(mine.data!.myDecisions.map((d) => d.id)).toEqual([d1]);
+
+      const byIds = await run<{ decisionsByIds: Array<{ id: string; status: string } | null> }>(
+        `query Op($ids: [ID!]!) { decisionsByIds(ids: $ids) { id status } }`,
+        { ids: [d3, 'not-a-decision', d1] },
+      );
+      expect(byIds.errors).toBeUndefined();
+      expect(byIds.data!.decisionsByIds).toEqual([
+        { id: d3, status: 'OPEN' },
+        null,
+        { id: d1, status: 'ANSWERED' },
+      ]);
+      const tooMany = await run(`query Op($ids: [ID!]!) { decisionsByIds(ids: $ids) { id } }`, {
+        ids: Array.from({ length: 51 }, () => d1),
+      });
+      expect(tooMany.errors?.[0].message).toBe('Ask for at most 50 decisions at once');
+    } finally {
+      await run(`mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, { id: roomId });
+    }
+  });
+
   it('emails the decider of a decision, in one batch, once, with retries', async () => {
     type Result<T> = { data?: T; errors?: Array<{ message: string }> };
     const run = async <T>(token: string, query: string, variables: Record<string, unknown> = {}) =>

@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createMcpServer } from '../server.js';
+import type { GraphqlResult } from './helpers.js';
+
+type Call = { query: string; variables: Record<string, unknown> };
+
+/** A client on an MCP server whose GraphQL executor records calls and returns `data`. */
+async function connect(data: Record<string, unknown>) {
+  const calls: Call[] = [];
+  const server = createMcpServer({
+    graphql: async (query, variables): Promise<GraphqlResult> => {
+      calls.push({ query, variables });
+      return { data };
+    },
+  });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(clientTransport);
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = (await client.callTool({ name, arguments: args })) as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+    };
+    return { isError: result.isError ?? false, text: result.content[0].text };
+  };
+  return { calls, call };
+}
+
+function task(id: string, updatedAt: string, description: string | null) {
+  return {
+    id,
+    displayId: id.toUpperCase(),
+    title: `Task ${id}`,
+    description,
+    status: 'TODO',
+    priority: 'NONE',
+    projectId: 'p1',
+    parentId: null,
+    isExternal: false,
+    assignee: null,
+    labels: [],
+    metadata: [],
+    pullRequests: [{ number: 7 }],
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt,
+  };
+}
+
+const TASKS = [
+  task('t1', '2026-12-10T00:00:00.000Z', 'old description'),
+  task('t2', '2026-12-14T09:00:00.000Z', 'a long description that ends with the latest note'),
+  task('t3', '2026-12-14T10:00:00.000Z', null),
+];
+
+describe('list_tasks', () => {
+  it('returns descriptions and linked PR numbers by default', async () => {
+    const { call } = await connect({ project: { tasks: TASKS } });
+    const tasks = JSON.parse((await call('list_tasks', { projectId: 'p1' })).text);
+    expect(tasks[0].description).toBe('old description');
+    expect(tasks[0].pullRequests).toEqual([{ number: 7 }]);
+  });
+
+  it('drops descriptions with summary', async () => {
+    const { call } = await connect({ project: { tasks: TASKS } });
+    const tasks = JSON.parse((await call('list_tasks', { projectId: 'p1', summary: true })).text);
+    expect(tasks.map((t: Record<string, unknown>) => 'description' in t)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(tasks[1].updatedAt).toBe('2026-12-14T09:00:00.000Z');
+  });
+
+  it('returns only the end of each description with descriptionTail', async () => {
+    const { call } = await connect({ project: { tasks: TASKS } });
+    const tasks = JSON.parse(
+      (await call('list_tasks', { projectId: 'p1', descriptionTail: 11 })).text,
+    );
+    expect(tasks[1]).toMatchObject({ descriptionTail: 'latest note', descriptionLength: 49 });
+    expect(tasks[1]).not.toHaveProperty('description');
+    expect(tasks[2]).toMatchObject({ descriptionTail: null, descriptionLength: 0 });
+  });
+
+  it('keeps only tasks changed after updatedSince', async () => {
+    const { call } = await connect({ project: { tasks: TASKS } });
+    const tasks = JSON.parse(
+      (await call('list_tasks', { projectId: 'p1', updatedSince: '2026-12-14T09:00:00Z' })).text,
+    );
+    expect(tasks.map((t: { id: string }) => t.id)).toEqual(['t3']);
+  });
+
+  it('refuses an updatedSince that is not a time', async () => {
+    const { calls, call } = await connect({ project: { tasks: TASKS } });
+    const result = await call('list_tasks', { projectId: 'p1', updatedSince: 'yesterday' });
+    expect(result).toEqual({ isError: true, text: 'updatedSince is not a time: yesterday' });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('search_tasks', () => {
+  it('takes summary and updatedSince like list_tasks', async () => {
+    const { call } = await connect({ workspace: { tasks: TASKS } });
+    const result = await call('search_tasks', {
+      workspaceSlug: 'orca',
+      query: 'task',
+      summary: true,
+      updatedSince: '2026-12-13T00:00:00Z',
+    });
+    const tasks = JSON.parse(result.text);
+    expect(tasks.map((t: { id: string }) => t.id)).toEqual(['t2', 't3']);
+    expect(tasks[0]).not.toHaveProperty('description');
+  });
+});
+
+describe('list_decisions', () => {
+  it('passes the filters and cursor, and defaults to answered decisions with answeredSince', async () => {
+    const { calls, call } = await connect({ myDecisions: [] });
+    await call('list_decisions', {
+      askerName: 'Pillar',
+      answeredSince: '2026-12-14T00:00:00Z',
+      after: 'd9',
+    });
+    expect(calls[0].variables).toMatchObject({
+      status: 'ANSWERED',
+      after: 'd9',
+      filter: { askerName: 'Pillar', answeredSince: '2026-12-14T00:00:00Z' },
+    });
+  });
+
+  it('passes workspace filters to decisions', async () => {
+    const { calls, call } = await connect({ decisions: [] });
+    await call('list_decisions', { workspaceId: 'w1', deciderId: 'u1', blockedTaskId: 't1' });
+    expect(calls[0].query).toMatch(/decisions\(workspaceId: \$workspaceId/);
+    expect(calls[0].variables).toMatchObject({
+      workspaceId: 'w1',
+      filter: { deciderId: 'u1', blockedTaskId: 't1' },
+    });
+  });
+});
+
+describe('get_decisions', () => {
+  it('returns each decision, with an error in place of one that was not found', async () => {
+    const found = { id: 'd1', displayId: 'ORCA-D1', status: 'ANSWERED', chosenOption: 'a' };
+    const { calls, call } = await connect({ decisionsByIds: [found, null] });
+    const result = await call('get_decisions', { ids: ['ORCA-D1', 'ORCA-D404'] });
+    expect(calls[0].variables).toEqual({ ids: ['ORCA-D1', 'ORCA-D404'] });
+    expect(JSON.parse(result.text)).toEqual([
+      found,
+      { id: 'ORCA-D404', error: 'Decision not found' },
+    ]);
+  });
+});

@@ -14,6 +14,8 @@ const DECISION_FIELDS = `id displayId number question background status
 const DECISION_LIST_FIELDS = `id displayId question status askedBy { type name } decider { id name }
   chosenOption answeredAt blockedTasks { id displayId } workspace { id slug } createdAt`;
 
+const DECISION_STATUS_FIELDS = 'id displayId status chosenOption answer answeredAt';
+
 const DECISION_ID = z.string().describe('The decision ID, or its display ID such as ORCA-D3');
 
 const OPTIONS = z
@@ -103,13 +105,23 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'list_decisions',
     {
       description:
-        "List decisions, newest first. With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace.",
+        "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince and blockedTaskId; askerName with answeredSince checks for new answers to your own decisions in one small call. To page, pass the last ID of one page as `after` for the next.",
       inputSchema: {
         workspaceId: z.string().optional().describe('The workspace ID'),
         status: z
           .enum(['OPEN', 'ANSWERED', 'CANCELLED', 'ALL'])
           .optional()
-          .describe('Which decisions to list (default OPEN)'),
+          .describe('Which decisions to list (default OPEN, or ANSWERED with answeredSince)'),
+        askerName: z
+          .string()
+          .optional()
+          .describe("Only decisions asked by this agent, bot or person (case doesn't matter)"),
+        deciderId: z.string().optional().describe("Only decisions with this decider's user ID"),
+        answeredSince: z
+          .string()
+          .optional()
+          .describe('Only decisions answered after this time (ISO 8601)'),
+        blockedTaskId: z.string().optional().describe('Only decisions that block this task ID'),
         first: z
           .number()
           .int()
@@ -117,26 +129,64 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .max(200)
           .optional()
           .describe('At most this many, newest first (default 50)'),
+        after: z
+          .string()
+          .optional()
+          .describe('The ID of the last decision of the previous page, with the same filters'),
       },
     },
-    async ({ workspaceId, status, first }) => {
-      const filter = status === 'ALL' ? null : (status ?? 'OPEN');
+    async ({ workspaceId, status, first, after, ...filters }) => {
+      const defaultStatus = filters.answeredSince ? 'ANSWERED' : 'OPEN';
+      const variables = {
+        status: status === 'ALL' ? null : (status ?? defaultStatus),
+        first,
+        after,
+        filter: filters,
+      };
       return workspaceId
         ? runGraphqlTool(
             deps,
             'list decisions',
-            `query Decisions($workspaceId: ID!, $status: DecisionStatus, $first: Int) { decisions(workspaceId: $workspaceId, status: $status, first: $first) { ${DECISION_LIST_FIELDS} } }`,
-            { workspaceId, status: filter, first },
+            `query Decisions($workspaceId: ID!, $status: DecisionStatus, $first: Int, $after: ID, $filter: DecisionFilter) { decisions(workspaceId: $workspaceId, status: $status, first: $first, after: $after, filter: $filter) { ${DECISION_LIST_FIELDS} } }`,
+            { workspaceId, ...variables },
             'decisions',
           )
         : runGraphqlTool(
             deps,
             'list decisions',
-            `query MyDecisions($status: DecisionStatus, $first: Int) { myDecisions(status: $status, first: $first) { ${DECISION_LIST_FIELDS} } }`,
-            { status: filter, first },
+            `query MyDecisions($status: DecisionStatus, $first: Int, $after: ID, $filter: DecisionFilter) { myDecisions(status: $status, first: $first, after: $after, filter: $filter) { ${DECISION_LIST_FIELDS} } }`,
+            variables,
             'myDecisions',
           );
     },
+  );
+
+  // ── get_decisions ─────────────────────────────────────────────────────
+  server.registerTool(
+    'get_decisions',
+    {
+      description:
+        "Check several decisions at once: each one's status, chosen option, answer and when it was answered, and nothing else. A decision that can't be found comes back with an error in its place.",
+      inputSchema: {
+        ids: z
+          .array(DECISION_ID)
+          .min(1)
+          .max(50)
+          .describe('Decision IDs or display IDs such as ORCA-D3, up to 50'),
+      },
+    },
+    async ({ ids }) =>
+      runGraphqlTool(
+        deps,
+        'get decisions',
+        `query DecisionsByIds($ids: [ID!]!) { decisionsByIds(ids: $ids) { ${DECISION_STATUS_FIELDS} } }`,
+        { ids },
+        'decisionsByIds',
+        (value) =>
+          (value as Array<unknown>).map(
+            (decision, i) => decision ?? { id: ids[i], error: 'Decision not found' },
+          ),
+      ),
   );
 
   // ── update_decision ───────────────────────────────────────────────────
