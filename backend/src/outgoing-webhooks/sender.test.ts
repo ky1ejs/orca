@@ -5,6 +5,7 @@ import {
   RETRY_DELAYS_MS,
   sendDueWebhookDeliveries,
 } from './sender.js';
+import { setWebhookConfig } from './config.js';
 import { deriveSigningSecret, signPayload } from './signing.js';
 import type { WebhookTransport } from './transport.js';
 
@@ -265,6 +266,41 @@ describe('sendDueWebhookDeliveries', () => {
     );
     expect(busyDuringSend.sort()).toEqual(['w0', 'w1', 'w2']);
     expect([...busyWebhookIds]).toEqual(['w0']);
+  });
+
+  it('frees a webhook when its own sends finish, before a slow one in the same round', async () => {
+    const { prisma, delivery } = setup();
+    prisma.outgoingWebhookDelivery.groupBy.mockResolvedValue([
+      { webhookId: 'w1' },
+      { webhookId: 'w2' },
+    ]);
+    prisma.outgoingWebhookDelivery.updateManyAndReturn.mockResolvedValue([
+      delivery,
+      { ...delivery, id: 'd2', webhookId: 'w2' },
+    ]);
+    prisma.outgoingWebhook.findMany.mockResolvedValue([
+      makeWebhook(),
+      makeWebhook({ id: 'w2', url: 'https://slow.example.com/hook' }),
+    ]);
+    const kick = vi.fn();
+    setWebhookConfig({ signingKey: KEY, allowPrivateUrls: false }, kick);
+    let answerSlow = () => {};
+    const busyWebhookIds = new Set<string>();
+    const round = sendDueWebhookDeliveries(prisma as never, {
+      signingKey: KEY,
+      transport: (request) =>
+        request.url.includes('slow')
+          ? new Promise((resolve) => (answerSlow = () => resolve({ status: 200 })))
+          : Promise.resolve({ status: 200 }),
+      now: () => NOW,
+      busyWebhookIds,
+    });
+    await vi.waitFor(() => expect([...busyWebhookIds]).toEqual(['w2']));
+    expect(kick).toHaveBeenCalledOnce();
+    answerSlow();
+    expect(await round).toEqual({ sent: 2, retrying: 0, failed: 0 });
+    expect(busyWebhookIds.size).toBe(0);
+    setWebhookConfig(null);
   });
 
   it('drops a webhook another round took while it was choosing', async () => {

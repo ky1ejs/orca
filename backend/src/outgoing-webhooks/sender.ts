@@ -4,6 +4,7 @@ import type {
   Prisma,
   PrismaClient,
 } from '../__generated__/prisma/client.js';
+import { kickWebhookSender } from './config.js';
 import { signatureHeader } from './signing.js';
 import type { WebhookTransport } from './transport.js';
 
@@ -15,9 +16,10 @@ import type { WebhookTransport } from './transport.js';
 
 /**
  * Each round takes the webhooks with the oldest due deliveries and up to a few
- * deliveries from each, then sends them all at once. Rounds can overlap, and a
- * round skips webhooks another round is still sending to, so slow receivers
- * hold up only their own deliveries.
+ * deliveries from each, then sends them all at once. Rounds can overlap, a
+ * round skips webhooks another round is still sending to, and each webhook is
+ * freed when its own sends finish, so slow receivers hold up only their own
+ * deliveries.
  */
 const WEBHOOKS_PER_ROUND = 25;
 const DELIVERIES_PER_WEBHOOK = 4;
@@ -42,7 +44,7 @@ export interface SenderOptions {
   random?: () => number;
   /**
    * Webhooks that rounds on this machine are sending to. A round skips them,
-   * adds its own while it sends, and removes them when it ends.
+   * adds its own, and removes each one when that webhook's sends are done.
    */
   busyWebhookIds?: Set<string>;
 }
@@ -70,11 +72,19 @@ export async function sendDueWebhookDeliveries(
   });
   // Another round may have taken one of these while the query ran.
   const dueWebhooks = grouped.filter(({ webhookId }) => !busy.has(webhookId));
-  for (const { webhookId } of dueWebhooks) busy.add(webhookId);
+  const owned = new Set(dueWebhooks.map((w) => w.webhookId));
+  for (const id of owned) busy.add(id);
+  // Frees a webhook as soon as its own sends finish, so a slow receiver in the
+  // same round doesn't hold it, and starts a round for what it has left.
+  const release = (webhookId: string) => {
+    if (!owned.delete(webhookId)) return;
+    busy.delete(webhookId);
+    kickWebhookSender();
+  };
   try {
-    return await sendToWebhooks(prisma, options, now, dueWhere, dueWebhooks);
+    return await sendToWebhooks(prisma, options, now, dueWhere, dueWebhooks, release);
   } finally {
-    for (const { webhookId } of dueWebhooks) busy.delete(webhookId);
+    for (const id of owned) busy.delete(id);
   }
 }
 
@@ -84,6 +94,7 @@ async function sendToWebhooks(
   now: Date,
   dueWhere: Prisma.OutgoingWebhookDeliveryWhereInput,
   dueWebhooks: { webhookId: string }[],
+  release: (webhookId: string) => void,
 ): Promise<Record<Outcome, number>> {
   const due = (
     await Promise.all(
@@ -122,27 +133,35 @@ async function sendToWebhooks(
   const isMember = new Set(memberships.map((m) => `${m.workspaceId}:${m.userId}`));
   const webhookById = new Map(webhooks.map((w) => [w.id, w]));
 
-  await Promise.all(
-    claimed.map(async (delivery) => {
-      try {
-        const webhook = webhookById.get(delivery.webhookId);
-        let outcome: Outcome;
-        if (!webhook || webhook.disabledAt) {
-          outcome = await fail(prisma, delivery.id, 'Webhook disabled', null);
-        } else if (!isMember.has(`${webhook.workspaceId}:${webhook.createdById}`)) {
-          await disableWebhook(
-            prisma,
-            webhook.id,
-            'Its creator is no longer a member of the workspace',
-          );
-          outcome = 'failed';
-        } else {
-          outcome = await attempt(prisma, options, webhook, delivery, now);
-        }
-        counts[outcome] += 1;
-      } catch (err) {
-        console.error('webhooks:send failed', err);
+  const claimedByWebhook = new Map<string, OutgoingWebhookDelivery[]>();
+  for (const d of claimed) {
+    claimedByWebhook.set(d.webhookId, [...(claimedByWebhook.get(d.webhookId) ?? []), d]);
+  }
+  const sendOne = async (delivery: OutgoingWebhookDelivery) => {
+    try {
+      const webhook = webhookById.get(delivery.webhookId);
+      let outcome: Outcome;
+      if (!webhook || webhook.disabledAt) {
+        outcome = await fail(prisma, delivery.id, 'Webhook disabled', null);
+      } else if (!isMember.has(`${webhook.workspaceId}:${webhook.createdById}`)) {
+        await disableWebhook(
+          prisma,
+          webhook.id,
+          'Its creator is no longer a member of the workspace',
+        );
+        outcome = 'failed';
+      } else {
+        outcome = await attempt(prisma, options, webhook, delivery, now);
       }
+      counts[outcome] += 1;
+    } catch (err) {
+      console.error('webhooks:send failed', err);
+    }
+  };
+  await Promise.all(
+    [...claimedByWebhook].map(async ([webhookId, deliveries]) => {
+      await Promise.all(deliveries.map(sendOne));
+      release(webhookId);
     }),
   );
   return counts;
