@@ -6,12 +6,16 @@ import { pruneWebhookDeliveries, sendDueWebhookDeliveries } from './sender.js';
 import { createHttpTransport } from './transport.js';
 
 const SEND_INTERVAL_MS = 5_000;
+/** Rounds that may run at once, each sending to different webhooks. */
+const MAX_ROUNDS = 4;
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * Turns pubsub events into deliveries and sends them: every 5 seconds, and
- * straight away when one is queued. Rounds never overlap; a queue during a
- * round, or a round that sent anything, starts another when it ends.
+ * straight away when one is queued. Up to 4 rounds run at once, each skipping
+ * webhooks another is sending to, so a slow receiver holds up only itself. A
+ * queue while all 4 run, or a round that sent anything, starts another when
+ * one ends.
  */
 export function startOutgoingWebhooks(
   prisma: PrismaClient,
@@ -19,16 +23,17 @@ export function startOutgoingWebhooks(
   config: WebhookConfig,
 ): void {
   const transport = createHttpTransport({ allowPrivate: config.allowPrivateUrls });
-  let sending = false;
+  const busyWebhookIds = new Set<string>();
+  let running = 0;
   let again = false;
   const round = () => {
-    if (sending) {
+    if (running >= MAX_ROUNDS) {
       again = true;
       return;
     }
-    sending = true;
+    running += 1;
     again = false;
-    sendDueWebhookDeliveries(prisma, { signingKey: config.signingKey, transport })
+    sendDueWebhookDeliveries(prisma, { signingKey: config.signingKey, transport, busyWebhookIds })
       .then(({ sent, retrying, failed }) => {
         if (sent + retrying + failed > 0) {
           console.log(`webhooks: sent ${sent}, retrying ${retrying}, failed ${failed}`);
@@ -39,7 +44,7 @@ export function startOutgoingWebhooks(
       })
       .catch((err) => console.error('webhooks: send round failed', err))
       .finally(() => {
-        sending = false;
+        running -= 1;
         if (again) round();
       });
   };

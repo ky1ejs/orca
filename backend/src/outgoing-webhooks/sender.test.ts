@@ -241,6 +241,52 @@ describe('sendDueWebhookDeliveries', () => {
     });
   });
 
+  it('skips webhooks another round is sending to, and frees its own when it ends', async () => {
+    const { prisma } = setup();
+    prisma.outgoingWebhookDelivery.groupBy.mockResolvedValue([
+      { webhookId: 'w1' },
+      { webhookId: 'w2' },
+    ]);
+    const busyWebhookIds = new Set(['w0']);
+    let busyDuringSend: string[] = [];
+    await sendDueWebhookDeliveries(prisma as never, {
+      signingKey: KEY,
+      transport: async () => {
+        busyDuringSend = [...busyWebhookIds];
+        return { status: 200 };
+      },
+      now: () => NOW,
+      busyWebhookIds,
+    });
+    expect(prisma.outgoingWebhookDelivery.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ webhookId: { notIn: ['w0'] } }),
+      }),
+    );
+    expect(busyDuringSend.sort()).toEqual(['w0', 'w1', 'w2']);
+    expect([...busyWebhookIds]).toEqual(['w0']);
+  });
+
+  it('drops a webhook another round took while it was choosing', async () => {
+    const { prisma } = setup();
+    const busyWebhookIds = new Set<string>();
+    prisma.outgoingWebhookDelivery.groupBy.mockImplementation(async () => {
+      busyWebhookIds.add('w1');
+      return [{ webhookId: 'w1' }];
+    });
+    const transport = vi.fn<WebhookTransport>();
+    await sendDueWebhookDeliveries(prisma as never, {
+      signingKey: KEY,
+      transport,
+      now: () => NOW,
+      busyWebhookIds,
+    });
+    expect(prisma.outgoingWebhookDelivery.findMany).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
+    // It belongs to the other round, which removes it.
+    expect([...busyWebhookIds]).toEqual(['w1']);
+  });
+
   it('does nothing when another machine claimed everything first', async () => {
     const { prisma } = setup();
     prisma.outgoingWebhookDelivery.updateManyAndReturn.mockResolvedValue([]);

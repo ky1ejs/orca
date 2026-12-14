@@ -15,8 +15,9 @@ import type { WebhookTransport } from './transport.js';
 
 /**
  * Each round takes the webhooks with the oldest due deliveries and up to a few
- * deliveries from each, then sends them all at once. A round lasts at most one
- * request's timeout, and one receiver's backlog can't hold up the others.
+ * deliveries from each, then sends them all at once. Rounds can overlap, and a
+ * round skips webhooks another round is still sending to, so slow receivers
+ * hold up only their own deliveries.
  */
 const WEBHOOKS_PER_ROUND = 25;
 const DELIVERIES_PER_WEBHOOK = 4;
@@ -39,6 +40,11 @@ export interface SenderOptions {
   now?: () => Date;
   /** Spreads retries by ±10%. Tests pass a fixed value. */
   random?: () => number;
+  /**
+   * Webhooks that rounds on this machine are sending to. A round skips them,
+   * adds its own while it sends, and removes them when it ends.
+   */
+  busyWebhookIds?: Set<string>;
 }
 
 type Outcome = 'sent' | 'retrying' | 'failed';
@@ -54,13 +60,31 @@ export async function sendDueWebhookDeliveries(
     nextAttemptAt: { lte: now },
     webhook: { disabledAt: null, workspace: { deletedAt: null } },
   };
-  const dueWebhooks = await prisma.outgoingWebhookDelivery.groupBy({
+  const busy = options.busyWebhookIds ?? new Set<string>();
+  const grouped = await prisma.outgoingWebhookDelivery.groupBy({
     by: ['webhookId'],
-    where: dueWhere,
+    where: busy.size > 0 ? { ...dueWhere, webhookId: { notIn: [...busy] } } : dueWhere,
     _min: { nextAttemptAt: true },
     orderBy: { _min: { nextAttemptAt: 'asc' } },
     take: WEBHOOKS_PER_ROUND,
   });
+  // Another round may have taken one of these while the query ran.
+  const dueWebhooks = grouped.filter(({ webhookId }) => !busy.has(webhookId));
+  for (const { webhookId } of dueWebhooks) busy.add(webhookId);
+  try {
+    return await sendToWebhooks(prisma, options, now, dueWhere, dueWebhooks);
+  } finally {
+    for (const { webhookId } of dueWebhooks) busy.delete(webhookId);
+  }
+}
+
+async function sendToWebhooks(
+  prisma: PrismaClient,
+  options: SenderOptions,
+  now: Date,
+  dueWhere: Prisma.OutgoingWebhookDeliveryWhereInput,
+  dueWebhooks: { webhookId: string }[],
+): Promise<Record<Outcome, number>> {
   const due = (
     await Promise.all(
       dueWebhooks.map(({ webhookId }) =>
