@@ -69,6 +69,15 @@
       }
     }
   },
+  "DecisionComments {\"first\":200,\"id\":\"cmxlmfqza002k7dx117h9jr9r\"}": {
+    "data": {
+      "decision": {
+        "id": "cmxlmfqza002k7dx117h9jr9r",
+        "comments": [],
+        "__typename": "Decision"
+      }
+    }
+  },
   "Initiative {\"id\":\"cmxlmfqrs000a7dx19n7qjpgj\"}": {
     "data": {
       "initiative": {
@@ -671,6 +680,24 @@
       }
     }
   },
+  "ProjectComments {\"first\":200,\"id\":\"cmxlmfqs7000e7dx127f2nx62\"}": {
+    "data": {
+      "project": {
+        "id": "cmxlmfqs7000e7dx127f2nx62",
+        "comments": [],
+        "__typename": "Project"
+      }
+    }
+  },
+  "ProjectComments {\"first\":200,\"id\":\"cmxlmfqt1000q7dx1zo144gvl\"}": {
+    "data": {
+      "project": {
+        "id": "cmxlmfqt1000q7dx1zo144gvl",
+        "comments": [],
+        "__typename": "Project"
+      }
+    }
+  },
   "Task {\"id\":\"cmxlmfqu500107dx1d29z7ue7\"}": {
     "data": {
       "task": {
@@ -1223,6 +1250,42 @@
           "name": "A project with a long name that has to wrap on a phone",
           "__typename": "Project"
         }
+      }
+    }
+  },
+  "TaskComments {\"first\":200,\"id\":\"cmxlmfqu500107dx1d29z7ue7\"}": {
+    "data": {
+      "task": {
+        "id": "cmxlmfqu500107dx1d29z7ue7",
+        "comments": [],
+        "__typename": "Task"
+      }
+    }
+  },
+  "TaskComments {\"first\":200,\"id\":\"cmxlmfqvc001c7dx1y8y3qp74\"}": {
+    "data": {
+      "task": {
+        "id": "cmxlmfqvc001c7dx1y8y3qp74",
+        "comments": [],
+        "__typename": "Task"
+      }
+    }
+  },
+  "TaskComments {\"first\":200,\"id\":\"cmxlmfqx3001s7dx14t4chtw8\"}": {
+    "data": {
+      "task": {
+        "id": "cmxlmfqx3001s7dx14t4chtw8",
+        "comments": [],
+        "__typename": "Task"
+      }
+    }
+  },
+  "TaskComments {\"first\":200,\"id\":\"cmxlmfqxz00207dx1uple6d9w\"}": {
+    "data": {
+      "task": {
+        "id": "cmxlmfqxz00207dx1uple6d9w",
+        "comments": [],
+        "__typename": "Task"
       }
     }
   },
