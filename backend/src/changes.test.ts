@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { writeChange, writeChanges } from './changes.js';
 import { createPrismaClient } from './db/create-prisma-client.js';
+import { enqueueChanges } from './outgoing-webhooks/events.js';
 import { setWebhookConfig } from './outgoing-webhooks/config.js';
 import { withTransactions } from './test-support/transactions.js';
 
@@ -26,6 +27,7 @@ describe('writeChanges', () => {
         findMany: vi.fn().mockResolvedValue([{ id: 'w1', workspace: { slug: 'orca' } }]),
       },
       outgoingWebhookDelivery: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      $queryRaw: vi.fn().mockResolvedValue([{ id: 'w1' }]),
     };
     const prisma = {
       $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => {
@@ -146,6 +148,39 @@ describe('writeChanges in Postgres', () => {
     expect(deliveries).toHaveLength(1);
     expect(deliveries[0]).toMatchObject({ eventType: 'initiative.changed', status: 'PENDING' });
     expect(JSON.parse(deliveries[0].payload).data).toMatchObject({ id: initiativeId });
+  });
+
+  it('keeps the change when a webhook is deleted while its deliveries are queued', async () => {
+    setWebhookConfig(CONFIG);
+    const doomed = await prisma.outgoingWebhook.create({
+      data: {
+        workspaceId,
+        createdById: userId,
+        url: 'https://example.com/doomed',
+        events: ['INITIATIVE_CHANGED'],
+      },
+    });
+    const queued = await prisma.$transaction(async (tx) => {
+      const initiative = await rename('Raced')(tx);
+      // Another request deletes a webhook after the lookup, before the insert.
+      const racing = {
+        outgoingWebhook: {
+          findMany: async (args: Parameters<typeof tx.outgoingWebhook.findMany>[0]) => {
+            const found = await tx.outgoingWebhook.findMany(args);
+            await prisma.outgoingWebhook.delete({ where: { id: doomed.id } });
+            return found;
+          },
+        },
+        outgoingWebhookDelivery: tx.outgoingWebhookDelivery,
+        $queryRaw: tx.$queryRaw.bind(tx),
+      };
+      return enqueueChanges(racing as never, [{ topic: 'initiativeChanged', event: initiative }]);
+    });
+
+    expect(queued).toBe(1);
+    const initiative = await prisma.initiative.findUniqueOrThrow({ where: { id: initiativeId } });
+    expect(initiative.name).toBe('Raced');
+    expect(await prisma.outgoingWebhookDelivery.count({ where: { webhookId } })).toBe(1);
   });
 
   it('leaves neither the change nor a delivery when the transaction fails after the change', async () => {

@@ -195,6 +195,19 @@ export async function enqueueChanges(
         rows.push({ webhookId: webhook.id, eventType: type, payload });
     }
   }
-  if (rows.length > 0) await db.outgoingWebhookDelivery.createMany({ data: rows });
-  return rows.length;
+  if (rows.length === 0) return 0;
+  // Lock the webhooks against deletion until this transaction ends, so one
+  // deleted since the lookup above is dropped here rather than failing the
+  // insert's foreign key, and with it the change. A deletion already under way
+  // finishes first, and the row then isn't returned.
+  const ids = [...new Set(rows.map((row) => row.webhookId))];
+  const kept = new Set(
+    (
+      await db.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "OutgoingWebhook" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR KEY SHARE`
+    ).map((webhook) => webhook.id),
+  );
+  const live = rows.filter((row) => kept.has(row.webhookId));
+  if (live.length > 0) await db.outgoingWebhookDelivery.createMany({ data: live });
+  return live.length;
 }

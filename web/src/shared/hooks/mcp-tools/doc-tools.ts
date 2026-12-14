@@ -121,7 +121,7 @@ Use a Standard Webhooks library with the webhook's \`signingSecret\`, or check i
 
 ## Delivery
 
-Answer with a 2xx status within 10 seconds; do slow work after answering. Orca doesn't follow redirects. Every change Orca saves is queued with the change itself, so a restart can't lose it, and a failed delivery is retried 7 times over about 9 hours. A webhook is disabled when its receiver answers 410, or when Orca gives up on a delivery 3 days after it first gave up on one with nothing succeeding since; \`update_webhook\` with \`enabled: true\` turns it back on. Events can arrive out of order, so compare \`updatedAt\`. \`get_webhook\` shows recent deliveries and their errors.`;
+Answer with a 2xx status within 10 seconds; do slow work after answering. Orca doesn't follow redirects. Each event is queued with the change that causes it, so a restart can't lose one, and a failed delivery is retried 7 times over about 9 hours. A webhook is disabled when its receiver answers 410, or when Orca gives up on a delivery 3 days after it first gave up on one with nothing succeeding since; \`update_webhook\` with \`enabled: true\` turns it back on. Events can arrive out of order, so compare \`updatedAt\`. \`get_webhook\` shows recent deliveries and their errors.`;
 
 const ENVIRONMENT_DOC = `# Environment Variables
 

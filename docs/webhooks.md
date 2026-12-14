@@ -70,7 +70,7 @@ After `rotateWebhookSecret` the header carries two signatures for 24 hours, one 
 - Answer with a 2xx status within 10 seconds. Do slow work after answering. Orca reads only the status, and doesn't follow redirects.
 - A failed request is tried again after about 10 seconds, 30 seconds, 2 minutes, 10 minutes, 30 minutes, 2 hours and 6 hours, then given up. A retry has the same `webhook-id`, so use it to drop a request you've already handled.
 - Orca disables a webhook when the receiver answers `410 Gone`, or when it gives up on a delivery (after all its retries) 3 days or more after it first gave up on one, with nothing succeeding in between. `failingSince` shows when it first gave up. `updateWebhook` with `enabled: true` (or `update_webhook`) turns it back on. Requests queued while it was disabled aren't sent.
-- Every change Orca saves is sent: its requests are queued in the same database write as the change, so a restart or deploy can't lose one.
+- Each event is queued in the same database write as the change that causes it, so a restart or deploy can't lose one.
 - Requests can arrive out of order. Compare `updatedAt`, or fetch the item, rather than trusting arrival order.
 - `get_webhook` (or `Webhook.deliveries`) shows the last week of requests, each with its attempts, last status and error.
 

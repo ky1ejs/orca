@@ -11,6 +11,8 @@ const CONFIG = { signingKey: 'k'.repeat(32), allowPrivateUrls: false };
 const mockDb = (webhooks = [{ id: 'w1', workspace: { slug: 'orca' } }]) => ({
   outgoingWebhook: { findMany: vi.fn().mockResolvedValue(webhooks) },
   outgoingWebhookDelivery: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
+  // The lock finds every webhook the lookup did unless a test says otherwise.
+  $queryRaw: vi.fn().mockResolvedValue(webhooks.map(({ id }) => ({ id }))),
 });
 
 const comment = (id: string, workspaceId = 'ws1') =>
@@ -52,6 +54,30 @@ describe('enqueueChanges', () => {
   it('queues nothing when no webhook subscribes', async () => {
     setWebhookConfig(CONFIG);
     const db = mockDb([]);
+    expect(
+      await enqueueChanges(db as never, [{ topic: 'commentAdded', event: comment('c1') }]),
+    ).toBe(0);
+    expect(db.outgoingWebhookDelivery.createMany).not.toHaveBeenCalled();
+  });
+
+  it('drops a webhook deleted between the lookup and the insert', async () => {
+    setWebhookConfig(CONFIG);
+    const db = mockDb([
+      { id: 'w1', workspace: { slug: 'orca' } },
+      { id: 'w2', workspace: { slug: 'orca' } },
+    ]);
+    db.$queryRaw.mockResolvedValue([{ id: 'w2' }]);
+    expect(
+      await enqueueChanges(db as never, [{ topic: 'commentAdded', event: comment('c1') }]),
+    ).toBe(1);
+    const [{ data }] = db.outgoingWebhookDelivery.createMany.mock.calls[0];
+    expect(data.map((d: { webhookId: string }) => d.webhookId)).toEqual(['w2']);
+  });
+
+  it('inserts nothing when every webhook was deleted meanwhile', async () => {
+    setWebhookConfig(CONFIG);
+    const db = mockDb();
+    db.$queryRaw.mockResolvedValue([]);
     expect(
       await enqueueChanges(db as never, [{ topic: 'commentAdded', event: comment('c1') }]),
     ).toBe(0);
