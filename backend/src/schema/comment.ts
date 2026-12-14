@@ -59,6 +59,7 @@ export const commentResolvers = {
           data: { ...data, workspaceId: task.workspaceId, taskId: task.id },
         });
         context.pubsub.publish('taskChanged', task);
+        context.pubsub.publish('commentAdded', comment);
         return comment;
       }
       if (input.projectId) {
@@ -71,6 +72,7 @@ export const commentResolvers = {
           data: { ...data, workspaceId: project.workspaceId, projectId: project.id },
         });
         context.pubsub.publish('projectChanged', project);
+        context.pubsub.publish('commentAdded', comment);
         return comment;
       }
       const { decision } = await requireDecisionAccess(
@@ -82,6 +84,7 @@ export const commentResolvers = {
         data: { ...data, workspaceId: decision.workspaceId, decisionId: decision.id },
       });
       context.pubsub.publish('decisionChanged', decision);
+      context.pubsub.publish('commentAdded', comment);
       return comment;
     },
   } satisfies Pick<MutationResolvers, 'addComment'>,

@@ -30,6 +30,8 @@ import {
   createPublicApiHandler,
 } from './api/v1/handler.js';
 import { sweepStaleIdempotencyKeys } from './api/v1/idempotency-sweep.js';
+import { webhookConfigFromEnv } from './outgoing-webhooks/config.js';
+import { startOutgoingWebhooks } from './outgoing-webhooks/start.js';
 
 assertPublicUrlConfigured();
 
@@ -276,6 +278,18 @@ if (mailer) {
   console.log('Notification emails: on');
 } else {
   console.log('Notification emails are off; set RESEND_API_KEY and EMAIL_FROM to turn them on');
+}
+
+const webhookConfig = webhookConfigFromEnv();
+if (webhookConfig) {
+  startOutgoingWebhooks(prisma, pubsub, webhookConfig);
+  console.log(
+    webhookConfig.allowPrivateUrls
+      ? 'Outgoing webhooks: on, private URLs allowed (development only)'
+      : 'Outgoing webhooks: on',
+  );
+} else {
+  console.log('Outgoing webhooks are off; set WEBHOOK_SIGNING_KEY to turn them on');
 }
 
 export { server };

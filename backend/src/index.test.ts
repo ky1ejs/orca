@@ -16,6 +16,7 @@ import { decisionResolvers } from './schema/decision.js';
 import { markPullRequestsChanged } from './schema/pull-requests-changed.js';
 import { createLoaders } from './loaders.js';
 import { pubsub } from './pubsub.js';
+import { signPayload } from './outgoing-webhooks/signing.js';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -31,6 +32,7 @@ import type {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_PORT = 4444;
 const TEST_JWT_SECRET = 'test-jwt-secret-for-integration-tests';
+const TEST_WEBHOOK_SIGNING_KEY = 'test-webhook-signing-key-0123456789abcdef';
 let serverProcess: ChildProcess;
 let authToken: string;
 let workspaceId: string;
@@ -102,6 +104,9 @@ describe('server integration', () => {
           PORT: String(TEST_PORT),
           JWT_SECRET: TEST_JWT_SECRET,
           ATTACHMENT_STORAGE_DIR: attachmentStorageDir,
+          WEBHOOK_SIGNING_KEY: TEST_WEBHOOK_SIGNING_KEY,
+          // The test receiver listens on localhost over http.
+          WEBHOOK_ALLOW_PRIVATE_URLS: 'true',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -190,6 +195,133 @@ describe('server integration', () => {
     expect(errors).toBeDefined();
     expect(errors[0].message).toContain('Missing or invalid authentication');
   });
+
+  it('calls a registered webhook with signed requests when a task changes or gets a comment', async () => {
+    type Received = { headers: Record<string, string>; body: string };
+    const received: Received[] = [];
+    const receiver = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () => {
+        received.push({ headers: req.headers as Record<string, string>, body });
+        res.writeHead(204).end();
+      });
+    });
+    await new Promise<void>((done) => receiver.listen(0, '127.0.0.1', done));
+    const port = (receiver.address() as { port: number }).port;
+    const waitFor = async (type: string) => {
+      for (let i = 0; i < 100; i++) {
+        const hit = received.find((r) => JSON.parse(r.body).type === type);
+        if (hit) return hit;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw new Error(`No ${type} request arrived`);
+    };
+    const webhookFields = 'id url events signingSecret';
+    let webhookId = '';
+    try {
+      const created = await gql(
+        `mutation C($input: CreateWebhookInput!) { createWebhook(input: $input) { ${webhookFields} } }`,
+        authToken,
+        {
+          operationName: 'C',
+          variables: {
+            input: {
+              workspaceId,
+              url: `http://127.0.0.1:${port}/hook`,
+              events: ['TASK_CHANGED', 'COMMENT_ADDED'],
+              description: 'integration test',
+            },
+          },
+        },
+      );
+      expect(created.body.errors).toBeUndefined();
+      const webhook = (
+        created.body.data as { createWebhook: { id: string; signingSecret: string } }
+      ).createWebhook;
+      webhookId = webhook.id;
+      expect(webhook.signingSecret).toMatch(/^whsec_/);
+
+      const ping = await waitFor('webhook.ping');
+      expect(JSON.parse(ping.body).data).toEqual({ webhookId, workspaceId });
+
+      const task = await gql(
+        `mutation T($input: CreateTaskInput!) { createTask(input: $input) { id displayId } }`,
+        authToken,
+        { operationName: 'T', variables: { input: { workspaceId, title: 'Webhook me' } } },
+      );
+      const { id: taskId, displayId } = (
+        task.body.data as { createTask: { id: string; displayId: string } }
+      ).createTask;
+      const changed = await waitFor('task.changed');
+      const payload = JSON.parse(changed.body);
+      expect(payload.data).toMatchObject({ id: taskId, displayId, workspaceId, status: 'TODO' });
+      expect(payload.data.title).toBeUndefined();
+      expect(changed.headers['webhook-signature']).toBe(
+        signPayload(
+          webhook.signingSecret,
+          changed.headers['webhook-id'],
+          Number(changed.headers['webhook-timestamp']),
+          changed.body,
+        ),
+      );
+
+      await gql(
+        `mutation A($input: AddCommentInput!) { addComment(input: $input) { id } }`,
+        authToken,
+        { operationName: 'A', variables: { input: { taskId, body: 'hello' } } },
+      );
+      const comment = JSON.parse((await waitFor('comment.added')).body);
+      expect(comment.data).toMatchObject({ taskId, workspaceId });
+      expect(comment.data.body).toBeUndefined();
+
+      // Another member can't see the webhook, and only its creator reads the secret.
+      const otherLogin = await gql(
+        `mutation L { login(email: "other@orca.local", password: "test-password") { token } }`,
+        undefined,
+        { operationName: 'L' },
+      );
+      const otherToken = (otherLogin.body.data as { login: { token: string } }).login.token;
+      const otherView = await gql(`query W($id: ID!) { webhook(id: $id) { id } }`, otherToken, {
+        operationName: 'W',
+        variables: { id: webhookId },
+      });
+      expect((otherView.body.data as { webhook: unknown }).webhook).toBeNull();
+
+      // The receiver answered each one, so every delivery is recorded as sent.
+      const deliveries = async () => {
+        const res = await gql(
+          `query W($id: ID!) { webhook(id: $id) { deliveries { eventType status } } }`,
+          authToken,
+          { operationName: 'W', variables: { id: webhookId } },
+        );
+        return (
+          res.body.data as { webhook: { deliveries: Array<{ eventType: string; status: string }> } }
+        ).webhook.deliveries;
+      };
+      let recorded = await deliveries();
+      for (let i = 0; i < 50 && recorded.some((d) => d.status !== 'SUCCEEDED'); i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        recorded = await deliveries();
+      }
+      // The comment also sends its task's task.changed.
+      expect(recorded.map((d) => d.eventType).sort()).toEqual([
+        'comment.added',
+        'task.changed',
+        'task.changed',
+        'webhook.ping',
+      ]);
+      expect(recorded.every((d) => d.status === 'SUCCEEDED')).toBe(true);
+    } finally {
+      if (webhookId) {
+        await gql(`mutation D($id: ID!) { deleteWebhook(id: $id) }`, authToken, {
+          operationName: 'D',
+          variables: { id: webhookId },
+        });
+      }
+      receiver.close();
+    }
+  }, 30_000);
 
   it('lists workspaces', async () => {
     const { body } = await gql('{ workspaces { id name slug } }', authToken);

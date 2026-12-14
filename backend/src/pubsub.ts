@@ -1,5 +1,11 @@
 import { createPubSub } from 'graphql-yoga';
-import type { Decision, Task, Project, Initiative } from './__generated__/prisma/client.js';
+import type {
+  Comment,
+  Decision,
+  Task,
+  Project,
+  Initiative,
+} from './__generated__/prisma/client.js';
 
 export const pubsub = createPubSub<{
   taskChanged: [Task];
@@ -8,4 +14,6 @@ export const pubsub = createPubSub<{
   projectChanged: [Project];
   initiativeChanged: [Initiative];
   decisionChanged: [Decision];
+  /** A comment was added. Its subject's changed event is published too. */
+  commentAdded: [Comment];
 }>();

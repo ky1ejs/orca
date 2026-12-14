@@ -29,7 +29,7 @@ const addComment = (ctx: ReturnType<typeof createMockContext>, input: object) =>
   commentResolvers.Mutation.addComment({} as never, { input } as never, ctx as never);
 
 describe('addComment', () => {
-  it('adds a trimmed comment to a task as the caller, with its label, and publishes the task', async () => {
+  it('adds a trimmed comment to a task as the caller, with its label, and publishes the task and the comment', async () => {
     const ctx = createMockContext();
     const comment = await addComment(ctx, {
       taskId: 't1',
@@ -47,6 +47,7 @@ describe('addComment', () => {
     });
     expect(comment).toMatchObject({ body: 'step 2 done' });
     expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', TASK);
+    expect(ctx.pubsub.publish).toHaveBeenCalledWith('commentAdded', comment);
   });
 
   it('adds a comment to a project', async () => {

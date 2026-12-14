@@ -19,6 +19,7 @@ cp .env.example .env
 # PUBLIC_URL: origin used in OAuth metadata. Required when NODE_ENV=production;
 # optional locally (defaults to the request's host)
 # RESEND_API_KEY, EMAIL_FROM, ORCA_APP_URL: notification emails (optional, see below)
+# WEBHOOK_SIGNING_KEY, WEBHOOK_ALLOW_PRIVATE_URLS: outgoing webhooks (optional, see below)
 
 # 4. Generate Prisma client
 bun run db:generate
@@ -111,6 +112,7 @@ src/
 │   ├── tools/                 — MCP tools; mirror web/src/shared/hooks/mcp-tools/ (see docs/mcp.md)
 │   └── tools.manifest.json    — Tool definitions both packages' tests check against
 ├── oauth/                     — OAuth 2.1 authorization server for `/mcp` (see docs/mcp.md)
+├── outgoing-webhooks/         — Webhooks Orca calls: event queue (events.ts), sender (sender.ts), signing, URL checks, HTTP transport
 ├── schema/
 │   ├── schema.graphql         — SDL schema definition (source of truth)
 │   ├── index.ts               — Schema composition
@@ -127,9 +129,10 @@ src/
 │   ├── pull-request.ts        — PR resolvers
 │   ├── membership.ts          — Workspace membership
 │   ├── notification-settings.ts — The signed-in user's notification settings
+│   ├── webhook.ts             — Webhook registration (outgoing webhooks; see docs/webhooks.md)
 │   └── workspace.ts           — Workspace resolvers
 ├── scripts/                   — Seed and backfill scripts; check-database.ts (the release command's database check)
-└── webhooks/                  — GitHub webhook handlers; PR task link (pr-task-link.ts) and its page (task-link-page.ts)
+└── webhooks/                  — Incoming GitHub webhook handlers; PR task link (pr-task-link.ts) and its page (task-link-page.ts)
 ```
 
 ## Testing
@@ -156,6 +159,14 @@ A person doing this to themselves in the app queues none. A write through the re
 A sender in `index.ts` runs every 30 seconds. A user's rows wait until none has arrived for two minutes, or the oldest has waited ten, so a burst, such as an agent raising several decisions, arrives as one email. The sender then takes all that user's rows in a short transaction (a Postgres advisory lock keeps two machines from taking the same rows) and marks them processed. After the transaction it sends one plain-text email listing every decision still open and theirs to answer, then every task still assigned to them and not done, cancelled or archived. A failed send puts the rows back with a retry delay that doubles each time, from one minute, up to 5 tries. If the process stops during a round, the emails that round hadn't sent yet are lost rather than sent twice. Each send carries an `Idempotency-Key` built from its rows and content, so when a send Resend had accepted times out and is retried, Resend drops the copy. Processed rows are deleted after a week. Users turn emails off with `Query.notificationSettings` / `updateNotificationSettings` (web settings, Notifications tab).
 
 Emails go through Resend. They're on only when `RESEND_API_KEY` (a key with sending access only, limited to the sending domain) and `EMAIL_FROM` (an address on a domain verified in Resend, such as `Orca <orca@mail.example.com>`) are both set. `ORCA_APP_URL`, the web app's address, links each decision and task to its page there, such as `ORCA_APP_URL/orca/decisions/ORCA-D3` (the paths `toPath` in `web/src/renderer/navigation/routes.ts` makes). Without them the server runs as before, queues nothing, and `notificationSettings.emailAvailable` is false.
+
+## Outgoing webhooks
+
+Members register webhooks (`schema/webhook.ts`, the `*_webhook` MCP tools) so agents hear about changes instead of polling ([decision 0020](../docs/decisions/0020-outgoing-webhooks.md), [docs/webhooks.md](../docs/webhooks.md)). `outgoing-webhooks/events.ts` subscribes to `pubsub` and, for each event, queues an `OutgoingWebhookDelivery` row with the exact JSON body for every enabled webhook in the workspace that wants it and whose creator is still a member. Pubsub is per machine, so each event is queued once, by the machine that handled the write. A new event that should reach webhooks needs a `pubsub` topic, a `WebhookEventType` value (Prisma and GraphQL) and a wire name in `WIRE_EVENT_NAMES`.
+
+`outgoing-webhooks/sender.ts` runs every 5 seconds and when a row is queued. It claims due rows by pushing `nextAttemptAt` past a two-minute lease (`updateManyAndReturn` re-checks each row under its lock, so two machines never send one attempt), signs each to the Standard Webhooks spec and posts it through `transport.ts`. The transport allows https only, follows no redirects, gives up after 10 seconds and refuses to connect when the host resolves to any private or reserved address (`url-policy.ts`), so a webhook can't reach Fly's private network. A failure retries after 10 s, 30 s, 2 min, 10 min, 30 min, 2 h and 6 h (±10%), then fails. A webhook is disabled when its receiver answers 410 or every delivery has failed for 3 days. One whose creator has left the workspace gets no new events, and is disabled if a delivery queued before they left comes up. Delivery rows are deleted after a week.
+
+Webhooks are on only when `WEBHOOK_SIGNING_KEY` (32 characters or more) is set. Each webhook's secret is an HMAC of the key, its id and its `secretVersion`, so no secret is stored; rotating bumps the version and signs with both for 24 hours. A short key turns webhooks off rather than stopping the server. `WEBHOOK_ALLOW_PRIVATE_URLS=true` allows http and private addresses for tests and local development, and is ignored in production.
 
 ## PR task links
 

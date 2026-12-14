@@ -1,0 +1,212 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  DISABLE_AFTER_FAILING_MS,
+  MAX_ATTEMPTS,
+  RETRY_DELAYS_MS,
+  sendDueWebhookDeliveries,
+} from './sender.js';
+import { deriveSigningSecret, signPayload } from './signing.js';
+import type { WebhookTransport } from './transport.js';
+
+const KEY = 'k'.repeat(32);
+const NOW = new Date('2026-12-14T10:00:00Z');
+
+function makeWebhook(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'w1',
+    workspaceId: 'ws1',
+    createdById: 'u1',
+    url: 'https://example.com/hook',
+    secretVersion: 1,
+    previousSecretExpiresAt: null,
+    disabledAt: null,
+    failingSince: null,
+    ...overrides,
+  };
+}
+
+/** A prisma fake holding one claimed delivery (attempts already counted). */
+function setup(
+  options: { attempts?: number; webhook?: Record<string, unknown>; member?: boolean } = {},
+) {
+  const delivery = {
+    id: 'd1',
+    webhookId: 'w1',
+    eventType: 'task.changed',
+    payload: '{"type":"task.changed"}',
+    attempts: options.attempts ?? 1,
+  };
+  const prisma = {
+    outgoingWebhookDelivery: {
+      findMany: vi.fn().mockResolvedValue([{ id: 'd1' }]),
+      updateManyAndReturn: vi.fn().mockResolvedValue([delivery]),
+      update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    outgoingWebhook: {
+      findMany: vi.fn().mockResolvedValue([makeWebhook(options.webhook)]),
+      update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    workspaceMembership: {
+      findMany: vi
+        .fn()
+        .mockResolvedValue(options.member === false ? [] : [{ workspaceId: 'ws1', userId: 'u1' }]),
+    },
+  };
+  return { prisma, delivery };
+}
+
+const run = (prisma: unknown, transport: WebhookTransport) =>
+  sendDueWebhookDeliveries(prisma as never, {
+    signingKey: KEY,
+    transport,
+    now: () => NOW,
+    random: () => 0.5,
+  });
+
+describe('sendDueWebhookDeliveries', () => {
+  it('claims due deliveries by pushing their next attempt past a lease', async () => {
+    const { prisma } = setup();
+    await run(prisma, async () => ({ status: 200 }));
+    expect(prisma.outgoingWebhookDelivery.updateManyAndReturn).toHaveBeenCalledWith({
+      where: { id: { in: ['d1'] }, status: 'PENDING', nextAttemptAt: { lte: NOW } },
+      data: {
+        attempts: { increment: 1 },
+        lastAttemptAt: NOW,
+        nextAttemptAt: new Date(NOW.getTime() + 2 * 60 * 1000),
+      },
+    });
+  });
+
+  it('sends a signed request and records success', async () => {
+    const { prisma, delivery } = setup();
+    const transport = vi.fn<WebhookTransport>().mockResolvedValue({ status: 204 });
+    expect(await run(prisma, transport)).toEqual({ sent: 1, retrying: 0, failed: 0 });
+    const timestamp = NOW.getTime() / 1000;
+    expect(transport).toHaveBeenCalledWith({
+      url: 'https://example.com/hook',
+      body: delivery.payload,
+      headers: {
+        'content-type': 'application/json',
+        'user-agent': 'Orca-Webhooks/1',
+        'webhook-id': 'd1',
+        'webhook-timestamp': String(timestamp),
+        'webhook-signature': signPayload(
+          deriveSigningSecret(KEY, 'w1', 1),
+          'd1',
+          timestamp,
+          delivery.payload,
+        ),
+      },
+    });
+    expect(prisma.outgoingWebhookDelivery.update).toHaveBeenCalledWith({
+      where: { id: 'd1' },
+      data: { status: 'SUCCEEDED', deliveredAt: NOW, responseStatus: 204, lastError: null },
+    });
+    expect(prisma.outgoingWebhook.update).toHaveBeenCalledWith({
+      where: { id: 'w1' },
+      data: { lastSuccessAt: NOW, failingSince: null },
+    });
+  });
+
+  it('retries a failure after a backoff and marks the webhook failing', async () => {
+    const { prisma } = setup({ attempts: 2 });
+    expect(await run(prisma, async () => ({ status: 500 }))).toEqual({
+      sent: 0,
+      retrying: 1,
+      failed: 0,
+    });
+    expect(prisma.outgoingWebhookDelivery.update).toHaveBeenCalledWith({
+      where: { id: 'd1' },
+      data: {
+        nextAttemptAt: new Date(NOW.getTime() + RETRY_DELAYS_MS[1]),
+        responseStatus: 500,
+        lastError: 'The receiver answered 500',
+      },
+    });
+    expect(prisma.outgoingWebhook.updateMany).toHaveBeenCalledWith({
+      where: { id: 'w1', failingSince: null },
+      data: { failingSince: NOW },
+    });
+  });
+
+  it('records a network error and a redirect as failures', async () => {
+    const { prisma } = setup();
+    await run(prisma, async () => {
+      throw new Error('connect ECONNREFUSED');
+    });
+    expect(prisma.outgoingWebhookDelivery.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ responseStatus: null, lastError: 'connect ECONNREFUSED' }),
+      }),
+    );
+
+    const redirected = setup();
+    await run(redirected.prisma, async () => ({ status: 301 }));
+    expect(redirected.prisma.outgoingWebhookDelivery.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ lastError: expect.stringContaining("don't follow") }),
+      }),
+    );
+  });
+
+  it('gives up after the last attempt', async () => {
+    const { prisma } = setup({ attempts: MAX_ATTEMPTS });
+    expect(await run(prisma, async () => ({ status: 503 }))).toEqual({
+      sent: 0,
+      retrying: 0,
+      failed: 1,
+    });
+    expect(prisma.outgoingWebhookDelivery.update).toHaveBeenCalledWith({
+      where: { id: 'd1' },
+      data: { status: 'FAILED', responseStatus: 503, lastError: 'The receiver answered 503' },
+    });
+  });
+
+  it('disables a webhook whose receiver answers 410', async () => {
+    const { prisma } = setup();
+    await run(prisma, async () => ({ status: 410 }));
+    expect(prisma.outgoingWebhook.updateMany).toHaveBeenCalledWith({
+      where: { id: 'w1', disabledAt: null },
+      data: { disabledAt: expect.any(Date), disabledReason: 'The receiver answered 410 Gone' },
+    });
+    expect(prisma.outgoingWebhookDelivery.updateMany).toHaveBeenCalledWith({
+      where: { webhookId: 'w1', status: 'PENDING' },
+      data: { status: 'FAILED', lastError: 'Webhook disabled' },
+    });
+  });
+
+  it('disables a webhook that has failed for 3 days', async () => {
+    const { prisma } = setup({
+      webhook: { failingSince: new Date(NOW.getTime() - DISABLE_AFTER_FAILING_MS) },
+    });
+    await run(prisma, async () => ({ status: 500 }));
+    expect(prisma.outgoingWebhook.updateMany).toHaveBeenCalledWith({
+      where: { id: 'w1', disabledAt: null },
+      data: { disabledAt: expect.any(Date), disabledReason: 'Every delivery failed for 3 days' },
+    });
+  });
+
+  it('disables a webhook whose creator left the workspace, without sending', async () => {
+    const { prisma } = setup({ member: false });
+    const transport = vi.fn<WebhookTransport>();
+    expect(await run(prisma, transport)).toEqual({ sent: 0, retrying: 0, failed: 1 });
+    expect(transport).not.toHaveBeenCalled();
+    expect(prisma.outgoingWebhook.updateMany).toHaveBeenCalledWith({
+      where: { id: 'w1', disabledAt: null },
+      data: {
+        disabledAt: expect.any(Date),
+        disabledReason: 'Its creator is no longer a member of the workspace',
+      },
+    });
+  });
+
+  it('does nothing when another machine claimed everything first', async () => {
+    const { prisma } = setup();
+    prisma.outgoingWebhookDelivery.updateManyAndReturn.mockResolvedValue([]);
+    const transport = vi.fn<WebhookTransport>();
+    expect(await run(prisma, transport)).toEqual({ sent: 0, retrying: 0, failed: 0 });
+    expect(transport).not.toHaveBeenCalled();
+  });
+});

@@ -13,7 +13,7 @@ Use the local server for agents Orca launches on your machine. Use the remote se
 
 ## Tools
 
-Both servers expose the workspace, initiative, project, task, label, member, task-link, decision and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).
+Both servers expose the workspace, initiative, project, task, label, member, task-link, decision, comment, webhook and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).
 
 The local server also has tools that need the desktop app:
 
@@ -52,6 +52,13 @@ Decisions:
 - `acknowledge_decision` marks an answered decision's answer as read. Only the account that filed it can. The decision shows `acknowledgedAt` and `acknowledgedBy`, so the decider sees the answer was picked up. Reopening clears it. Decisions answered before acknowledgement existed start acknowledged.
 - `update_decision` changes an open decision. New options clear the recommendation unless `recommendedOption` is given too, since keys follow the new order. Only the member who filed it or its decider can hand it to another decider. `cancel_decision` withdraws an open one. `reopen_decision` opens an answered or cancelled one again. Its answer moves to `earlierAnswers` (with who reopened it and when), which `get_decision` returns and the decision's page shows. To ask a follow-up, reopen it and change its question or background, or add a comment ([decision 0018](decisions/0018-decision-answers.md)).
 - `get_task` returns `blockingDecisions`: the decisions that hold the task up, open ones first, each with its display ID, question, status and decider. A task waits on a decision until the decision is answered or cancelled.
+
+Webhooks (see [docs/webhooks.md](webhooks.md) and [decision 0020](decisions/0020-outgoing-webhooks.md)):
+
+- `create_webhook` registers an https URL to be called when events happen in a workspace: `TASK_CHANGED`, `TASK_DELETED`, `PROJECT_CHANGED`, `INITIATIVE_CHANGED`, `DECISION_CHANGED` and `COMMENT_ADDED`. It returns the webhook's `signingSecret` and sends a `webhook.ping` first. An agent that registers one doesn't need to poll with `updatedSince`.
+- `get_webhook` returns a webhook, its secret (its creator only) and its recent deliveries with their status and last error; `payloads` adds each delivery's body. `list_webhooks` lists your webhooks in a workspace, or every member's for an owner.
+- `update_webhook` changes the URL, events or description, and turns a webhook off or back on with `enabled`. `rotate_webhook_secret` gives it a new secret, with the old one still signing for 24 hours. `ping_webhook` sends a test event. `delete_webhook` removes it; its creator or a workspace owner can.
+- `get_docs` with topic `webhooks` explains how to verify a request.
 
 The remote server has no session, so pass task IDs explicitly. On both servers, `create_task` takes an optional `sourceTaskId` (a task UUID in the same workspace) and adds a `CREATED_FROM` link to it. The tool returns an error if that task is missing or in another workspace. When `sourceTaskId` is omitted, the local server links to the session's task instead.
 

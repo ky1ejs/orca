@@ -99,6 +99,30 @@ fi
 
 Mirror the hash derivation in teardown to find and clean up the same resources.`;
 
+const WEBHOOKS_DOC = `# Webhooks
+
+> The canonical reference is \`docs/webhooks.md\` in the Orca repository. If anything here conflicts with it, \`docs/webhooks.md\` wins.
+
+A webhook tells you when something changes in a workspace, so you don't have to poll. Register one with \`create_webhook\` (an https URL on a public host and the events you want). Orca sends a \`webhook.ping\` first, then a POST for each event.
+
+## Events
+
+\`task.changed\`, \`task.deleted\`, \`project.changed\`, \`initiative.changed\`, \`decision.changed\` and \`comment.added\`. A comment also sends its subject's changed event.
+
+## Requests
+
+The body is JSON: \`{ "type": "task.changed", "timestamp": "...", "data": { ... } }\`. \`data\` holds ids and state only (a task's id, displayId, status, assigneeId and so on), never titles, descriptions or comment bodies. Fetch what you need with \`get_task\`, \`get_decision\` or \`list_comments\`.
+
+Headers follow the Standard Webhooks spec: \`webhook-id\` (the delivery's id, the same on every retry, so use it to drop duplicates), \`webhook-timestamp\` (Unix seconds) and \`webhook-signature\`.
+
+## Verifying a request
+
+Use a Standard Webhooks library with the webhook's \`signingSecret\`, or check it yourself: base64-decode the secret after \`whsec_\`, compute HMAC-SHA256 of \`<webhook-id>.<webhook-timestamp>.<raw body>\` with it, base64-encode the result and compare it with each space-separated \`v1,<signature>\` entry. Reject a timestamp more than 5 minutes old.
+
+## Delivery
+
+Answer with a 2xx status within 10 seconds; do slow work after answering. Orca doesn't follow redirects. A failed delivery is retried 7 times over about 9 hours. A webhook whose deliveries all fail for 3 days, or whose receiver answers 410, is disabled; \`update_webhook\` with \`enabled: true\` turns it back on. Events can arrive out of order, so compare \`updatedAt\`. \`get_webhook\` shows recent deliveries and their errors.`;
+
 const ENVIRONMENT_DOC = `# Environment Variables
 
 ## Available to hook scripts (.orca/pre-terminal, .orca/bootstrap, and .orca/teardown)
@@ -132,6 +156,7 @@ const TOPICS: Record<string, string> = {
   worktrees: WORKTREES_DOC,
   hooks: HOOKS_DOC,
   environment: ENVIRONMENT_DOC,
+  webhooks: WEBHOOKS_DOC,
 };
 
 const ALL_TOPICS_DOC = Object.values(TOPICS).join('\n\n---\n\n');
@@ -146,10 +171,10 @@ export function registerDocTools(server: McpServer, _deps: McpToolsDeps): void {
         'Get Orca documentation for configuring worktrees, hook scripts, and environment variables. Use this when you need to set up or troubleshoot `.orca/pre-terminal`, `.orca/bootstrap`, and `.orca/teardown` hooks in a repository.',
       inputSchema: {
         topic: z
-          .enum(['worktrees', 'hooks', 'environment'])
+          .enum(['worktrees', 'hooks', 'environment', 'webhooks'])
           .optional()
           .describe(
-            'Specific topic to retrieve. "worktrees" = lifecycle and idempotency, "hooks" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, "environment" = env vars for hooks and agent sessions. Omit to get all topics.',
+            'Specific topic to retrieve. "worktrees" = lifecycle and idempotency, "hooks" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, "environment" = env vars for hooks and agent sessions, "webhooks" = registering webhooks and verifying their requests. Omit to get all topics.',
           ),
       },
     },

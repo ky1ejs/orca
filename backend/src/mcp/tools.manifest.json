@@ -302,6 +302,45 @@
     }
   },
   {
+    "name": "create_webhook",
+    "description": "Register a webhook so Orca POSTs to your https URL when the chosen events happen in a workspace, instead of you polling. Payloads hold ids and state only; fetch details with the other tools. Orca sends a webhook.ping first. signingSecret (whsec_...) verifies each request to the Standard Webhooks spec; see get_docs topic webhooks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "The workspace ID"
+        },
+        "url": {
+          "type": "string",
+          "description": "An https URL on a public host; private and internal addresses are refused"
+        },
+        "events": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "TASK_CHANGED",
+              "TASK_DELETED",
+              "PROJECT_CHANGED",
+              "INITIATIVE_CHANGED",
+              "DECISION_CHANGED",
+              "COMMENT_ADDED"
+            ]
+          },
+          "description": "Events to receive: TASK_CHANGED, TASK_DELETED, PROJECT_CHANGED, INITIATIVE_CHANGED, DECISION_CHANGED, COMMENT_ADDED"
+        },
+        "description": {
+          "description": "What the webhook is for, up to 200 characters",
+          "type": "string"
+        }
+      },
+      "required": ["workspaceId", "url", "events"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "create_workspace",
     "description": "Create a workspace. You become its owner. A user can belong to at most 10 workspaces.",
     "inputSchema": {
@@ -381,6 +420,21 @@
     }
   },
   {
+    "name": "delete_webhook",
+    "description": "Delete a webhook and its delivery records. Its creator or a workspace owner can. This cannot be undone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "delete_workspace",
     "description": "Delete a workspace for every member. Owners only, and not your only workspace. Its initiatives, projects, tasks and labels become unreachable and cannot be restored through the API. Pass the current slug as confirmSlug to prove you mean this workspace.",
     "inputSchema": {
@@ -442,9 +496,9 @@
       "type": "object",
       "properties": {
         "topic": {
-          "description": "Specific topic to retrieve. \"worktrees\" = lifecycle and idempotency, \"hooks\" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, \"environment\" = env vars for hooks and agent sessions. Omit to get all topics.",
+          "description": "Specific topic to retrieve. \"worktrees\" = lifecycle and idempotency, \"hooks\" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, \"environment\" = env vars for hooks and agent sessions, \"webhooks\" = registering webhooks and verifying their requests. Omit to get all topics.",
           "type": "string",
-          "enum": ["worktrees", "hooks", "environment"]
+          "enum": ["worktrees", "hooks", "environment", "webhooks"]
         }
       },
       "$schema": "http://json-schema.org/draft-07/schema#"
@@ -514,6 +568,36 @@
         }
       },
       "required": ["attachmentId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "get_webhook",
+    "description": "Get a webhook with its signing secret (yours only) and recent deliveries, newest first, to see what was sent and why an attempt failed. signingSecret (whsec_...) verifies each request to the Standard Webhooks spec; see get_docs topic webhooks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        },
+        "deliveries": {
+          "description": "How many recent deliveries to return (default 20, up to 100)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "status": {
+          "description": "Only deliveries with this status",
+          "type": "string",
+          "enum": ["PENDING", "SUCCEEDED", "FAILED"]
+        },
+        "payloads": {
+          "description": "Include the JSON body of each delivery (default false)",
+          "type": "boolean"
+        }
+      },
+      "required": ["id"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -793,6 +877,21 @@
     }
   },
   {
+    "name": "list_webhooks",
+    "description": "List a workspace's webhooks: your own, or every member's if you own the workspace.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "The workspace ID"
+        }
+      },
+      "required": ["workspaceId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "list_workspace_invitations",
     "description": "List a workspace's pending invitations. Owners only: other members get an empty list.",
     "inputSchema": {
@@ -832,6 +931,21 @@
     "inputSchema": {
       "type": "object",
       "properties": {},
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "ping_webhook",
+    "description": "Queue a webhook.ping to a webhook you created, to test the receiver. Check the result with get_webhook.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        }
+      },
+      "required": ["id"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -885,6 +999,21 @@
         }
       },
       "required": ["id", "accept"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "rotate_webhook_secret",
+    "description": "Give a webhook you created a new signing secret. For 24 hours requests carry signatures from both the new and the old secret, so the receiver can switch over.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        }
+      },
+      "required": ["id"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -1211,6 +1340,49 @@
           "additionalProperties": {
             "type": ["string", "number", "null"]
           }
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "update_webhook",
+    "description": "Change a webhook you created: its URL (which gets a webhook.ping), events or description. enabled false stops deliveries; enabled true turns a disabled webhook back on.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        },
+        "url": {
+          "description": "New https URL",
+          "type": "string"
+        },
+        "events": {
+          "description": "Events to receive: TASK_CHANGED, TASK_DELETED, PROJECT_CHANGED, INITIATIVE_CHANGED, DECISION_CHANGED, COMMENT_ADDED",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "TASK_CHANGED",
+              "TASK_DELETED",
+              "PROJECT_CHANGED",
+              "INITIATIVE_CHANGED",
+              "DECISION_CHANGED",
+              "COMMENT_ADDED"
+            ]
+          }
+        },
+        "description": {
+          "description": "New description; empty clears it",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Turn the webhook off (false) or on (true)",
+          "type": "boolean"
         }
       },
       "required": ["id"],

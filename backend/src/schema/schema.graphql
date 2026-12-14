@@ -644,6 +644,13 @@ type Query {
     after: ID
     filter: DecisionFilter
   ): [Decision!]!
+  """
+  Webhooks in a workspace, newest first: your own, or every member's for a workspace owner.
+  See docs/webhooks.md.
+  """
+  webhooks(workspaceId: ID!): [Webhook!]!
+  "One webhook you created, or any in a workspace you own. Null when you can't see it."
+  webhook(id: ID!): Webhook
 }
 
 type Mutation {
@@ -705,6 +712,26 @@ type Mutation {
   acknowledgeDecision(id: ID!): Decision!
   "Adds a comment to a task, project or decision in a workspace you belong to."
   addComment(input: AddCommentInput!): Comment!
+  """
+  Registers a webhook that Orca calls when the chosen events happen in the workspace. Select
+  signingSecret to get the secret that receivers verify requests with. Sends a webhook.ping
+  first. A workspace has at most 25 webhooks.
+  """
+  createWebhook(input: CreateWebhookInput!): Webhook!
+  """
+  Changes a webhook you created. A new URL gets a webhook.ping. Setting enabled to true
+  turns a disabled webhook back on.
+  """
+  updateWebhook(id: ID!, input: UpdateWebhookInput!): Webhook!
+  "Deletes a webhook and its delivery records. Its creator or a workspace owner can."
+  deleteWebhook(id: ID!): Boolean!
+  """
+  Gives a webhook you created a new signing secret. For 24 hours Orca signs with both the new
+  and the old secret, so a receiver can switch without missing a delivery.
+  """
+  rotateWebhookSecret(id: ID!): Webhook!
+  "Queues a webhook.ping to a webhook you created, to test the receiver."
+  pingWebhook(id: ID!): WebhookDelivery!
 }
 
 type Subscription {
@@ -864,4 +891,96 @@ input AnswerDecisionInput {
   answer: String
   "Set when none of the decision's options fits. Needs an answer, and no `chosenOption`."
   noneOfTheOptions: Boolean
+}
+
+"An event a webhook can subscribe to. On the wire each has a dotted name, such as task.changed."
+enum WebhookEventType {
+  "task.changed: a task was created, changed, archived, or got a comment or link."
+  TASK_CHANGED
+  "task.deleted: a task was deleted for good."
+  TASK_DELETED
+  "project.changed: a project was created, changed, archived or got a comment."
+  PROJECT_CHANGED
+  "initiative.changed: an initiative was created, changed or archived."
+  INITIATIVE_CHANGED
+  "decision.changed: a decision was filed, changed, answered, acknowledged, cancelled or reopened, or got a comment."
+  DECISION_CHANGED
+  "comment.added: a comment was added to a task, project or decision."
+  COMMENT_ADDED
+}
+
+enum WebhookDeliveryStatus {
+  "Waiting for its first attempt or a retry."
+  PENDING
+  "The receiver answered with a 2xx status."
+  SUCCEEDED
+  "Every attempt failed, or the webhook was disabled."
+  FAILED
+}
+
+"""
+An HTTPS endpoint that Orca calls when something changes in a workspace, so an agent doesn't
+have to poll. Requests are signed to the Standard Webhooks spec (docs/webhooks.md).
+"""
+type Webhook {
+  id: ID!
+  workspaceId: ID!
+  url: String!
+  description: String
+  events: [WebhookEventType!]!
+  createdBy: User!
+  "Set when Orca stopped calling the webhook. disabledReason says why."
+  disabledAt: DateTime
+  disabledReason: String
+  "When the receiver last answered with a 2xx status."
+  lastSuccessAt: DateTime
+  "Set while every delivery is failing. After 3 days of failures the webhook is disabled."
+  failingSince: DateTime
+  """
+  The current signing secret (whsec_...). Only the webhook's creator can read it; for anyone
+  else it is null.
+  """
+  signingSecret: String
+  "Recent deliveries, newest first: at most `first` (20 by default, 100 at most), kept 7 days."
+  deliveries(first: Int = 20, status: WebhookDeliveryStatus): [WebhookDelivery!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+"One event sent, or to be sent, to a webhook."
+type WebhookDelivery {
+  "Also the webhook-id header, which stays the same across retries."
+  id: ID!
+  "The event's wire name, such as task.changed or webhook.ping."
+  eventType: String!
+  status: WebhookDeliveryStatus!
+  attempts: Int!
+  "When Orca tries again, while the delivery is pending."
+  nextAttemptAt: DateTime!
+  lastAttemptAt: DateTime
+  "The HTTP status of the last attempt, if the receiver answered."
+  responseStatus: Int
+  "Why the last attempt failed."
+  lastError: String
+  "The exact JSON body Orca sends."
+  payload: String!
+  createdAt: DateTime!
+  deliveredAt: DateTime
+}
+
+input CreateWebhookInput {
+  workspaceId: ID!
+  "An https URL on a public host. Private, internal and reserved addresses are refused."
+  url: String!
+  events: [WebhookEventType!]!
+  "What the webhook is for, up to 200 characters."
+  description: String
+}
+
+input UpdateWebhookInput {
+  url: String
+  events: [WebhookEventType!]
+  description: String
+  "false stops deliveries; true turns the webhook back on and clears its failures."
+  enabled: Boolean
 }
