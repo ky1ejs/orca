@@ -9,12 +9,13 @@
 
 ## Decision
 
-`auto-approve.yml` also runs on the `edited` event, and its job runs only when the edit changed the base. The check on who opened the pull request is unchanged: only an admin's pull request is approved.
+`auto-approve.yml` also runs on the `edited` event, and its job runs only when the edit changed the base. It approves again only when the old base was the head of a pull request that merged and has gained no commits since, which is the move GitHub makes by itself. The check on who opened the pull request is unchanged: only an admin's pull request is approved. Other edits run in a concurrency group of their own, so they can't cancel a push's approval that is still running.
 
 ## Reason
 
 - A base change is the only edit that dismisses an approval, so it is the only one that needs a new one. Title and body edits skip the job.
-- It approves the same head commit it would approve on a push, for the same author, so it trusts no one new. Changing a pull request's base needs write access.
+- After the automatic move, the pull request brings onto `main` only its own commits, the same ones a push already approved for the same author, so it trusts no one new.
+- Moved by hand before the pull request below merges, it would also bring that branch's unmerged commits, which could be an update the engineering rules hold for a person, such as a GitHub Actions bump. So that case isn't approved again and waits for a person.
 - The approval job isn't a required check, so a skipped run hides nothing, unlike the `status` job in decision 0019.
 
 ## Would reopen it
