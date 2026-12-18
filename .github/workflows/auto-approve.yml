@@ -2,7 +2,9 @@ name: Auto-approve admin PRs
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # `edited` covers a stacked pull request moved onto a new base: GitHub
+    # dismisses the approval then, so it is approved again (decision 0020).
+    types: [opened, synchronize, reopened, edited]
 
 concurrency:
   group: auto-approve-${{ github.event.pull_request.number }}
@@ -13,6 +15,8 @@ permissions:
 
 jobs:
   auto-approve:
+    # Of the edits, only a base change dismisses the approval.
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-26.04
     steps:
       - name: Check if author is repo admin
