@@ -247,7 +247,7 @@
   },
   {
     "name": "create_task",
-    "description": "Create a new task in a workspace.",
+    "description": "Create a new task in a workspace. Returns the new task with its updatedAt, and its description as descriptionLength rather than the text sent.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1330,7 +1330,7 @@
   },
   {
     "name": "update_task",
-    "description": "Update a task by ID. All fields are optional; only the ones given change. Returns the task's id, displayId and new updatedAt, and only the parts the call changed: a new or appended description as its descriptionLength, and metadata as just the keys the call named (null for a removed key). Pass full to get the whole task back instead.",
+    "description": "Update a task by ID. All fields are optional; only the ones given change. Returns the task's id, displayId, isExternal and new updatedAt, and only the parts the call changed: a new or appended description as its descriptionLength, and metadata as just the keys the call named (null for a removed key). Pass full to get the whole task back instead.",
     "inputSchema": {
       "type": "object",
       "properties": {

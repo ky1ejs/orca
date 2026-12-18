@@ -425,6 +425,8 @@ describe('MCP tools', () => {
         expect(parsed.displayId).toBe('ORCA-99');
         expect(parsed.title).toBe('New Task');
         expect(parsed.priority).toBe('HIGH');
+        expect(parsed.description).toBeUndefined();
+        expect(parsed.descriptionLength).toBe('Do the thing'.length);
 
         const sentVars = JSON.parse(received.body()).variables;
         expect(sentVars.input.workspaceId).toBe('ws-1');
@@ -623,6 +625,7 @@ describe('MCP tools', () => {
         const query: string = JSON.parse(received.body()).query;
         expect(query).not.toContain('labels');
         expect(query).not.toContain('title');
+        expect(query).toContain('isExternal');
       });
     });
 

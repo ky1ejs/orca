@@ -11,6 +11,7 @@ import {
   runGraphqlTool,
 } from './helpers.js';
 import {
+  CREATE_TASK_SELECTION,
   FULL_UPDATE_TASK_SELECTION,
   type UpdatedItem,
   presentUpdate,
@@ -38,7 +39,8 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
   server.registerTool(
     'create_task',
     {
-      description: 'Create a new task in a workspace.',
+      description:
+        'Create a new task in a workspace. Returns the new task with its updatedAt, and its description as descriptionLength rather than the text sent.',
       inputSchema: {
         workspaceId: z.string().describe('The workspace ID'),
         title: z.string().describe('Task title'),
@@ -97,11 +99,7 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
 
       const mutation = `
         mutation CreateTask($input: CreateTaskInput!) {
-          createTask(input: $input) {
-            id displayId title description status priority projectId parentId isExternal
-            assignee { id name }
-            labels { id name color }
-          }
+          createTask(input: $input) { ${CREATE_TASK_SELECTION} }
         }
       `;
 
@@ -130,7 +128,7 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           return toolError(`Failed to create task: ${JSON.stringify(json.errors ?? 'no data')}`);
         }
 
-        return toolJson(flagExternalTasks(json.data.createTask));
+        return toolJson(flagExternalTasks(presentUpdate(json.data.createTask as UpdatedItem)));
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }
@@ -141,7 +139,7 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
     'update_task',
     {
       description:
-        "Update a task by ID. All fields are optional; only the ones given change. Returns the task's id, displayId and new updatedAt, and only the parts the call changed: a new or appended description as its descriptionLength, and metadata as just the keys the call named (null for a removed key). Pass full to get the whole task back instead.",
+        "Update a task by ID. All fields are optional; only the ones given change. Returns the task's id, displayId, isExternal and new updatedAt, and only the parts the call changed: a new or appended description as its descriptionLength, and metadata as just the keys the call named (null for a removed key). Pass full to get the whole task back instead.",
       inputSchema: {
         id: z.string().describe('The task ID'),
         title: z.string().optional().describe('New task title'),
@@ -244,9 +242,9 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
       `;
 
       return runGraphqlTool(deps, 'update task', mutation, { id, input }, 'updateTask', (task) =>
-        full
-          ? flagExternalTasks(task)
-          : presentUpdate(task as UpdatedItem, metadata && Object.keys(metadata)),
+        flagExternalTasks(
+          full ? task : presentUpdate(task as UpdatedItem, metadata && Object.keys(metadata)),
+        ),
       );
     },
   );

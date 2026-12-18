@@ -44,7 +44,7 @@ Comments, appends and guarded updates (see [decision 0016](decisions/0016-commen
 
 Lean replies (see [decision 0021](decisions/0021-lean-mcp-replies.md)):
 
-- `update_task`, `update_project` and `update_initiative` return the item's `id` (and a task's `displayId`), the new `updatedAt` and only the parts the call changed. A changed description comes back as `descriptionLength`, and `metadata` as just the keys the call named (`null` for a removed key). `full: true` returns the whole item.
+- `update_task`, `update_project` and `update_initiative` return the item's `id` (and a task's `displayId` and `isExternal`), the new `updatedAt` and only the parts the call changed. A changed description comes back as `descriptionLength`, and `metadata` as just the keys the call named (`null` for a removed key). `full: true` returns the whole item. `create_task` returns the new task with its `updatedAt`, and its description as `descriptionLength`.
 - `get_task` returns the whole task unless asked for less: `fields` names the parts (`title`, `description`, `status`, `priority`, `project`, `assignee`, `labels`, `pullRequests`, `relationships`, `blockingDecisions`, `parent`, `subTasks`, `attachments`, `metadata`, `createdAt`), `summary` is every part but the description, and `descriptionTail` works with either. `id`, `displayId`, `isExternal` and `updatedAt` always come back.
 - `get_project` takes `summary` and `descriptionTail` for its tasks, and returns each task as `list_tasks` does. With `summary`, the list tools and `get_project` don't ask GraphQL for descriptions at all.
 - Every tool replies with compact JSON. The selections and reply shapes are in `task-replies.ts`, the same file in both servers; the web test fails if the copies differ.

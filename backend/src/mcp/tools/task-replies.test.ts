@@ -85,16 +85,37 @@ describe('get_task', () => {
 describe('update_task', () => {
   it('asks for and returns only the identity, updatedAt and the parts it changed', async () => {
     const { calls, call } = await connect({
-      updateTask: { id: 't1', displayId: 'ORCA-1', updatedAt: TASK.updatedAt, status: 'DONE' },
+      updateTask: {
+        id: 't1',
+        displayId: 'ORCA-1',
+        isExternal: false,
+        updatedAt: TASK.updatedAt,
+        status: 'DONE',
+      },
     });
     const reply = JSON.parse((await call('update_task', { id: 't1', status: 'DONE' })).text);
-    expect(topFields(calls[0].query)).toEqual(['id', 'displayId', 'updatedAt', 'status']);
+    expect(topFields(calls[0].query)).toEqual([
+      'id',
+      'displayId',
+      'isExternal',
+      'updatedAt',
+      'status',
+    ]);
     expect(reply).toEqual({
       id: 't1',
       displayId: 'ORCA-1',
+      isExternal: false,
       updatedAt: TASK.updatedAt,
       status: 'DONE',
     });
+  });
+
+  it('keeps the untrusted-input notice on an external task', async () => {
+    const { call } = await connect({
+      updateTask: { id: 't1', displayId: 'ORCA-1', isExternal: true, status: 'DONE' },
+    });
+    const reply = JSON.parse((await call('update_task', { id: 't1', status: 'DONE' })).text);
+    expect(reply.untrustedNotice).toBeDefined();
   });
 
   it('returns a changed description as its length', async () => {
@@ -109,7 +130,13 @@ describe('update_task', () => {
     const reply = JSON.parse(
       (await call('update_task', { id: 't1', descriptionAppend: 'more', ifUpdatedAt: 'x' })).text,
     );
-    expect(topFields(calls[0].query)).toEqual(['id', 'displayId', 'updatedAt', 'description']);
+    expect(topFields(calls[0].query)).toEqual([
+      'id',
+      'displayId',
+      'isExternal',
+      'updatedAt',
+      'description',
+    ]);
     expect(reply.description).toBeUndefined();
     expect(reply.descriptionLength).toBe(DESCRIPTION.length);
   });
@@ -137,7 +164,13 @@ describe('update_task', () => {
       updateTask: { id: 't1', displayId: 'ORCA-1', updatedAt: TASK.updatedAt, assignee: null },
     });
     await call('update_task', { id: 't1', assigneeId: null });
-    expect(topFields(calls[0].query)).toEqual(['id', 'displayId', 'updatedAt', 'assignee']);
+    expect(topFields(calls[0].query)).toEqual([
+      'id',
+      'displayId',
+      'isExternal',
+      'updatedAt',
+      'assignee',
+    ]);
   });
 
   it('returns the whole task with full', async () => {
@@ -147,6 +180,20 @@ describe('update_task', () => {
     );
     expect(topFields(calls[0].query)).toContain('description');
     expect(reply.description).toBe(DESCRIPTION);
+    expect(reply.untrustedNotice).toBeDefined();
+  });
+});
+
+describe('create_task', () => {
+  it('returns the new task with its description as its length', async () => {
+    const { calls, call } = await connect({ createTask: { ...TASK, isExternal: true } });
+    const reply = JSON.parse(
+      (await call('create_task', { workspaceId: 'w1', title: 'A task', description: DESCRIPTION }))
+        .text,
+    );
+    expect(topFields(calls[0].query)).toContain('updatedAt');
+    expect(reply.description).toBeUndefined();
+    expect(reply.descriptionLength).toBe(DESCRIPTION.length);
     expect(reply.untrustedNotice).toBeDefined();
   });
 });

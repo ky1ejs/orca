@@ -1985,6 +1985,7 @@ describe('server integration', () => {
       'descriptionLength',
       'displayId',
       'id',
+      'isExternal',
       'status',
       'updatedAt',
     ]);

@@ -72,8 +72,9 @@ export function withDescriptionTail<T extends { description?: string | null }>(
 type ReplyParts = Record<string, string>;
 
 /**
- * What `update_task` returns by default: the task's identity and new
- * `updatedAt`, then one part for each input the call gave.
+ * What `update_task` returns by default: the task's identity, `isExternal` (so
+ * an external task keeps its untrusted-input notice) and new `updatedAt`, then
+ * one part for each input the call gave.
  */
 const UPDATE_TASK_PARTS: ReplyParts = {
   title: 'title',
@@ -87,6 +88,12 @@ const UPDATE_TASK_PARTS: ReplyParts = {
   parentId: 'parentId',
   metadata: 'metadata { key value }',
 };
+
+/** What `create_task` returns: the new task with its description as `descriptionLength`. */
+export const CREATE_TASK_SELECTION = `id displayId title description status priority projectId parentId isExternal
+  assignee { id name }
+  labels { id name color }
+  updatedAt`;
 
 /** What `update_task` returned before 0021, and returns with `full`. */
 export const FULL_UPDATE_TASK_SELECTION = `id displayId title description status priority projectId parentId isExternal
@@ -122,7 +129,7 @@ function changedSelection(identity: string, parts: ReplyParts, input: object): s
 
 /** The GraphQL selection for `update_task`'s reply to this input. */
 export function updateTaskSelection(input: object): string {
-  return changedSelection('id displayId updatedAt', UPDATE_TASK_PARTS, input);
+  return changedSelection('id displayId isExternal updatedAt', UPDATE_TASK_PARTS, input);
 }
 
 export function updateProjectSelection(input: object): string {
