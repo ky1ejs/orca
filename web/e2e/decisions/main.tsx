@@ -76,6 +76,7 @@ function answer(input: AnswerDecisionInput): DecisionDetailFragment {
     status: DecisionStatus.Answered,
     chosenOption: input.chosenOption ?? null,
     answer: input.answer ?? null,
+    noneOfTheOptions: input.noneOfTheOptions ?? false,
     answeredBy: kyle,
     answeredAt: new Date().toISOString(),
   };

@@ -426,6 +426,14 @@ export const ReopenDecisionDocument = /* GraphQL */ `
   }
 `;
 
+export const AcknowledgeDecisionDocument = /* GraphQL */ `
+  mutation AcknowledgeDecision($id: ID!) {
+    acknowledgeDecision(id: $id) {
+      ...DecisionDetail
+    }
+  }
+`;
+
 export const AddCommentDocument = /* GraphQL */ `
   mutation AddComment($input: AddCommentInput!) {
     addComment(input: $input) {

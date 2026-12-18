@@ -2,11 +2,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
+  DecisionAskerType,
   DecisionStatus,
   type AnswerDecisionInput,
   type DecisionDetailFragment,
 } from '../../graphql/__generated__/generated.js';
 import {
+  useAcknowledgeDecision,
   useAnswerDecision,
   useCancelDecision,
   useDecision,
@@ -31,6 +33,7 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
   const { answerDecision } = useAnswerDecision();
   const { cancelDecision } = useCancelDecision();
   const { reopenDecision } = useReopenDecision();
+  const { acknowledgeDecision } = useAcknowledgeDecision();
   const { currentWorkspace, switchWorkspace } = useWorkspace();
 
   const decision = data?.decision;
@@ -66,6 +69,7 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
       onAnswer={async (input) => failure(await answerDecision(decision.id, input))}
       onCancel={async () => failure(await cancelDecision(decision.id))}
       onReopen={async () => failure(await reopenDecision(decision.id))}
+      onAcknowledge={async () => failure(await acknowledgeDecision(decision.id))}
     >
       <CommentsSection subject={{ kind: 'decision', id: decision.id }} />
     </DecisionDetailContent>
@@ -77,7 +81,11 @@ interface DecisionActions {
   onAnswer: (input: AnswerDecisionInput) => Promise<string | null>;
   onCancel: () => Promise<string | null>;
   onReopen: () => Promise<string | null>;
+  onAcknowledge: () => Promise<string | null>;
 }
+
+/** The pick for "None of these", which the server takes as `noneOfTheOptions`. */
+const NONE_OF_THESE = 'none';
 
 export function DecisionDetailContent({
   decision,
@@ -91,6 +99,13 @@ export function DecisionDetailContent({
   children?: ReactNode;
 } & DecisionActions) {
   const isDecider = meId !== null && decision.decider.id === meId;
+  // Only a person who asked acknowledges here. An agent or bot files through
+  // someone's account, often its decider's, and acknowledges through its own
+  // tools; a click here would take the answer off its list before it acts.
+  const isAsker =
+    meId !== null &&
+    decision.askedBy.type === DecisionAskerType.Person &&
+    decision.askedBy.user?.id === meId;
   const isOpen = decision.status === DecisionStatus.Open;
   const [chosen, setChosen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -162,6 +177,16 @@ export function DecisionDetailContent({
                   onSelect={() => setChosen(option.key)}
                 />
               ))}
+              {canChoose && (
+                <DecisionOptionCard
+                  option={{ key: '', title: 'None of these', consequence: null }}
+                  recommended={false}
+                  chosen={false}
+                  selectable
+                  selected={chosen === NONE_OF_THESE}
+                  onSelect={() => setChosen(NONE_OF_THESE)}
+                />
+              )}
             </div>
             {decision.recommendedOption && decision.recommendationReason && (
               <p className="mt-3 text-body-sm text-fg-muted">
@@ -181,7 +206,9 @@ export function DecisionDetailContent({
             onAnswer={async (answer) => {
               const message = await run(() =>
                 actions.onAnswer({
-                  ...(chosen && { chosenOption: chosen }),
+                  ...(chosen === NONE_OF_THESE
+                    ? { noneOfTheOptions: true }
+                    : chosen && { chosenOption: chosen }),
                   ...(answer && { answer }),
                 }),
               );
@@ -191,13 +218,39 @@ export function DecisionDetailContent({
             onCancel={() => run(actions.onCancel)}
           />
         ) : (
-          <ClosedDecision decision={decision} busy={busy} onReopen={() => run(actions.onReopen)} />
+          <ClosedDecision
+            decision={decision}
+            isAsker={isAsker}
+            busy={busy}
+            onReopen={() => run(actions.onReopen)}
+            onAcknowledge={() => run(actions.onAcknowledge)}
+          />
         )}
 
         {error && (
           <p className="text-body-sm text-error" role="alert">
             {error}
           </p>
+        )}
+
+        {decision.earlierAnswers.length > 0 && (
+          <section data-testid="decision-earlier-answers">
+            <TaskSectionHeading title="Earlier answers" count={decision.earlierAnswers.length} />
+            <div className="space-y-2">
+              {decision.earlierAnswers.map((earlier) => (
+                <div
+                  key={earlier.id}
+                  className="rounded-md border border-edge-subtle px-4 py-3 space-y-2"
+                >
+                  <AnswerSummary decision={decision} answer={earlier} />
+                  <p className="text-body-sm text-fg-faint">
+                    Reopened by {earlier.reopenedBy?.name ?? 'someone'} ·{' '}
+                    {formatRelativeTime(earlier.reopenedAt)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
 
         {decision.blockedTasks.length > 0 && (
@@ -234,7 +287,7 @@ function DecisionOptionCard({
   const body = (
     <>
       <span className="flex items-center gap-2">
-        <span className="font-mono text-code text-fg-muted">{option.key}</span>
+        {option.key && <span className="font-mono text-code text-fg-muted">{option.key}</span>}
         <span className="text-body-sm font-medium text-fg">{option.title}</span>
         {recommended && (
           <span className="text-label-xs font-medium text-info bg-info-muted rounded-full px-1.5 py-0.5">
@@ -300,7 +353,17 @@ function OpenDecisionActions({
   const [answer, setAnswer] = useState('');
   const hasOptions = decision.options.length > 0;
   const trimmed = answer.trim();
-  const ready = hasOptions ? chosen !== null || trimmed !== '' : trimmed !== '';
+  const noneOfThese = chosen === NONE_OF_THESE;
+  // With options, an answer names one or says none fits, so the asker never
+  // has to guess which option words alone mean.
+  const ready = hasOptions ? chosen !== null && (!noneOfThese || trimmed !== '') : trimmed !== '';
+  const hint = !hasOptions
+    ? null
+    : chosen === null && trimmed !== ''
+      ? 'Which option does your answer mean? Pick one above, or None of these.'
+      : noneOfThese && trimmed === ''
+        ? 'Say why none of the options fits.'
+        : null;
 
   if (!isDecider) {
     return (
@@ -320,14 +383,11 @@ function OpenDecisionActions({
         value={answer}
         onChange={(e) => setAnswer(e.target.value)}
         aria-label="Your answer"
-        placeholder={
-          hasOptions
-            ? 'Add a note, or answer in your own words instead of picking an option'
-            : 'Your answer'
-        }
+        placeholder={hasOptions ? 'Add a note, or say why none of the options fits' : 'Your answer'}
         rows={3}
         className="w-full px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
       />
+      {hint && <p className="mt-1 text-body-sm text-fg-muted">{hint}</p>}
       <div className="mt-3 flex items-center gap-2">
         <button
           type="button"
@@ -336,7 +396,7 @@ function OpenDecisionActions({
           className={PRIMARY_BUTTON}
         >
           {busy && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
-          {chosen ? `Choose ${chosen}` : 'Record answer'}
+          {chosen && !noneOfThese ? `Choose ${chosen}` : 'Record answer'}
         </button>
         <button type="button" onClick={onCancel} disabled={busy} className={SECONDARY_BUTTON}>
           Cancel decision
@@ -348,15 +408,18 @@ function OpenDecisionActions({
 
 function ClosedDecision({
   decision,
+  isAsker,
   busy,
   onReopen,
+  onAcknowledge,
 }: {
   decision: DecisionDetailFragment;
+  isAsker: boolean;
   busy: boolean;
   onReopen: () => void;
+  onAcknowledge: () => void;
 }) {
   const answered = decision.status === DecisionStatus.Answered;
-  const chosen = decision.options.find((option) => option.key === decision.chosenOption);
   return (
     <section data-testid="decision-outcome">
       <TaskSectionHeading
@@ -369,22 +432,32 @@ function ClosedDecision({
       />
       {answered ? (
         <div className="rounded-md border border-edge-subtle bg-surface-raised px-4 py-3 space-y-2">
-          <p className="text-body-sm text-fg">
-            {chosen ? (
-              <>
-                <span className="font-medium">
-                  {decision.answeredBy?.name ?? 'Someone'} chose {chosen.key}:
-                </span>{' '}
-                {chosen.title}
-              </>
+          <AnswerSummary decision={decision} answer={decision} />
+          <div className="flex items-center justify-between gap-4 text-body-sm text-fg-faint">
+            {decision.acknowledgedAt ? (
+              <p>
+                Acknowledged by{' '}
+                {decision.askedBy.type === DecisionAskerType.Person
+                  ? (decision.acknowledgedBy?.name ?? decision.askedBy.name)
+                  : decision.askedBy.name}{' '}
+                · {formatRelativeTime(decision.acknowledgedAt)}
+              </p>
             ) : (
-              <span className="font-medium">{decision.answeredBy?.name ?? 'Someone'} answered</span>
+              <>
+                <p>Not yet acknowledged by {decision.askedBy.name}</p>
+                {isAsker && (
+                  <button
+                    type="button"
+                    onClick={onAcknowledge}
+                    disabled={busy}
+                    className={SECONDARY_BUTTON}
+                  >
+                    Acknowledge
+                  </button>
+                )}
+              </>
             )}
-            {decision.answeredAt && (
-              <span className="text-fg-faint"> · {formatRelativeTime(decision.answeredAt)}</span>
-            )}
-          </p>
-          {decision.answer && <MarkdownRenderer content={decision.answer} />}
+          </div>
         </div>
       ) : (
         <p className="text-body-sm text-fg-muted">
@@ -392,5 +465,46 @@ function ClosedDecision({
         </p>
       )}
     </section>
+  );
+}
+
+/** Who answered, with the chosen option or "none of the options", then the answer's words. */
+function AnswerSummary({
+  decision,
+  answer,
+}: {
+  decision: DecisionDetailFragment;
+  answer: Pick<
+    DecisionDetailFragment,
+    'chosenOption' | 'answer' | 'noneOfTheOptions' | 'answeredBy' | 'answeredAt'
+  > & { chosenOptionTitle?: string | null };
+}) {
+  // An earlier answer keeps its option's title, since the options can change after a reopen.
+  const title =
+    answer.chosenOptionTitle ??
+    decision.options.find((option) => option.key === answer.chosenOption)?.title;
+  const chosen = answer.chosenOption && title ? { key: answer.chosenOption, title } : null;
+  const name = answer.answeredBy?.name ?? 'Someone';
+  return (
+    <>
+      <p className="text-body-sm text-fg">
+        {chosen ? (
+          <>
+            <span className="font-medium">
+              {name} chose {chosen.key}:
+            </span>{' '}
+            {chosen.title}
+          </>
+        ) : (
+          <span className="font-medium">
+            {answer.noneOfTheOptions ? `${name} chose none of the options` : `${name} answered`}
+          </span>
+        )}
+        {answer.answeredAt && (
+          <span className="text-fg-faint"> · {formatRelativeTime(answer.answeredAt)}</span>
+        )}
+      </p>
+      {answer.answer && <MarkdownRenderer content={answer.answer} />}
+    </>
   );
 }

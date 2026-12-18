@@ -25,6 +25,7 @@ const config: CodegenConfig = {
           ApiKey: './prisma/client.js#ApiKey as ApiKeyModel',
           TaskAttachment: './prisma/client.js#TaskAttachment as TaskAttachmentModel',
           Decision: './prisma/client.js#Decision as DecisionModel',
+          DecisionAnswer: './prisma/client.js#DecisionAnswer as DecisionAnswerModel',
           Comment: './prisma/client.js#Comment as CommentModel',
           TaskRelationship:
             '../schema/task-relationship.js#TaskRelationshipParent as TaskRelationshipParent',

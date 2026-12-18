@@ -1,5 +1,20 @@
 [
   {
+    "name": "acknowledge_decision",
+    "description": "Mark an answered decision's answer as read, once you have acted on it. Only the account that filed the decision can, and the decider sees that it was picked up. list_decisions with acknowledged false lists the answers still to act on. Doing it again changes nothing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The decision ID, or its display ID such as ORCA-D3"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "add_comment",
     "description": "Add a comment to one task, project or decision, such as a log line about what you did, without rewriting its description. Comments can't be edited or deleted, and adding one doesn't change the task's updatedAt. Give exactly one of taskId, projectId and decisionId.",
     "inputSchema": {
@@ -32,7 +47,7 @@
   },
   {
     "name": "answer_decision",
-    "description": "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them.",
+    "description": "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them. A decision with options needs chosenOption, or noneOfTheOptions with an answer; ask the decider which it is rather than guess.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -45,8 +60,12 @@
           "type": "string"
         },
         "answer": {
-          "description": "The answer in the decider's words. Required when no option is chosen.",
+          "description": "The answer in the decider's words, or a note on the chosen option. Required when no option is chosen.",
           "type": "string"
+        },
+        "noneOfTheOptions": {
+          "description": "True when the decider said none of the options fits. Needs an answer.",
+          "type": "boolean"
         }
       },
       "required": ["id"],
@@ -382,7 +401,7 @@
   },
   {
     "name": "get_decision",
-    "description": "Get a decision: its question, options, recommendation, decider, status, answer, blocked tasks and its newest 50 comments (list_comments pages further).",
+    "description": "Get a decision: its question, options, recommendation, decider, status, answer, whether its asker has acknowledged the answer, the answers it had before it was reopened, blocked tasks and its newest 50 comments (list_comments pages further).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -580,7 +599,7 @@
   },
   {
     "name": "list_decisions",
-    "description": "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince and blockedTaskId; askerName with answeredSince checks for new answers to your own decisions in one small call. To page, pass the last ID of one page as `after` for the next.",
+    "description": "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince, blockedTaskId and acknowledged; askerName with acknowledged false lists the answers to your own decisions that you haven't acted on yet. To page, pass the last ID of one page as `after` for the next.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -589,7 +608,7 @@
           "type": "string"
         },
         "status": {
-          "description": "Which decisions to list (default OPEN, or ANSWERED with answeredSince)",
+          "description": "Which decisions to list (default OPEN, or ANSWERED with answeredSince or acknowledged)",
           "type": "string",
           "enum": ["OPEN", "ANSWERED", "CANCELLED", "ALL"]
         },
@@ -608,6 +627,10 @@
         "blockedTaskId": {
           "description": "Only decisions that block this task, by ID or display ID such as ORCA-12",
           "type": "string"
+        },
+        "acknowledged": {
+          "description": "Only answered decisions whose answer the asker has (true) or has not (false) acknowledged with acknowledge_decision",
+          "type": "boolean"
         },
         "first": {
           "description": "At most this many, newest first (default 50)",
@@ -833,7 +856,7 @@
   },
   {
     "name": "reopen_decision",
-    "description": "Open an answered or cancelled decision again, for example when the answer was unclear. Its answer is cleared; the decision's activity keeps it.",
+    "description": "Open an answered or cancelled decision again, for example to ask a follow-up question: reopen it, then change its question or background with update_decision, or add a comment. Its answer moves to earlierAnswers, so it stays visible, and its acknowledgement is cleared.",
     "inputSchema": {
       "type": "object",
       "properties": {

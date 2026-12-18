@@ -156,6 +156,34 @@ describe('list_decisions', () => {
       filter: { deciderId: 'u1', blockedTaskId: 't1' },
     });
   });
+
+  it('defaults to answered decisions with acknowledged', async () => {
+    const { calls, call } = await connect({ myDecisions: [] });
+    await call('list_decisions', { askerName: 'Pillar', acknowledged: false });
+    expect(calls[0].variables).toMatchObject({
+      status: 'ANSWERED',
+      filter: { askerName: 'Pillar', acknowledged: false },
+    });
+  });
+});
+
+describe('answer_decision and acknowledge_decision', () => {
+  it('passes noneOfTheOptions with the answer', async () => {
+    const { calls, call } = await connect({ answerDecision: { id: 'd1' } });
+    await call('answer_decision', { id: 'd1', answer: 'Neither', noneOfTheOptions: true });
+    expect(calls[0].variables).toEqual({
+      id: 'd1',
+      input: { answer: 'Neither', noneOfTheOptions: true },
+    });
+  });
+
+  it('acknowledges a decision and returns its status', async () => {
+    const acknowledged = { id: 'd1', status: 'ANSWERED', acknowledgedAt: '2026-12-14T10:00:00Z' };
+    const { calls, call } = await connect({ acknowledgeDecision: acknowledged });
+    const result = await call('acknowledge_decision', { id: 'ORCA-D1' });
+    expect(calls[0].query).toMatch(/acknowledgeDecision\(id: \$id\)/);
+    expect(JSON.parse(result.text)).toEqual(acknowledged);
+  });
 });
 
 describe('get_decisions', () => {

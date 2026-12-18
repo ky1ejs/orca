@@ -43,8 +43,12 @@ export function testDecision(
     recommendationReason: 'You asked for seamless offline with queued actions.',
     chosenOption: null,
     answer: null,
+    noneOfTheOptions: false,
     answeredBy: null,
     answeredAt: null,
+    acknowledgedAt: null,
+    acknowledgedBy: null,
+    earlierAnswers: [],
     blockedTasks: [
       {
         __typename: 'Task',

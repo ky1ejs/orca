@@ -1275,8 +1275,19 @@ describe('server integration', () => {
         'FORBIDDEN',
       );
       expect((await answer(otherToken, {})).errors?.[0]?.message).toBe(
-        'Choose an option or give an answer',
+        'Choose an option, or set noneOfTheOptions and give an answer',
       );
+      // Words alone don't say which option they mean.
+      expect((await answer(otherToken, { answer: 'Probably' })).errors?.[0]?.message).toBe(
+        'Choose the option your answer means, or set noneOfTheOptions if none fits',
+      );
+      expect((await answer(otherToken, { noneOfTheOptions: true })).errors?.[0]?.message).toBe(
+        'Say in the answer why none of the options fits',
+      );
+      expect(
+        (await answer(otherToken, { chosenOption: 'A', noneOfTheOptions: true, answer: 'x' }))
+          .errors?.[0]?.message,
+      ).toBe('Choose an option or set noneOfTheOptions, not both');
       expect((await answer(otherToken, { chosenOption: 'C' })).errors?.[0]?.message).toBe(
         'chosenOption must be one of the option keys: A, B',
       );
@@ -1300,19 +1311,87 @@ describe('server integration', () => {
         'Only an open decision can be answered; this one is ANSWERED',
       );
 
-      // Reopening clears the answer; the activity keeps it.
-      const reopened = await run<{ reopenDecision: DecisionData }>(
-        authToken,
-        `mutation Op($id: ID!) { reopenDecision(id: $id) { ${fields} } }`,
-        { id: decision.id },
+      // Only the member who filed it acknowledges the answer, once.
+      const ackFields = 'acknowledgedAt acknowledgedBy { id }';
+      const acknowledge = (token: string, id: string) =>
+        run<{ acknowledgeDecision: { acknowledgedAt: string; acknowledgedBy: { id: string } } }>(
+          token,
+          `mutation Op($id: ID!) { acknowledgeDecision(id: $id) { ${ackFields} } }`,
+          { id },
+        );
+      const acknowledged = async (value: boolean) =>
+        (
+          await run<{ decisions: Array<{ id: string }> }>(
+            authToken,
+            `query Op($w: ID!, $filter: DecisionFilter) { decisions(workspaceId: $w, status: null, filter: $filter) { id } }`,
+            { w: roomId, filter: { acknowledged: value } },
+          )
+        ).data!.decisions.map((d) => d.id);
+      expect(await acknowledged(false)).toContain(decision.id);
+      expect((await acknowledge(otherToken, decision.id)).errors?.[0]?.extensions?.code).toBe(
+        'FORBIDDEN',
       );
+      expect((await acknowledge(authToken, theirs.id)).errors?.[0]?.extensions?.code).toBe(
+        'FORBIDDEN',
+      );
+      const firstAck = (await acknowledge(authToken, decision.id)).data!.acknowledgeDecision;
+      expect(firstAck.acknowledgedBy).toEqual({ id: meId });
+      expect(
+        (await acknowledge(authToken, decision.id)).data!.acknowledgeDecision.acknowledgedAt,
+      ).toBe(firstAck.acknowledgedAt);
+      expect(await acknowledged(false)).not.toContain(decision.id);
+      expect(await acknowledged(true)).toEqual([decision.id]);
+
+      // Reopening clears the answer and its acknowledgement, and keeps the
+      // answer as an earlier answer and in the activity.
+      const historyFields = `${fields} ${ackFields} earlierAnswers {
+        chosenOption chosenOptionTitle answer noneOfTheOptions answeredBy { id } answeredAt
+        reopenedBy { id } }`;
+      const reopen = (id: string) =>
+        run<{
+          reopenDecision: DecisionData & {
+            acknowledgedAt: string | null;
+            earlierAnswers: Array<Record<string, unknown>>;
+          };
+        }>(authToken, `mutation Op($id: ID!) { reopenDecision(id: $id) { ${historyFields} } }`, {
+          id,
+        });
+      const reopened = await reopen(decision.id);
       expect(reopened.data!.reopenDecision).toMatchObject({
         status: 'OPEN',
         chosenOption: null,
         answer: null,
         answeredBy: null,
         answeredAt: null,
+        acknowledgedAt: null,
+        earlierAnswers: [
+          {
+            chosenOption: 'A',
+            chosenOptionTitle: expect.any(String),
+            answer: 'Ship it',
+            noneOfTheOptions: false,
+            answeredBy: { id: otherId },
+            answeredAt: answered.data!.answerDecision.answeredAt,
+            reopenedBy: { id: meId },
+          },
+        ],
       });
+      expect((await acknowledge(authToken, decision.id)).errors?.[0]?.message).toBe(
+        'Only an answered decision can be acknowledged; this one is OPEN',
+      );
+      // A second answer, saying none of the options fits, joins the history newest first.
+      const none = await answer(otherToken, { noneOfTheOptions: true, answer: 'Neither, wait' });
+      expect(none.data!.answerDecision).toMatchObject({
+        chosenOption: null,
+        answer: 'Neither, wait',
+      });
+      const reopenedAgain = (await reopen(decision.id)).data!.reopenDecision;
+      expect(reopenedAgain.earlierAnswers.map((a) => [a.chosenOption, a.noneOfTheOptions])).toEqual(
+        [
+          [null, true],
+          ['A', false],
+        ],
+      );
       // Audit events are written after the response, so wait for the last one.
       await expect
         .poll(async () => {

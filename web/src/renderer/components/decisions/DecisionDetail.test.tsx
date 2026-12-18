@@ -3,7 +3,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { DecisionStatus } from '../../graphql/__generated__/generated.js';
+import { DecisionAskerType, DecisionStatus } from '../../graphql/__generated__/generated.js';
 import { DecisionDetailContent } from './DecisionDetail.js';
 import { testDecision } from './test-decisions.js';
 
@@ -23,11 +23,13 @@ function renderDecision(
     onAnswer?: ReturnType<typeof vi.fn>;
     onCancel?: ReturnType<typeof vi.fn>;
     onReopen?: ReturnType<typeof vi.fn>;
+    onAcknowledge?: ReturnType<typeof vi.fn>;
   } = {},
 ) {
   const onAnswer = actions.onAnswer ?? vi.fn().mockResolvedValue(null);
   const onCancel = actions.onCancel ?? vi.fn().mockResolvedValue(null);
   const onReopen = actions.onReopen ?? vi.fn().mockResolvedValue(null);
+  const onAcknowledge = actions.onAcknowledge ?? vi.fn().mockResolvedValue(null);
   render(
     <DecisionDetailContent
       decision={decision}
@@ -35,9 +37,23 @@ function renderDecision(
       onAnswer={onAnswer}
       onCancel={onCancel}
       onReopen={onReopen}
+      onAcknowledge={onAcknowledge}
     />,
   );
-  return { onAnswer, onCancel, onReopen };
+  return { onAnswer, onCancel, onReopen, onAcknowledge };
+}
+
+const KYLE = { __typename: 'User' as const, id: 'u-kyle', name: 'Kyle' };
+
+function answeredDecision(overrides: Parameters<typeof testDecision>[0] = {}) {
+  return testDecision({
+    status: DecisionStatus.Answered,
+    chosenOption: 'B',
+    answer: 'Queue it all.',
+    answeredBy: KYLE,
+    answeredAt: new Date().toISOString(),
+    ...overrides,
+  });
 }
 
 describe('DecisionDetailContent', () => {
@@ -65,6 +81,32 @@ describe('DecisionDetailContent', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Choose B' }));
 
     expect(onAnswer).toHaveBeenCalledWith({ chosenOption: 'B', answer: 'Ship it' });
+  });
+
+  it('asks which option words alone mean, or None of these', async () => {
+    const { onAnswer } = renderDecision();
+    const record = screen.getByRole('button', { name: 'Record answer' });
+
+    await userEvent.type(screen.getByLabelText('Your answer'), 'Neither, wait a week');
+    expect(record).toBeDisabled();
+    expect(screen.getByText(/Which option does your answer mean/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'None of these' }));
+    expect(record).toBeEnabled();
+    await userEvent.click(record);
+
+    expect(onAnswer).toHaveBeenCalledWith({
+      noneOfTheOptions: true,
+      answer: 'Neither, wait a week',
+    });
+  });
+
+  it('needs words with None of these', async () => {
+    renderDecision();
+    await userEvent.click(screen.getByRole('radio', { name: 'None of these' }));
+
+    expect(screen.getByRole('button', { name: 'Record answer' })).toBeDisabled();
+    expect(screen.getByText('Say why none of the options fits.')).toBeInTheDocument();
   });
 
   it('needs a written answer when there are no options', async () => {
@@ -99,15 +141,7 @@ describe('DecisionDetailContent', () => {
   });
 
   it('shows the answer once decided, and can reopen it', async () => {
-    const { onReopen } = renderDecision(
-      testDecision({
-        status: DecisionStatus.Answered,
-        chosenOption: 'B',
-        answer: 'Queue it all.',
-        answeredBy: { __typename: 'User', id: 'u-kyle', name: 'Kyle' },
-        answeredAt: new Date().toISOString(),
-      }),
-    );
+    const { onReopen } = renderDecision(answeredDecision());
 
     const outcome = screen.getByTestId('decision-outcome');
     expect(outcome).toHaveTextContent('Kyle chose B: Local queue with IMAP fallback');
@@ -117,6 +151,81 @@ describe('DecisionDetailContent', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Reopen' }));
     expect(onReopen).toHaveBeenCalled();
+  });
+
+  it('says when none of the options was chosen', () => {
+    renderDecision(answeredDecision({ chosenOption: null, noneOfTheOptions: true }));
+    expect(screen.getByTestId('decision-outcome')).toHaveTextContent(
+      'Kyle chose none of the options',
+    );
+    expect(screen.queryByText('Chosen')).not.toBeInTheDocument();
+  });
+
+  const askedByPat = {
+    __typename: 'DecisionAsker' as const,
+    type: DecisionAskerType.Person,
+    name: 'Pat',
+    user: { __typename: 'User' as const, id: 'u-pat', name: 'Pat' },
+  };
+
+  it('lets the person who asked acknowledge the answer', async () => {
+    const { onAcknowledge } = renderDecision(answeredDecision({ askedBy: askedByPat }), 'u-pat');
+    expect(screen.getByText('Not yet acknowledged by Pat')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
+    expect(onAcknowledge).toHaveBeenCalled();
+  });
+
+  it("leaves an agent's acknowledgement to the agent, even for the account it files through", () => {
+    // Pillar loop files through Kyle's account, and Kyle is its decider.
+    renderDecision(answeredDecision());
+    expect(screen.getByText('Not yet acknowledged by Pillar loop')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
+  });
+
+  it('offers acknowledging only to the person who asked, and shows who did', () => {
+    renderDecision(answeredDecision({ askedBy: askedByPat }), 'u-other');
+    expect(screen.queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
+    cleanup();
+
+    renderDecision(
+      answeredDecision({
+        askedBy: askedByPat,
+        acknowledgedAt: new Date().toISOString(),
+        acknowledgedBy: askedByPat.user,
+      }),
+      'u-pat',
+    );
+    expect(screen.getByText(/Acknowledged by Pat/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the answers it had before it was reopened', () => {
+    renderDecision(
+      testDecision({
+        earlierAnswers: [
+          {
+            __typename: 'DecisionAnswer',
+            id: 'a1',
+            chosenOption: 'A',
+            chosenOptionTitle: 'Gmail history API, as it was',
+            answer: 'Try the history API first.',
+            noneOfTheOptions: false,
+            answeredBy: KYLE,
+            answeredAt: new Date().toISOString(),
+            reopenedBy: { __typename: 'User', id: 'u-pillar', name: 'Pillar' },
+            reopenedAt: new Date().toISOString(),
+          },
+        ],
+      }),
+    );
+
+    const earlier = screen.getByTestId('decision-earlier-answers');
+    expect(earlier).toHaveTextContent('Kyle chose A: Gmail history API, as it was');
+    expect(earlier).toHaveTextContent('Try the history API first.');
+    expect(earlier).toHaveTextContent('Reopened by Pillar');
+    // An open decision still takes a new answer.
+    expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
   });
 
   it('says a cancelled decision needs no answer', () => {
