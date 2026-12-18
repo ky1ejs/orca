@@ -521,13 +521,23 @@
   },
   {
     "name": "get_project",
-    "description": "Get a single project by ID, including its tasks.",
+    "description": "Get a single project by ID, including its tasks. Each task comes as list_tasks returns it, with changedAt. Use summary or descriptionTail to keep the tasks' descriptions out of the result.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
           "description": "The project ID"
+        },
+        "summary": {
+          "description": "Leave out each task's description, the largest part of a list. Everything else stays: status, labels, parent, metadata, pull request numbers, updatedAt.",
+          "type": "boolean"
+        },
+        "descriptionTail": {
+          "description": "Return only the last N characters of each description, as descriptionTail with descriptionLength, in place of description. For clients that keep state at the end of a description.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
         }
       },
       "required": ["id"],
@@ -536,7 +546,7 @@
   },
   {
     "name": "get_task",
-    "description": "Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first.",
+    "description": "Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first. To keep the result small, pass fields for only the parts you need, summary for everything but the description, or descriptionTail for only the end of the description.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -551,6 +561,40 @@
         "workspaceId": {
           "description": "Workspace ID (required when using displayId)",
           "type": "string"
+        },
+        "fields": {
+          "description": "Return only these parts of the task, such as [\"status\", \"metadata\"]. id, displayId, isExternal and updatedAt always come back. Leave it out for the whole task.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "title",
+              "description",
+              "status",
+              "priority",
+              "project",
+              "assignee",
+              "labels",
+              "pullRequests",
+              "relationships",
+              "blockingDecisions",
+              "parent",
+              "subTasks",
+              "attachments",
+              "metadata",
+              "createdAt"
+            ]
+          }
+        },
+        "summary": {
+          "description": "Return every part but the description. Can't be given with fields.",
+          "type": "boolean"
+        },
+        "descriptionTail": {
+          "description": "Return only the last N characters of the description, as descriptionTail with descriptionLength, in place of description. For clients that keep state at the end of a description.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
         }
       },
       "$schema": "http://json-schema.org/draft-07/schema#"
@@ -1193,7 +1237,7 @@
   },
   {
     "name": "update_initiative",
-    "description": "Update an initiative by ID. All fields are optional — only provided fields are changed.",
+    "description": "Update an initiative by ID. All fields are optional; only the ones given change. Returns the initiative's id and new updatedAt, and only the parts the call changed, with a new description as its descriptionLength. Pass full to get the whole initiative back instead.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1208,6 +1252,10 @@
         "description": {
           "description": "New initiative description",
           "type": "string"
+        },
+        "full": {
+          "description": "Return the whole initiative (name and description) rather than only what changed",
+          "type": "boolean"
         }
       },
       "required": ["id"],
@@ -1239,7 +1287,7 @@
   },
   {
     "name": "update_project",
-    "description": "Update a project by ID. All fields are optional — only provided fields are changed.",
+    "description": "Update a project by ID. All fields are optional; only the ones given change. Returns the project's id and new updatedAt, and only the parts the call changed, with a new or appended description as its descriptionLength. Pass full to get the whole project back instead.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1270,6 +1318,10 @@
         "ifUpdatedAt": {
           "description": "The project's updatedAt from when you read it, as returned by get_project. The update fails with a CONFLICT error, changing nothing, if the project has changed since; read it again and retry.",
           "type": "string"
+        },
+        "full": {
+          "description": "Return the whole project (name, description, default directory, initiative) rather than only what changed",
+          "type": "boolean"
         }
       },
       "required": ["id"],
@@ -1278,7 +1330,7 @@
   },
   {
     "name": "update_task",
-    "description": "Update a task by ID. All fields are optional — only provided fields are changed.",
+    "description": "Update a task by ID. All fields are optional; only the ones given change. Returns the task's id, displayId and new updatedAt, and only the parts the call changed: a new or appended description as its descriptionLength, and metadata as just the keys the call named (null for a removed key). Pass full to get the whole task back instead.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1340,6 +1392,10 @@
           "additionalProperties": {
             "type": ["string", "number", "null"]
           }
+        },
+        "full": {
+          "description": "Return the whole task (title, description, status, priority, project, parent, assignee, labels, metadata) rather than only what changed",
+          "type": "boolean"
         }
       },
       "required": ["id"],

@@ -110,7 +110,7 @@ src/
 ├── notifications/            — Notification emails: queue and batching sender (notification-email.ts), Resend client (mailer.ts)
 ├── mcp/
 │   ├── server.ts              — Remote MCP endpoint (`/mcp`, Streamable HTTP, OAuth or JWT auth)
-│   ├── tools/                 — MCP tools; mirror web/src/shared/hooks/mcp-tools/ (see docs/mcp.md)
+│   ├── tools/                 — MCP tools; mirror web/src/shared/hooks/mcp-tools/, task-replies.ts byte for byte (see docs/mcp.md)
 │   └── tools.manifest.json    — Tool definitions both packages' tests check against
 ├── oauth/                     — OAuth 2.1 authorization server for `/mcp` (see docs/mcp.md)
 ├── outgoing-webhooks/         — Webhooks Orca calls: event queue (events.ts, written by changes.ts), sender (sender.ts), signing, URL checks, HTTP transport

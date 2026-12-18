@@ -1,6 +1,18 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { type McpToolsDeps, flagExternalTasks, toolError, toolSuccess } from './helpers.js';
+import {
+  type McpToolsDeps,
+  flagExternalTasks,
+  runGraphqlTool,
+  toolError,
+  toolJson,
+} from './helpers.js';
+import {
+  FULL_UPDATE_TASK_SELECTION,
+  type UpdatedItem,
+  presentUpdate,
+  updateTaskSelection,
+} from './task-replies.js';
 
 export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
   // The resolver links CREATED_FROM only when the source task exists in the
@@ -101,7 +113,7 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           return toolError(`Failed to create task: ${JSON.stringify(json.errors ?? 'no data')}`);
         }
 
-        return toolSuccess(JSON.stringify(flagExternalTasks(json.data.createTask), null, 2));
+        return toolJson(flagExternalTasks(json.data.createTask));
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -112,7 +124,7 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
     'update_task',
     {
       description:
-        'Update a task by ID. All fields are optional — only provided fields are changed.',
+        "Update a task by ID. All fields are optional; only the ones given change. Returns the task's id, displayId and new updatedAt, and only the parts the call changed: a new or appended description as its descriptionLength, and metadata as just the keys the call named (null for a removed key). Pass full to get the whole task back instead.",
       inputSchema: {
         id: z.string().describe('The task ID'),
         title: z.string().optional().describe('New task title'),
@@ -166,6 +178,12 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           .describe(
             'Keys to set in the task\'s metadata, such as {"owner": "loop-7", "round": "2"}. Merged key by key: keys not named are kept, and a null value removes its key. Keys are up to 100 letters, digits and . _ : - characters; values are strings or numbers (kept as text) up to 2,000 characters; a task holds up to 50 keys.',
           ),
+        full: z
+          .boolean()
+          .optional()
+          .describe(
+            'Return the whole task (title, description, status, priority, project, parent, assignee, labels, metadata) rather than only what changed',
+          ),
       },
     },
     async ({
@@ -181,50 +199,38 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
       descriptionAppend,
       ifUpdatedAt,
       metadata,
+      full,
     }) => {
+      const input = {
+        title,
+        description,
+        status,
+        priority,
+        projectId,
+        assigneeId,
+        labelIds,
+        parentId,
+        descriptionAppend,
+        ifUpdatedAt,
+        metadata: metadata
+          ? Object.entries(metadata).map(([key, value]) => ({
+              key,
+              value: value === null ? null : String(value),
+            }))
+          : undefined,
+      };
+      const selection = full ? FULL_UPDATE_TASK_SELECTION : updateTaskSelection(input);
       const mutation = `
         mutation UpdateTask($id: ID!, $input: UpdateTaskInput!) {
-          updateTask(id: $id, input: $input) {
-            id displayId title description status priority projectId parentId isExternal
-            assignee { id name }
-            labels { id name color }
-            metadata { key value }
-            updatedAt
-          }
+          updateTask(id: $id, input: $input) { ${selection} }
         }
       `;
 
-      try {
-        const json = await deps.graphql(mutation, {
-          id,
-          input: {
-            title,
-            description,
-            status,
-            priority,
-            projectId,
-            assigneeId,
-            labelIds,
-            parentId,
-            descriptionAppend,
-            ifUpdatedAt,
-            metadata: metadata
-              ? Object.entries(metadata).map(([key, value]) => ({
-                  key,
-                  value: value === null ? null : String(value),
-                }))
-              : undefined,
-          },
-        });
-
-        if (json.errors || !json.data?.updateTask) {
-          return toolError(`Failed to update task: ${JSON.stringify(json.errors ?? 'no data')}`);
-        }
-
-        return toolSuccess(JSON.stringify(flagExternalTasks(json.data.updateTask), null, 2));
-      } catch (err) {
-        return toolError(`Failed to execute GraphQL operation: ${err}`);
-      }
+      return runGraphqlTool(deps, 'update task', mutation, { id, input }, 'updateTask', (task) =>
+        full
+          ? flagExternalTasks(task)
+          : presentUpdate(task as UpdatedItem, metadata && Object.keys(metadata)),
+      );
     },
   );
 
@@ -253,7 +259,7 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
           return toolError(`Failed to delete task: ${JSON.stringify(json.errors ?? 'no data')}`);
         }
 
-        return toolSuccess(JSON.stringify(json.data.archiveTask, null, 2));
+        return toolJson(json.data.archiveTask);
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }

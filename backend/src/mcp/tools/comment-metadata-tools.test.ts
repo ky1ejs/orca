@@ -1,33 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createMcpServer } from '../server.js';
-import type { GraphqlResult } from './helpers.js';
-
-type Call = { query: string; variables: Record<string, unknown> };
-
-/** A client on an MCP server whose GraphQL executor records calls and returns `data`. */
-async function connect(data: Record<string, unknown>) {
-  const calls: Call[] = [];
-  const server = createMcpServer({
-    graphql: async (query, variables): Promise<GraphqlResult> => {
-      calls.push({ query, variables });
-      return { data };
-    },
-  });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  const client = new Client({ name: 'test', version: '1.0.0' });
-  await client.connect(clientTransport);
-  const call = async (name: string, args: Record<string, unknown>) => {
-    const result = (await client.callTool({ name, arguments: args })) as {
-      isError?: boolean;
-      content: Array<{ text: string }>;
-    };
-    return { isError: result.isError ?? false, text: result.content[0].text };
-  };
-  return { calls, call };
-}
+import { connect } from './test-client.js';
 
 describe('add_comment', () => {
   it('adds the comment to the one subject named', async () => {

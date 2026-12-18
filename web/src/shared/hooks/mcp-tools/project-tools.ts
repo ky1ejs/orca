@@ -4,9 +4,16 @@ import {
   type McpToolsDeps,
   graphqlRequest,
   resolveToken,
+  runGraphqlTool,
   toolError,
-  toolSuccess,
+  toolJson,
 } from './helpers.js';
+import {
+  FULL_UPDATE_PROJECT_SELECTION,
+  type UpdatedItem,
+  presentUpdate,
+  updateProjectSelection,
+} from './task-replies.js';
 
 export function registerProjectTools(server: McpServer, deps: McpToolsDeps): void {
   server.registerTool(
@@ -41,7 +48,7 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
           return toolError(`Failed to create project: ${JSON.stringify(json.errors ?? 'no data')}`);
         }
 
-        return toolSuccess(JSON.stringify(json.data.createProject, null, 2));
+        return toolJson(json.data.createProject);
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }
@@ -52,7 +59,7 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
     'update_project',
     {
       description:
-        'Update a project by ID. All fields are optional — only provided fields are changed.',
+        "Update a project by ID. All fields are optional; only the ones given change. Returns the project's id and new updatedAt, and only the parts the call changed, with a new or appended description as its descriptionLength. Pass full to get the whole project back instead.",
       inputSchema: {
         id: z.string().describe('The project ID'),
         name: z.string().optional().describe('New project name'),
@@ -79,6 +86,12 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
           .describe(
             "The project's updatedAt from when you read it, as returned by get_project. The update fails with a CONFLICT error, changing nothing, if the project has changed since; read it again and retry.",
           ),
+        full: z
+          .boolean()
+          .optional()
+          .describe(
+            'Return the whole project (name, description, default directory, initiative) rather than only what changed',
+          ),
       },
     },
     async ({
@@ -89,39 +102,31 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
       initiativeId,
       descriptionAppend,
       ifUpdatedAt,
+      full,
     }) => {
-      const token = resolveToken(deps.getToken);
-      if (typeof token !== 'string') return token;
-
+      const input = {
+        name,
+        description,
+        defaultDirectory,
+        initiativeId,
+        descriptionAppend,
+        ifUpdatedAt,
+      };
+      const selection = full ? FULL_UPDATE_PROJECT_SELECTION : updateProjectSelection(input);
       const mutation = `
         mutation UpdateProject($id: ID!, $input: UpdateProjectInput!) {
-          updateProject(id: $id, input: $input) {
-            id name description defaultDirectory initiativeId updatedAt
-          }
+          updateProject(id: $id, input: $input) { ${selection} }
         }
       `;
 
-      try {
-        const json = await graphqlRequest(deps.backendUrl, token, mutation, {
-          id,
-          input: {
-            name,
-            description,
-            defaultDirectory,
-            initiativeId,
-            descriptionAppend,
-            ifUpdatedAt,
-          },
-        });
-
-        if (json.errors || !json.data?.updateProject) {
-          return toolError(`Failed to update project: ${JSON.stringify(json.errors ?? 'no data')}`);
-        }
-
-        return toolSuccess(JSON.stringify(json.data.updateProject, null, 2));
-      } catch (err) {
-        return toolError(`Failed to reach Orca backend: ${err}`);
-      }
+      return runGraphqlTool(
+        deps,
+        'update project',
+        mutation,
+        { id, input },
+        'updateProject',
+        (item) => (full ? item : presentUpdate(item as UpdatedItem)),
+      );
     },
   );
 
@@ -153,7 +158,7 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
           return toolError(`Failed to delete project: ${JSON.stringify(json.errors ?? 'no data')}`);
         }
 
-        return toolSuccess(JSON.stringify(json.data.archiveProject, null, 2));
+        return toolJson(json.data.archiveProject);
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }

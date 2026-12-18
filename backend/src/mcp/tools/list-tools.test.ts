@@ -1,33 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createMcpServer } from '../server.js';
-import type { GraphqlResult } from './helpers.js';
-
-type Call = { query: string; variables: Record<string, unknown> };
-
-/** A client on an MCP server whose GraphQL executor records calls and returns `data`. */
-async function connect(data: Record<string, unknown>) {
-  const calls: Call[] = [];
-  const server = createMcpServer({
-    graphql: async (query, variables): Promise<GraphqlResult> => {
-      calls.push({ query, variables });
-      return { data };
-    },
-  });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  const client = new Client({ name: 'test', version: '1.0.0' });
-  await client.connect(clientTransport);
-  const call = async (name: string, args: Record<string, unknown>) => {
-    const result = (await client.callTool({ name, arguments: args })) as {
-      isError?: boolean;
-      content: Array<{ text: string }>;
-    };
-    return { isError: result.isError ?? false, text: result.content[0].text };
-  };
-  return { calls, call };
-}
+import { connect, selectedFields } from './test-client.js';
 
 function task(
   id: string,
@@ -61,6 +33,8 @@ const TASKS = [
   task('t3', '2026-12-14T10:00:00.000Z', null),
 ];
 
+const WITHOUT_DESCRIPTIONS = TASKS.map(({ description: _, ...rest }) => rest);
+
 describe('list_tasks', () => {
   it('returns descriptions and linked PR numbers by default', async () => {
     const { call } = await connect({ project: { tasks: TASKS } });
@@ -69,9 +43,10 @@ describe('list_tasks', () => {
     expect(tasks[0].pullRequests).toEqual([{ number: 7 }]);
   });
 
-  it('drops descriptions with summary', async () => {
-    const { call } = await connect({ project: { tasks: TASKS } });
+  it('does not ask for descriptions with summary', async () => {
+    const { calls, call } = await connect({ project: { tasks: WITHOUT_DESCRIPTIONS } });
     const tasks = JSON.parse((await call('list_tasks', { projectId: 'p1', summary: true })).text);
+    expect(selectedFields(calls[0].query, ['tasks'])).not.toContain('description');
     expect(tasks.map((t: Record<string, unknown>) => 'description' in t)).toEqual([
       false,
       false,
@@ -119,7 +94,7 @@ describe('list_tasks', () => {
 
 describe('search_tasks', () => {
   it('takes summary and updatedSince like list_tasks', async () => {
-    const { call } = await connect({ workspace: { tasks: TASKS } });
+    const { calls, call } = await connect({ workspace: { tasks: WITHOUT_DESCRIPTIONS } });
     const result = await call('search_tasks', {
       workspaceSlug: 'orca',
       query: 'task',
@@ -129,6 +104,7 @@ describe('search_tasks', () => {
     const tasks = JSON.parse(result.text);
     expect(tasks.map((t: { id: string }) => t.id)).toEqual(['t1', 't2', 't3']);
     expect(tasks[0]).not.toHaveProperty('description');
+    expect(selectedFields(calls[0].query, ['tasks'])).not.toContain('description');
   });
 });
 

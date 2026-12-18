@@ -1,12 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import {
-  type McpToolsDeps,
-  graphqlRequest,
-  resolveToken,
-  toolError,
-  toolSuccess,
-} from './helpers.js';
+import { type McpToolsDeps, graphqlRequest, resolveToken, toolError, toolJson } from './helpers.js';
 
 export function registerDiscoveryTools(server: McpServer, deps: McpToolsDeps): void {
   server.registerTool(
@@ -33,7 +27,7 @@ export function registerDiscoveryTools(server: McpServer, deps: McpToolsDeps): v
           );
         }
 
-        return toolSuccess(JSON.stringify(json.data.workspaces, null, 2));
+        return toolJson(json.data.workspaces);
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }
@@ -70,7 +64,7 @@ export function registerDiscoveryTools(server: McpServer, deps: McpToolsDeps): v
           );
         }
 
-        return toolSuccess(JSON.stringify(workspace.initiatives, null, 2));
+        return toolJson(workspace.initiatives);
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }
@@ -107,7 +101,7 @@ export function registerDiscoveryTools(server: McpServer, deps: McpToolsDeps): v
           );
         }
 
-        return toolSuccess(JSON.stringify(workspace.projects, null, 2));
+        return toolJson(workspace.projects);
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }
