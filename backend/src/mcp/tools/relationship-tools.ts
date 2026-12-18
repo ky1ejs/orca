@@ -1,6 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { type McpToolsDeps, flagExternalTasks, toolError, toolSuccess } from './helpers.js';
+import {
+  type McpToolsDeps,
+  flagExternalTasks,
+  toolError,
+  toolJson,
+  toolSuccess,
+} from './helpers.js';
 
 /** Fields of each task in a list_sub_tasks tree. */
 const SUB_TASK_FIELDS = 'id displayId title status priority isExternal';
@@ -51,9 +57,7 @@ export function registerRelationshipTools(server: McpServer, deps: McpToolsDeps)
           );
         }
 
-        return toolSuccess(
-          JSON.stringify(flagExternalTasks(json.data.createTaskRelationship), null, 2),
-        );
+        return toolJson(flagExternalTasks(json.data.createTaskRelationship));
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -122,7 +126,7 @@ export function registerRelationshipTools(server: McpServer, deps: McpToolsDeps)
           );
         }
 
-        return toolSuccess(JSON.stringify(flagExternalTasks(json.data.task), null, 2));
+        return toolJson(flagExternalTasks(json.data.task));
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -165,7 +169,7 @@ export function registerRelationshipTools(server: McpServer, deps: McpToolsDeps)
           return toolError(`Failed to list sub-tasks: ${JSON.stringify(json.errors ?? 'no data')}`);
         }
 
-        return toolSuccess(JSON.stringify(flagExternalTasks(json.data.task), null, 2));
+        return toolJson(flagExternalTasks(json.data.task));
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }

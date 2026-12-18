@@ -26,3 +26,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0018](0018-decision-answers.md)                | Answers name an option or none; askers acknowledge; reopening keeps (supersedes part of 0008)   |
 | [0019](0019-ci-on-stacked-pull-requests.md)     | CI runs on every pull request, stacked ones included                                            |
 | [0020](0020-outgoing-webhooks.md)               | Outgoing webhooks: Standard Webhooks signatures, derived secrets, a Postgres delivery queue     |
+| [0021](0021-lean-mcp-replies.md)                | MCP updates return what changed; `get_task` takes fields; tool replies are compact JSON         |

@@ -1968,6 +1968,38 @@ describe('server integration', () => {
     ]);
     await callTool('cancel_decision', { id: decision.id });
 
+    // update_task returns only what it changed, and get_task only the fields asked for.
+    const text = async (res: Response) =>
+      ((await res.json()) as { result: { content: Array<{ text: string }> } }).result.content[0]
+        .text;
+    const updated = JSON.parse(
+      await text(
+        await callTool('update_task', {
+          id: task.id,
+          status: 'IN_PROGRESS',
+          descriptionAppend: 'Started.',
+        }),
+      ),
+    ) as { displayId: string; updatedAt: string; descriptionLength: number };
+    expect(Object.keys(updated).sort()).toEqual([
+      'descriptionLength',
+      'displayId',
+      'id',
+      'isExternal',
+      'status',
+      'updatedAt',
+    ]);
+    expect(updated.descriptionLength).toBeGreaterThanOrEqual('Started.'.length);
+    expect(
+      JSON.parse(await text(await callTool('get_task', { id: task.id, fields: ['status'] }))),
+    ).toEqual({
+      id: task.id,
+      displayId: updated.displayId,
+      isExternal: false,
+      updatedAt: updated.updatedAt,
+      status: 'IN_PROGRESS',
+    });
+
     // A user outside the workspace must not be able to read the task
     const otherLogin = await gql(
       `mutation { login(email: "other@orca.local", password: "test-password") { token } }`,
