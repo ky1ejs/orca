@@ -9,7 +9,7 @@
 
 ## Decision
 
-`auto-approve.yml` also runs on the `edited` event, and its job runs only when the edit changed the base. It approves again only when the old base was the head of a pull request that merged and has gained no commits since, which is the move GitHub makes by itself. The check on who opened the pull request is unchanged: only an admin's pull request is approved. Other edits run in a concurrency group of their own, so they can't cancel a push's approval that is still running.
+`auto-approve.yml` also runs on the `edited` event, and its job runs only when the edit changed the base. It approves again only when the old base, at the commit it pointed to when the base changed, is the head of a pull request that merged into the new base, which is the move GitHub makes by itself. The check on who opened the pull request is unchanged: only an admin's pull request is approved. Other edits run in a concurrency group of their own, so they can't cancel a push's approval that is still running.
 
 ## Reason
 

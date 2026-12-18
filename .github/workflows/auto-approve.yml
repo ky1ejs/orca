@@ -31,10 +31,10 @@ jobs:
             --jq '.permission')
           echo "permission=$PERMISSION" >> "$GITHUB_OUTPUT"
 
-      # A base change is approved again only when the old base was the head of
-      # a pull request that merged, and has gained no commits since: the move
-      # GitHub makes by itself. Moved by hand before that, the pull request
-      # brings the old base's unmerged commits, so it waits for a person.
+      # A base change is approved again only when the old base, as it stood at
+      # the move, is the head of a pull request that merged into the new base:
+      # the move GitHub makes by itself. Moved by hand before that, the pull
+      # request brings the old base's unmerged commits, so it waits for a person.
       - name: Check the old base merged
         id: check-base
         if: github.event.action == 'edited'
@@ -44,15 +44,13 @@ jobs:
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
           OLD_BASE: ${{ github.event.changes.base.ref.from }}
+          OLD_BASE_SHA: ${{ github.event.changes.base.sha.from }}
+          NEW_BASE: ${{ github.event.pull_request.base.ref }}
         run: |
-          MERGED_SHAS=$(gh api -X GET "repos/$REPO/pulls" \
-            -f state=closed -f head="$OWNER:$OLD_BASE" -f per_page=100 \
-            --jq '.[] | select(.merged_at != null) | .head.sha')
-          # The branch is usually deleted on merge; if it still exists, its tip
-          # must be a merged pull request's head.
-          TIP=$(gh api -X GET "repos/$REPO/git/matching-refs/heads/$OLD_BASE" |
-            jq -r --arg ref "refs/heads/$OLD_BASE" '.[] | select(.ref == $ref) | .object.sha')
-          if [ -n "$MERGED_SHAS" ] && { [ -z "$TIP" ] || grep -qx "$TIP" <<<"$MERGED_SHAS"; }; then
+          MERGED=$(gh api -X GET "repos/$REPO/pulls" \
+            -f state=closed -f head="$OWNER:$OLD_BASE" -f base="$NEW_BASE" -f per_page=100 |
+            jq --arg sha "$OLD_BASE_SHA" '[.[] | select(.merged_at != null and .head.sha == $sha)] | length')
+          if [ -n "$OLD_BASE_SHA" ] && [ "$MERGED" -gt 0 ]; then
             echo "merged=true" >> "$GITHUB_OUTPUT"
           else
             echo "merged=false" >> "$GITHUB_OUTPUT"
