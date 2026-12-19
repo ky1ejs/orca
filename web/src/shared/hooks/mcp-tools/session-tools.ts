@@ -6,6 +6,7 @@ import {
   graphqlRequest,
   resolveSession,
   toolError,
+  toolJson,
   toolSuccess,
 } from './helpers.js';
 
@@ -49,7 +50,7 @@ export function registerSessionTools(server: McpServer, deps: McpToolsDeps): voi
           );
         }
 
-        return toolSuccess(JSON.stringify(flagExternalTasks(json.data.task), null, 2));
+        return toolJson(flagExternalTasks(json.data.task));
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }

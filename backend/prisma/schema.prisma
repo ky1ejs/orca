@@ -117,6 +117,7 @@ model User {
   notifyByEmail          Boolean                  @default(true)
   notificationEmails     NotificationEmail[]
   comments               Comment[]
+  outgoingWebhooks       OutgoingWebhook[]
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
 }
@@ -145,6 +146,7 @@ model Workspace {
   deletedExternalUsers DeletedExternalUser[]
   decisions            Decision[]
   comments             Comment[]
+  outgoingWebhooks     OutgoingWebhook[]
   deletedAt            DateTime?
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
@@ -638,4 +640,77 @@ model Comment {
   @@index([projectId, createdAt(sort: Desc)])
   @@index([decisionId, createdAt(sort: Desc)])
   @@index([workspaceId])
+}
+
+enum WebhookEventType {
+  TASK_CHANGED
+  TASK_DELETED
+  PROJECT_CHANGED
+  INITIATIVE_CHANGED
+  DECISION_CHANGED
+  COMMENT_ADDED
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+/// An endpoint a workspace member, usually an agent signed in as them,
+/// registered so Orca POSTs it a signed event when the workspace changes
+/// (src/outgoing-webhooks, docs/decisions/0022-outgoing-webhooks.md). Events
+/// go out only while that member is still in the workspace.
+model OutgoingWebhook {
+  id                      String                    @id @default(cuid())
+  workspaceId             String
+  workspace               Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdById             String
+  createdBy               User                      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  url                     String
+  description             String?
+  events                  WebhookEventType[]
+  /// The signing secret is derived from WEBHOOK_SIGNING_KEY, the webhook's ID
+  /// and this version, so no secret is stored. Rotating bumps it.
+  secretVersion           Int                       @default(1)
+  /// Until then, deliveries are also signed with the secret before the last
+  /// rotation, so a receiver can switch over.
+  previousSecretExpiresAt DateTime?
+  disabledAt              DateTime?
+  disabledReason          String?
+  /// When Orca first gave up on a delivery with no success since. Cleared on
+  /// success. Giving up on another 3 days later disables the webhook.
+  failingSince            DateTime?
+  lastSuccessAt           DateTime?
+  deliveries              OutgoingWebhookDelivery[]
+  createdAt               DateTime                  @default(now())
+  updatedAt               DateTime                  @updatedAt
+
+  @@index([workspaceId])
+  @@index([createdById])
+}
+
+/// One event for one webhook, and how its delivery went. The sender claims due
+/// rows by moving nextAttemptAt past a lease in one conditional update, so
+/// several machines never send one attempt twice. Rows are deleted after a week.
+model OutgoingWebhookDelivery {
+  id             String                @id @default(cuid())
+  webhookId      String
+  webhook        OutgoingWebhook       @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  /// The wire name, such as task.changed or webhook.ping.
+  eventType      String
+  /// The exact body sent, so every attempt signs the same bytes.
+  payload        String
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  nextAttemptAt  DateTime              @default(now())
+  lastAttemptAt  DateTime?
+  responseStatus Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime              @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([webhookId, createdAt(sort: Desc)])
+  @@index([createdAt])
 }

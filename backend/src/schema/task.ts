@@ -6,6 +6,7 @@ import type {
   MutationResolvers,
   SubscriptionResolvers,
 } from '../__generated__/graphql.js';
+import { writeChange, writeChanges } from '../changes.js';
 import type { ServerContext } from '../context.js';
 import {
   requireProjectAccess,
@@ -22,6 +23,7 @@ import { appendDescription, descriptionAppendText, lockForUpdate } from './guard
 import { checkMetadataInput, mergeTaskMetadata, metadataEntries } from './task-metadata.js';
 import {
   archiveTaskDetachingSubTasks,
+  emitMoveOnParents,
   lockWorkspaceForParentChange,
   parentAuditChange,
   recordMoveOnParents,
@@ -43,7 +45,7 @@ export const taskResolvers = {
       const { workspaceId } = args.input;
       await requireWorkspaceAccess(context.prisma, workspaceId, context.userId);
       let parent: Task | null = null;
-      const task = await context.prisma.$transaction(async (tx) => {
+      const task = await writeChanges(context, async (tx, emit) => {
         // If projectId provided, validate it belongs to the workspace
         if (args.input.projectId) {
           const project = await tx.project.findUnique({
@@ -89,7 +91,7 @@ export const taskResolvers = {
           }
         }
 
-        return tx.task.create({
+        const created = await tx.task.create({
           data: {
             title: args.input.title,
             description: args.input.description,
@@ -106,6 +108,9 @@ export const taskResolvers = {
               : undefined,
           },
         });
+        emit('taskChanged', created);
+        emitMoveOnParents(emit, { oldParent: null, newParent: parent });
+        return created;
       });
       // Best-effort: auto-create CREATED_FROM relationship if sourceTaskId provided.
       // Failures here should not cause the task creation mutation to fail.
@@ -115,15 +120,17 @@ export const taskResolvers = {
             where: { id: args.input.sourceTaskId },
           });
           if (sourceTask && sourceTask.workspaceId === task.workspaceId) {
-            await context.prisma.taskRelationship.create({
-              data: {
-                type: 'CREATED_FROM',
-                sourceTaskId: task.id,
-                targetTaskId: sourceTask.id,
-                workspaceId: task.workspaceId,
-              },
+            await writeChange(context, 'taskChanged', async (tx) => {
+              await tx.taskRelationship.create({
+                data: {
+                  type: 'CREATED_FROM',
+                  sourceTaskId: task.id,
+                  targetTaskId: sourceTask.id,
+                  workspaceId: task.workspaceId,
+                },
+              });
+              return sourceTask;
             });
-            context.pubsub.publish('taskChanged', sourceTask);
             const srcLabel = DISPLAY_LABELS[computeDisplayType('CREATED_FROM', 'source')];
             const tgtLabel = DISPLAY_LABELS[computeDisplayType('CREATED_FROM', 'target')];
             recordAuditEvent(context.prisma, {
@@ -164,7 +171,6 @@ export const taskResolvers = {
         }
       }
 
-      context.pubsub.publish('taskChanged', task);
       recordAuditEvent(context.prisma, {
         entityType: 'TASK',
         entityId: task.id,
@@ -183,7 +189,7 @@ export const taskResolvers = {
           workspaceId: task.workspaceId,
           changes: [parentAuditChange(null, parent)],
         });
-        recordMoveOnParents(context, { task, oldParent: null, newParent: parent }, actor);
+        recordMoveOnParents(context.prisma, { task, oldParent: null, newParent: parent }, actor);
       }
       if (task.assigneeId) {
         await queueAssignmentEmail(context, task.id, task.assigneeId);
@@ -357,11 +363,10 @@ export const taskResolvers = {
       const newParentId = args.input.parentId;
       const changesParent =
         newParentId !== undefined && (newParentId ?? null) !== existingTask.parentId;
-      // A plain update needs no transaction. A parent change, ifUpdatedAt,
-      // descriptionAppend and metadata each need their checks and writes to
-      // land together.
+      // A parent change, ifUpdatedAt, descriptionAppend and metadata each need
+      // their checks and writes to land together, under the row lock.
       const guarded = args.input.ifUpdatedAt != null || appendText != null || metadataInput != null;
-      const write = async (tx: Prisma.TransactionClient) => {
+      const { task, move, metadataChanges } = await writeChanges(context, async (tx, emit) => {
         if (guarded) {
           // A parent change takes the workspace lock first; take it before the
           // task's row lock so two updates can't wait on each other.
@@ -388,21 +393,18 @@ export const taskResolvers = {
             metadataInput,
           ));
         }
+        emit('taskChanged', task);
+        if (move?.moved) emitMoveOnParents(emit, move);
         return { task, move, metadataChanges };
-      };
-      const { task, move, metadataChanges } =
-        guarded || changesParent
-          ? await context.prisma.$transaction(write)
-          : await write(context.prisma);
+      });
       if (move?.moved) {
         auditChanges.push(parentAuditChange(move.oldParent, move.newParent));
-        recordMoveOnParents(context, move, { actorType: 'USER', actorId: context.userId });
+        recordMoveOnParents(context.prisma, move, { actorType: 'USER', actorId: context.userId });
       }
       if (appendText != null) {
         auditChanges.push({ field: 'descriptionAppended', oldValue: null, newValue: appendText });
       }
       auditChanges.push(...metadataChanges);
-      context.pubsub.publish('taskChanged', task);
 
       if (auditChanges.length > 0) {
         recordAuditEvent(context.prisma, {
@@ -429,15 +431,11 @@ export const taskResolvers = {
         context.userId,
       );
       // Sub-tasks outlive their parent: they become top-level tasks.
-      const { task, parent, detached } = await archiveTaskDetachingSubTasks(
-        context.prisma,
-        existingTask,
-      );
+      const { task, parent, detached } = await archiveTaskDetachingSubTasks(context, existingTask);
       const actor = { actorType: 'USER' as const, actorId: context.userId };
-      context.pubsub.publish('taskChanged', task);
       // Its parent's sub-task list no longer shows it.
-      recordMoveOnParents(context, { task, oldParent: parent, newParent: null }, actor);
-      recordSubTasksDetached(context, task, detached, actor);
+      recordMoveOnParents(context.prisma, { task, oldParent: parent, newParent: null }, actor);
+      recordSubTasksDetached(context.prisma, task, detached, actor);
       recordAuditEvent(context.prisma, {
         entityType: 'TASK',
         entityId: task.id,

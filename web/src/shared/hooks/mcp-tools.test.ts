@@ -425,6 +425,8 @@ describe('MCP tools', () => {
         expect(parsed.displayId).toBe('ORCA-99');
         expect(parsed.title).toBe('New Task');
         expect(parsed.priority).toBe('HIGH');
+        expect(parsed.description).toBeUndefined();
+        expect(parsed.descriptionLength).toBe('Do the thing'.length);
 
         const sentVars = JSON.parse(received.body()).variables;
         expect(sentVars.input.workspaceId).toBe('ws-1');
@@ -589,6 +591,50 @@ describe('MCP tools', () => {
         expect(sentVars.id).toBe('task-1');
         expect(sentVars.input.projectId).toBeNull();
         expect(sentVars.input.assigneeId).toBeNull();
+      });
+    });
+
+    it('asks for and returns only what it changed, with a description as its length', async () => {
+      const updated = {
+        id: 'task-1',
+        displayId: 'ORCA-42',
+        updatedAt: '2026-12-18T10:00:00.000Z',
+        status: 'DONE',
+        description: 'Twelve chars',
+        metadata: [{ key: 'owner', value: 'loop-7' }],
+      };
+
+      await withMockBackend({ updateTask: updated }, async (received) => {
+        const result = await callTool('update_task', {
+          id: 'task-1',
+          status: 'DONE',
+          descriptionAppend: 'chars',
+          metadata: { owner: 'loop-7', stale: null },
+        });
+        expect(JSON.parse(result.content[0].text)).toEqual({
+          id: 'task-1',
+          displayId: 'ORCA-42',
+          updatedAt: '2026-12-18T10:00:00.000Z',
+          status: 'DONE',
+          descriptionLength: 12,
+          metadata: [
+            { key: 'owner', value: 'loop-7' },
+            { key: 'stale', value: null },
+          ],
+        });
+        const query: string = JSON.parse(received.body()).query;
+        expect(query).not.toContain('labels');
+        expect(query).not.toContain('title');
+        expect(query).toContain('isExternal');
+      });
+    });
+
+    it('returns the whole task with full', async () => {
+      const updated = { id: 'task-1', displayId: 'ORCA-42', title: 'T', description: 'D' };
+      await withMockBackend({ updateTask: updated }, async (received) => {
+        const result = await callTool('update_task', { id: 'task-1', status: 'DONE', full: true });
+        expect(JSON.parse(result.content[0].text).description).toBe('D');
+        expect(JSON.parse(received.body()).query).toContain('labels');
       });
     });
   });
@@ -783,6 +829,32 @@ describe('MCP tools', () => {
   // ── Query tools ─────────────────────────────────────────────────────
 
   describe('get_task', () => {
+    it('asks only for the fields named, beside the task identity', async () => {
+      const task = { id: 'task-1', displayId: 'ORCA-1', isExternal: false, status: 'TODO' };
+      await withMockBackend({ task }, async (received) => {
+        const result = await callTool('get_task', { id: 'task-1', fields: ['status'] });
+        expect(JSON.parse(result.content[0].text)).toEqual(task);
+        const query: string = JSON.parse(received.body()).query;
+        expect(query).toContain('id displayId isExternal updatedAt status');
+        expect(query).not.toContain('description');
+      });
+    });
+
+    it('returns only the end of the description with descriptionTail', async () => {
+      const task = { id: 'task-1', displayId: 'ORCA-1', description: 'start and the end' };
+      await withMockBackend({ task }, async () => {
+        const result = await callTool('get_task', {
+          id: 'task-1',
+          summary: true,
+          descriptionTail: 3,
+        });
+        const parsed = JSON.parse(result.content[0].text);
+        expect(parsed.descriptionTail).toBe('end');
+        expect(parsed.descriptionLength).toBe(17);
+        expect(parsed.description).toBeUndefined();
+      });
+    });
+
     it('returns error when no token', async () => {
       deps.getToken = () => null;
       const result = await callTool('get_task', { id: 'task-1' });
@@ -1642,13 +1714,14 @@ describe('MCP tools', () => {
       enum?: unknown[];
       required?: string[];
       properties?: Record<string, JsonSchema>;
+      items?: JsonSchema;
     };
 
     function sampleValue(prop: JsonSchema): unknown {
       if (prop.enum) return prop.enum[0];
       if (prop.type === 'boolean') return true;
       if (prop.type === 'number') return 1;
-      if (prop.type === 'array') return ['x'];
+      if (prop.type === 'array') return [prop.items ? sampleValue(prop.items) : 'x'];
       return 'x';
     }
 
@@ -1724,6 +1797,13 @@ describe('MCP tools', () => {
   // definitions. The local copies of those tools must match it exactly; see
   // docs/mcp.md for how to regenerate it after changing a tool.
   describe('remote tool parity', () => {
+    it('shapes replies with the same task-replies.ts as the remote server', () => {
+      const here = dirname(fileURLToPath(import.meta.url));
+      expect(readFileSync(resolve(here, 'mcp-tools/task-replies.ts'), 'utf-8')).toBe(
+        readFileSync(resolve(here, '../../../../backend/src/mcp/tools/task-replies.ts'), 'utf-8'),
+      );
+    });
+
     it('defines every remote tool identically', async () => {
       const manifestPath = resolve(
         dirname(fileURLToPath(import.meta.url)),

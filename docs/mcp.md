@@ -13,7 +13,7 @@ Use the local server for agents Orca launches on your machine. Use the remote se
 
 ## Tools
 
-Both servers expose the workspace, initiative, project, task, label, member, task-link, decision and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).
+Both servers expose the workspace, initiative, project, task, label, member, task-link, decision, comment, webhook and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).
 
 The local server also has tools that need the desktop app:
 
@@ -42,6 +42,13 @@ Comments, appends and guarded updates (see [decision 0016](decisions/0016-commen
 - A task has `metadata`, a set of string keys and values. `update_task` merges `metadata` key by key: keys not named are kept, a null value removes a key, and numbers are kept as text. `get_task` and `list_tasks` return it, and `list_tasks` filters on `metadataKey`, or `metadataKey` and `metadataValue`.
 - `list_tasks` and `search_tasks` return each task's `updatedAt` and the numbers of its linked pull requests. To keep a result small, pass `summary` to leave out descriptions, or `descriptionTail` to return only the last that many characters of each (`descriptionTail`, with the full `descriptionLength`). Each task comes with `changedAt`: its `updatedAt`, or when a pull request was last linked to or unlinked from it if that is later. `updatedSince` keeps only tasks whose `changedAt` is after that time, such as the latest `changedAt` of your last read. A comment doesn't count as a change. A PR link doesn't move `updatedAt`, so it doesn't make an `ifUpdatedAt` update fail ([decision 0017](decisions/0017-lean-reads.md)).
 
+Lean replies (see [decision 0023](decisions/0023-lean-mcp-replies.md)):
+
+- `update_task`, `update_project` and `update_initiative` return the item's `id` (and a task's `displayId` and `isExternal`), the new `updatedAt` and only the parts the call changed. A changed description comes back as `descriptionLength`, and `metadata` as just the keys the call named (`null` for a removed key). `full: true` returns the whole item. `create_task` returns the new task with its `updatedAt`, and its description as `descriptionLength`.
+- `get_task` returns the whole task unless asked for less: `fields` names the parts (`title`, `description`, `status`, `priority`, `project`, `assignee`, `labels`, `pullRequests`, `relationships`, `blockingDecisions`, `parent`, `subTasks`, `attachments`, `metadata`, `createdAt`), `summary` is every part but the description, and `descriptionTail` works with either. `id`, `displayId`, `isExternal` and `updatedAt` always come back.
+- `get_project` takes `summary` and `descriptionTail` for its tasks, and returns each task as `list_tasks` does. With `summary`, the list tools and `get_project` don't ask GraphQL for descriptions at all.
+- Every tool replies with compact JSON. The selections and reply shapes are in `task-replies.ts`, the same file in both servers; the web test fails if the copies differ.
+
 Decisions:
 
 - A decision is a question that waits on one workspace member, its decider. It records who asked it (`askerType` PERSON, AGENT or BOT, with `askerName` for an agent or bot), the options (keys A, B, C in order), an optional recommendation, and the tasks that wait on the answer. Its display ID is the workspace slug, `-D` and its number, such as `ORCA-D3`; every tool that takes a decision `id` also takes the display ID.
@@ -52,6 +59,13 @@ Decisions:
 - `acknowledge_decision` marks an answered decision's answer as read. Only the account that filed it can. The decision shows `acknowledgedAt` and `acknowledgedBy`, so the decider sees the answer was picked up. Reopening clears it. Decisions answered before acknowledgement existed start acknowledged.
 - `update_decision` changes an open decision. New options clear the recommendation unless `recommendedOption` is given too, since keys follow the new order. Only the member who filed it or its decider can hand it to another decider. `cancel_decision` withdraws an open one. `reopen_decision` opens an answered or cancelled one again. Its answer moves to `earlierAnswers` (with who reopened it and when), which `get_decision` returns and the decision's page shows. To ask a follow-up, reopen it and change its question or background, or add a comment ([decision 0018](decisions/0018-decision-answers.md)).
 - `get_task` returns `blockingDecisions`: the decisions that hold the task up, open ones first, each with its display ID, question, status and decider. A task waits on a decision until the decision is answered or cancelled.
+
+Webhooks (see [docs/webhooks.md](webhooks.md) and [decision 0022](decisions/0022-outgoing-webhooks.md)):
+
+- `create_webhook` registers an https URL to be called when events happen in a workspace: `TASK_CHANGED`, `TASK_DELETED`, `PROJECT_CHANGED`, `INITIATIVE_CHANGED`, `DECISION_CHANGED` and `COMMENT_ADDED`. It returns the webhook's `signingSecret` and sends a `webhook.ping` first. An agent that registers one doesn't need to poll with `updatedSince`.
+- `get_webhook` returns a webhook, its secret (its creator only) and its recent deliveries with their status and last error; `payloads` adds each delivery's body. `list_webhooks` lists your webhooks in a workspace, or every member's for an owner.
+- `update_webhook` changes the URL, events or description, and turns a webhook off or back on with `enabled`. `rotate_webhook_secret` gives it a new secret, with the old one still signing for 24 hours. `ping_webhook` sends a test event. `delete_webhook` removes it; its creator or a workspace owner can.
+- `get_docs` with topic `webhooks` explains how to verify a request.
 
 The remote server has no session, so pass task IDs explicitly. On both servers, `create_task` takes an optional `sourceTaskId` (a task UUID in the same workspace) and adds a `CREATED_FROM` link to it. The tool returns an error if that task is missing or in another workspace. When `sourceTaskId` is omitted, the local server links to the session's task instead.
 

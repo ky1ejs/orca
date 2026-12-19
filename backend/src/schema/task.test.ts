@@ -908,7 +908,9 @@ describe('task resolvers', () => {
         ctx as never,
       );
 
-      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+      // Only the child is written, and no parent is announced as changed.
+      expect(ctx.prisma.task.update).toHaveBeenCalledTimes(1);
+      expect(ctx.pubsub.publish).toHaveBeenCalledTimes(1);
       expect(ctx.prisma.task.update).toHaveBeenCalledWith({
         where: { id: 'child' },
         data: { title: 'Child' },

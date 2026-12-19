@@ -5,6 +5,7 @@ import {
   taskRelationshipFieldResolvers,
   taskRelationshipTypeResolvers,
 } from './task-relationship.js';
+import { withTransactions } from '../test-support/transactions.js';
 
 const WORKSPACE = {
   id: 'ws1',
@@ -83,7 +84,7 @@ function createMockContext() {
     },
   };
   return {
-    prisma,
+    prisma: withTransactions(prisma),
     pubsub: {
       publish: vi.fn(),
       subscribe: vi.fn(),

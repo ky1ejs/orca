@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { projectResolvers } from './project.js';
+import { withTransactions } from '../test-support/transactions.js';
 
 const WORKSPACE = {
   id: 'ws1',
@@ -29,7 +30,7 @@ const INITIATIVE = {
 
 function createMockContext() {
   return {
-    prisma: {
+    prisma: withTransactions({
       project: {
         findMany: vi.fn(),
         findUnique: vi.fn(),
@@ -49,7 +50,7 @@ function createMockContext() {
       workspaceMembership: {
         findUnique: vi.fn().mockResolvedValue(MEMBERSHIP),
       },
-    },
+    }),
     loaders: {
       tasksByProjectId: { load: vi.fn().mockResolvedValue([]), clear: vi.fn() },
       workspaceById: { load: vi.fn().mockResolvedValue(WORKSPACE), clear: vi.fn() },

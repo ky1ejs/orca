@@ -4,9 +4,16 @@ import {
   type McpToolsDeps,
   graphqlRequest,
   resolveToken,
+  runGraphqlTool,
   toolError,
-  toolSuccess,
+  toolJson,
 } from './helpers.js';
+import {
+  FULL_UPDATE_INITIATIVE_SELECTION,
+  type UpdatedItem,
+  presentUpdate,
+  updateInitiativeSelection,
+} from './task-replies.js';
 
 export function registerInitiativeTools(server: McpServer, deps: McpToolsDeps): void {
   server.registerTool(
@@ -42,7 +49,7 @@ export function registerInitiativeTools(server: McpServer, deps: McpToolsDeps): 
           );
         }
 
-        return toolSuccess(JSON.stringify(json.data.createInitiative, null, 2));
+        return toolJson(json.data.createInitiative);
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }
@@ -53,41 +60,36 @@ export function registerInitiativeTools(server: McpServer, deps: McpToolsDeps): 
     'update_initiative',
     {
       description:
-        'Update an initiative by ID. All fields are optional — only provided fields are changed.',
+        "Update an initiative by ID. All fields are optional; only the ones given change. Returns the initiative's id and new updatedAt, and only the parts the call changed, with a new description as its descriptionLength. Pass full to get the whole initiative back instead.",
       inputSchema: {
         id: z.string().describe('The initiative ID'),
         name: z.string().optional().describe('New initiative name'),
         description: z.string().optional().describe('New initiative description'),
+        full: z
+          .boolean()
+          .optional()
+          .describe(
+            'Return the whole initiative (name and description) rather than only what changed',
+          ),
       },
     },
-    async ({ id, name, description }) => {
-      const token = resolveToken(deps.getToken);
-      if (typeof token !== 'string') return token;
-
+    async ({ id, name, description, full }) => {
+      const input = { name, description };
+      const selection = full ? FULL_UPDATE_INITIATIVE_SELECTION : updateInitiativeSelection(input);
       const mutation = `
         mutation UpdateInitiative($id: ID!, $input: UpdateInitiativeInput!) {
-          updateInitiative(id: $id, input: $input) {
-            id name description
-          }
+          updateInitiative(id: $id, input: $input) { ${selection} }
         }
       `;
 
-      try {
-        const json = await graphqlRequest(deps.backendUrl, token, mutation, {
-          id,
-          input: { name, description },
-        });
-
-        if (json.errors || !json.data?.updateInitiative) {
-          return toolError(
-            `Failed to update initiative: ${JSON.stringify(json.errors ?? 'no data')}`,
-          );
-        }
-
-        return toolSuccess(JSON.stringify(json.data.updateInitiative, null, 2));
-      } catch (err) {
-        return toolError(`Failed to reach Orca backend: ${err}`);
-      }
+      return runGraphqlTool(
+        deps,
+        'update initiative',
+        mutation,
+        { id, input },
+        'updateInitiative',
+        (item) => (full ? item : presentUpdate(item as UpdatedItem)),
+      );
     },
   );
 
@@ -121,7 +123,7 @@ export function registerInitiativeTools(server: McpServer, deps: McpToolsDeps): 
           );
         }
 
-        return toolSuccess(JSON.stringify(json.data.archiveInitiative, null, 2));
+        return toolJson(json.data.archiveInitiative);
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }

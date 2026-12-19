@@ -7,6 +7,7 @@ import type {
   SubscriptionResolvers,
 } from '../__generated__/graphql.js';
 import type { PrismaClient } from '../__generated__/prisma/client.js';
+import { writeChange } from '../changes.js';
 import type { ServerContext } from '../context.js';
 import {
   requireInitiativeAccess,
@@ -52,16 +53,17 @@ export const projectResolvers = {
         );
       }
 
-      const project = await context.prisma.project.create({
-        data: {
-          name: args.input.name,
-          description: args.input.description,
-          defaultDirectory: args.input.defaultDirectory ?? null,
-          workspaceId: args.input.workspaceId,
-          initiativeId: args.input.initiativeId ?? null,
-        },
-      });
-      context.pubsub.publish('projectChanged', project);
+      const project = await writeChange(context, 'projectChanged', (tx) =>
+        tx.project.create({
+          data: {
+            name: args.input.name,
+            description: args.input.description,
+            defaultDirectory: args.input.defaultDirectory ?? null,
+            workspaceId: args.input.workspaceId,
+            initiativeId: args.input.initiativeId ?? null,
+          },
+        }),
+      );
       recordAuditEvent(context.prisma, {
         entityType: 'PROJECT',
         entityId: project.id,
@@ -137,23 +139,21 @@ export const projectResolvers = {
         );
       }
 
-      // A plain update needs no transaction; ifUpdatedAt and descriptionAppend
-      // lock the row so nothing lands between the check and the write.
+      // ifUpdatedAt and descriptionAppend lock the row so nothing lands
+      // between the check and the write.
       const guarded = args.input.ifUpdatedAt != null || appendText != null;
-      const project = guarded
-        ? await context.prisma.$transaction(async (tx) => {
-            await lockForUpdate(tx, 'Project', args.id, args.input.ifUpdatedAt);
-            if (Object.keys(data).length > 0) {
-              await tx.project.update({ where: { id: args.id }, data });
-            }
-            if (appendText != null) await appendDescription(tx, 'Project', args.id, appendText);
-            return tx.project.findUniqueOrThrow({ where: { id: args.id } });
-          })
-        : await context.prisma.project.update({ where: { id: args.id }, data });
+      const project = await writeChange(context, 'projectChanged', async (tx) => {
+        if (!guarded) return tx.project.update({ where: { id: args.id }, data });
+        await lockForUpdate(tx, 'Project', args.id, args.input.ifUpdatedAt);
+        if (Object.keys(data).length > 0) {
+          await tx.project.update({ where: { id: args.id }, data });
+        }
+        if (appendText != null) await appendDescription(tx, 'Project', args.id, appendText);
+        return tx.project.findUniqueOrThrow({ where: { id: args.id } });
+      });
       if (appendText != null) {
         auditChanges.push({ field: 'descriptionAppended', oldValue: null, newValue: appendText });
       }
-      context.pubsub.publish('projectChanged', project);
 
       if (auditChanges.length > 0) {
         recordAuditEvent(context.prisma, {
@@ -171,11 +171,9 @@ export const projectResolvers = {
     },
     archiveProject: async (_parent, args, context) => {
       await requireProjectAccess(context.prisma, args.id, context.userId);
-      const project = await context.prisma.project.update({
-        where: { id: args.id },
-        data: { archivedAt: new Date() },
-      });
-      context.pubsub.publish('projectChanged', project);
+      const project = await writeChange(context, 'projectChanged', (tx) =>
+        tx.project.update({ where: { id: args.id }, data: { archivedAt: new Date() } }),
+      );
       recordAuditEvent(context.prisma, {
         entityType: 'PROJECT',
         entityId: project.id,
