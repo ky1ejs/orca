@@ -1,7 +1,7 @@
 /**
  * Outgoing webhooks are on when WEBHOOK_SIGNING_KEY is set. The key derives
  * every webhook's signing secret, so no secret is stored in the database
- * (docs/decisions/0020-outgoing-webhooks.md).
+ * (docs/decisions/0022-outgoing-webhooks.md).
  */
 export interface WebhookConfig {
   /** Derives each webhook's signing secret. At least 32 characters. */

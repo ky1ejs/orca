@@ -2,7 +2,7 @@
 // web/src/shared/hooks/mcp-tools.test.ts fails if the two copies differ.
 //
 // What the task and project tools send back, chosen so an agent pays only for
-// the parts it asks for (docs/decisions/0021-lean-mcp-replies.md).
+// the parts it asks for (docs/decisions/0023-lean-mcp-replies.md).
 
 import { flagExternalTasks } from './helpers.js';
 
@@ -95,7 +95,7 @@ export const CREATE_TASK_SELECTION = `id displayId title description status prio
   labels { id name color }
   updatedAt`;
 
-/** What `update_task` returned before 0021, and returns with `full`. */
+/** What `update_task` returned before 0023, and returns with `full`. */
 export const FULL_UPDATE_TASK_SELECTION = `id displayId title description status priority projectId parentId isExternal
   assignee { id name }
   labels { id name color }

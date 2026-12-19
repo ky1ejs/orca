@@ -659,7 +659,7 @@ enum WebhookDeliveryStatus {
 
 /// An endpoint a workspace member, usually an agent signed in as them,
 /// registered so Orca POSTs it a signed event when the workspace changes
-/// (src/outgoing-webhooks, docs/decisions/0020-outgoing-webhooks.md). Events
+/// (src/outgoing-webhooks, docs/decisions/0022-outgoing-webhooks.md). Events
 /// go out only while that member is still in the workspace.
 model OutgoingWebhook {
   id                      String                    @id @default(cuid())
