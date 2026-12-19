@@ -27,8 +27,9 @@ export function shouldCollapse(contentHeightPx: number, remPx: number, limitRem:
 }
 
 function collapsedHeightRem(): number {
-  const wide = typeof window.matchMedia === 'function' && window.matchMedia(WIDE_QUERY).matches;
-  return wide ? COLLAPSED_HEIGHT_REM.wide : COLLAPSED_HEIGHT_REM.narrow;
+  return window.matchMedia(WIDE_QUERY).matches
+    ? COLLAPSED_HEIGHT_REM.wide
+    : COLLAPSED_HEIGHT_REM.narrow;
 }
 
 function remInPx(): number {

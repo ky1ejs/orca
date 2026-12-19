@@ -33,10 +33,6 @@ beforeAll(() => {
       disconnect() {}
     },
   );
-  vi.stubGlobal('matchMedia', () => ({
-    addEventListener() {},
-    removeEventListener() {},
-  }));
 });
 
 afterEach(() => {

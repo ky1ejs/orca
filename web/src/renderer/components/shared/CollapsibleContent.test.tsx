@@ -58,7 +58,8 @@ describe('CollapsibleContent', () => {
     contentHeight = 2000;
     render(<CollapsibleContent>Long</CollapsibleContent>);
     expect(frame().dataset.collapsed).toBe('true');
-    expect(frame().style.maxHeight).toBe(`${COLLAPSED_HEIGHT_REM.narrow}rem`);
+    // jsdom's screen is 1024px wide, so the wider limit applies.
+    expect(frame().style.maxHeight).toBe(`${COLLAPSED_HEIGHT_REM.wide}rem`);
 
     const more = screen.getByRole('button', { name: 'Show more' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
@@ -71,6 +72,13 @@ describe('CollapsibleContent', () => {
     expect(less.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(less);
     expect(frame().dataset.collapsed).toBe('true');
+  });
+
+  it('uses the shorter limit on a narrow screen', () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList);
+    contentHeight = 2000;
+    render(<CollapsibleContent>Long</CollapsibleContent>);
+    expect(frame().style.maxHeight).toBe(`${COLLAPSED_HEIGHT_REM.narrow}rem`);
   });
 
   it('follows expanded when it is given, and reports presses', () => {
