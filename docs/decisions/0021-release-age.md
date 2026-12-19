@@ -9,7 +9,7 @@ Dependabot already waits seven days before it proposes a release (`cooldown` in 
 
 ## Decision
 
-`backend/bunfig.toml` and `web/bunfig.toml` set `install.minimumReleaseAge = 604800` (seven days, in seconds). Bun then refuses to resolve any package younger than that, in `bun add`, `bun update` and Dependabot's own lockfile updates. Frozen installs resolve nothing, so they are unchanged.
+`backend/bunfig.toml` and `web/bunfig.toml` set `install.minimumReleaseAge = 604800` (seven days, in seconds). Bun then refuses to resolve any package younger than that, in `bun add`, `bun update` and Dependabot's own lockfile updates. Frozen installs resolve nothing, so they are unchanged, and they don't check the age of what a lockfile already holds: a `bun.lock` written without the setting passes CI. Make lockfile changes with the setting in place.
 
 A security fix skips the wait. Dependabot's security updates skip its cooldown, but Bun still refuses a fix younger than seven days, so the update may not arrive. Then open the fix's pull request by hand: bump the package, add it to `minimumReleaseAgeExcludes` in that package's `bunfig.toml` with the advisory beside it, and remove the entry once the release is seven days old.
 
