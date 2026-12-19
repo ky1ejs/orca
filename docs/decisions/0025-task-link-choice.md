@@ -9,7 +9,7 @@ A PR's task link opens `GET /tasks/:displayId` on orca-api, which hands the ID t
 
 ## Decision
 
-The page never guesses. The first visit shows both buttons and a "Remember my choice in this browser" tick. With the tick on, the button pressed saves `app` or `web` in that browser's `localStorage` on orca-api's origin. Later visits open a saved app choice at once, since `orca://` leaves the page on screen, and a saved web choice after a 1.5 second pause that shows "Opening the web app… Choose again". "Choose again" clears the choice and cancels the pending redirect. A Back that lands on the page doesn't redirect again. A saved `web` with no `WEB_APP_URL` is ignored. The page still shows no task data and looks nothing up.
+The page never guesses. The first visit shows both buttons and a "Remember my choice in this browser" tick. With the tick on, the button pressed saves `app` or `web` in that browser's `localStorage` on orca-api's origin. Later visits open a saved app choice at once, since `orca://` leaves the page on screen, and a saved web choice after a 1.5 second pause that shows "Choose again". "Choose again" clears the choice and cancels the pending redirect, and any key or pointer press, or either button, cancels it too, so a keyboard or screen reader user can stop it. A Back that lands on the page doesn't redirect again. A saved `web` with no `WEB_APP_URL` is ignored. The page still shows no task data and looks nothing up.
 
 ## Reason
 
