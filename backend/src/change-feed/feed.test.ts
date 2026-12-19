@@ -320,6 +320,20 @@ describe('change feed', () => {
       await prisma.decision.deleteMany({ where: { workspaceId } });
     });
 
+    it("still shows a purged task's deletion to a poll that watches it by ID", async () => {
+      const task = await createTask('Purged');
+      await changes(async (tx, emit) => {
+        await tx.task.delete({ where: { id: task.id } });
+        emit('taskDeleted', { id: task.id, workspaceId, projectId });
+      });
+
+      const byId = await query({ after: '0', taskIds: [task.id] });
+      expect(byId.events.map((e) => e.eventType)).toEqual(['TASK_CHANGED', 'TASK_DELETED']);
+      await expect(query({ after: '0', taskIds: [task.displayId] })).rejects.toThrow(
+        'watch tasks by ID',
+      );
+    });
+
     it("refuses someone who isn't a member", async () => {
       await expect(query({}, 'not-a-member')).rejects.toThrow('Workspace not found');
     });

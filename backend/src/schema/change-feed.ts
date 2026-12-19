@@ -39,7 +39,11 @@ async function taskIds(
   return refs.map((ref) => {
     if (!ref.includes('-')) return ref;
     const id = found.get(ref.toUpperCase());
-    if (!id) throw invalidInput(`No task ${ref} in this workspace`);
+    if (!id) {
+      throw invalidInput(
+        `No task ${ref} in this workspace. A deleted task's display ID names nothing: watch tasks by ID to see their TASK_DELETED events.`,
+      );
+    }
     return id;
   });
 }

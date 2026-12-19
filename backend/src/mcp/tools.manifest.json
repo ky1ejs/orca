@@ -723,7 +723,7 @@
           }
         },
         "taskIds": {
-          "description": "Only events about these tasks (IDs or display IDs such as ORCA-42), comments on them included. With projectIds or decisionIds, events about any of them.",
+          "description": "Only events about these tasks (IDs or display IDs such as ORCA-42), comments on them included. With projectIds or decisionIds, events about any of them. To keep polling, pass IDs: a deleted task's display ID names nothing and fails the call.",
           "maxItems": 100,
           "type": "array",
           "items": {

@@ -667,6 +667,7 @@ type Query {
     """
     Only events about these tasks (IDs or display IDs such as ORCA-42): the task's own
     events and comments on it. With projectIds or decisionIds, events about any of them.
+    Poll with IDs: a deleted task's display ID names nothing, so it gets BAD_USER_INPUT.
     """
     taskIds: [ID!]
     "Only events about these projects: the project, the tasks in it, and comments on it."

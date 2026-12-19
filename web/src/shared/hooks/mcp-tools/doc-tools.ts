@@ -147,7 +147,7 @@ query($w: ID!, $after: String) {
 }
 \`\`\`
 
-Poll every 15 to 30 seconds, keep the cursor in a file, and save each answer's \`cursor\` even when it has no events.`;
+Poll every 15 to 30 seconds, keep the cursor in a file, and save each answer's \`cursor\` even when it has no events. Watch tasks by ID, from \`get_task\`, not display ID: once a task is deleted its display ID names nothing, so the poll that would show its \`TASK_DELETED\` event fails instead.`;
 
 const ENVIRONMENT_DOC = `# Environment Variables
 

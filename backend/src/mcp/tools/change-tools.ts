@@ -54,7 +54,7 @@ export function registerChangeTools(server: McpServer, deps: McpToolsDeps): void
             'Only these events: TASK_CHANGED, TASK_DELETED, PROJECT_CHANGED, INITIATIVE_CHANGED, DECISION_CHANGED, COMMENT_ADDED',
           ),
         taskIds: IDS.describe(
-          'Only events about these tasks (IDs or display IDs such as ORCA-42), comments on them included. With projectIds or decisionIds, events about any of them.',
+          "Only events about these tasks (IDs or display IDs such as ORCA-42), comments on them included. With projectIds or decisionIds, events about any of them. To keep polling, pass IDs: a deleted task's display ID names nothing and fails the call.",
         ),
         projectIds: IDS.describe('Only events about these projects, their tasks and comments'),
         decisionIds: IDS.describe(
