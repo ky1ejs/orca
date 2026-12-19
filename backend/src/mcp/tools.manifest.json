@@ -496,9 +496,9 @@
       "type": "object",
       "properties": {
         "topic": {
-          "description": "Specific topic to retrieve. \"worktrees\" = lifecycle and idempotency, \"hooks\" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, \"environment\" = env vars for hooks and agent sessions, \"webhooks\" = registering webhooks and verifying their requests. Omit to get all topics.",
+          "description": "Specific topic to retrieve. \"worktrees\" = lifecycle and idempotency, \"hooks\" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, \"environment\" = env vars for hooks and agent sessions, \"webhooks\" = registering webhooks and verifying their requests, \"changes\" = the change feed and polling it from a script. Omit to get all topics.",
           "type": "string",
-          "enum": ["worktrees", "hooks", "environment", "webhooks"]
+          "enum": ["worktrees", "hooks", "environment", "webhooks", "changes"]
         }
       },
       "$schema": "http://json-schema.org/draft-07/schema#"
@@ -690,6 +690,70 @@
         }
       },
       "required": ["sourceTaskId", "targetTaskId", "type"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "list_changes",
+    "description": "Read a workspace's changes after a cursor, oldest first, to learn what changed since you last looked in one call however many items you watch. Call it without after to get the current cursor, then pass the cursor each reply returns; nothing that happens between calls is skipped. To wait for a change, poll the GraphQL query changes from a script rather than calling this in a loop (get_docs topic changes). Events hold ids and state only, the same data as webhooks; fetch details with the other tools. missedEvents means events were deleted (after a week) before you read them: read the items you watch again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "The workspace ID"
+        },
+        "after": {
+          "description": "The cursor from your last call. Leave it out to get the current cursor.",
+          "type": "string"
+        },
+        "events": {
+          "description": "Only these events: TASK_CHANGED, TASK_DELETED, PROJECT_CHANGED, INITIATIVE_CHANGED, DECISION_CHANGED, COMMENT_ADDED",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "TASK_CHANGED",
+              "TASK_DELETED",
+              "PROJECT_CHANGED",
+              "INITIATIVE_CHANGED",
+              "DECISION_CHANGED",
+              "COMMENT_ADDED"
+            ]
+          }
+        },
+        "taskIds": {
+          "description": "Only events about these tasks (IDs or display IDs such as ORCA-42), comments on them included. With projectIds or decisionIds, events about any of them.",
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "projectIds": {
+          "description": "Only events about these projects, their tasks and comments",
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "decisionIds": {
+          "description": "Only events about these decisions (IDs or display IDs such as ORCA-D3), comments on them included",
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limit": {
+          "description": "At most this many events (default 50, up to 200); hasMore says when more matched",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": ["workspaceId"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },

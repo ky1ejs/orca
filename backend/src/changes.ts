@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from './__generated__/prisma/client.js';
+import { recordChanges } from './change-feed/record.js';
 import type { PubSubLike } from './context.js';
 import { kickWebhookSender } from './outgoing-webhooks/config.js';
 import { enqueueChanges, type Change } from './outgoing-webhooks/events.js';
@@ -15,7 +16,8 @@ export type EmitChange = <K extends keyof ChangeTopics>(
  * for each row it changes. Before the transaction commits, the changes' webhook
  * deliveries are queued in it, so a change that commits always has its
  * deliveries, even if the machine dies straight after (an outbox; decision
- * 0022). Once it commits, the changes go to live subscriptions and the webhook
+ * 0022), and the changes are recorded in their workspaces' change feeds
+ * (decision 0024). Once it commits, the changes go to live subscriptions and the webhook
  * sender is told to send. A failed transaction announces nothing.
  */
 export async function writeChanges<T>(
@@ -30,6 +32,8 @@ export async function writeChanges<T>(
     };
     const done = await work(tx, emit);
     queued = await enqueueChanges(tx, changes);
+    // Last, so the feed's head is the last lock taken (change-feed/record.ts).
+    await recordChanges(tx, changes);
     return done;
   });
   for (const { topic, event } of changes) {

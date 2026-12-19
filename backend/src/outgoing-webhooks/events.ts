@@ -148,6 +148,21 @@ export type Change = {
 }[keyof ChangeTopics];
 
 /**
+ * A change's event type, workspace and data, the same for webhooks and the
+ * change feed (change-feed/record.ts). Data that names a decision needs the
+ * workspace's slug: resolveEventData fills it in.
+ */
+export function describeChange({ topic, event }: Change): [WebhookEventType, string, EventData] {
+  return (TOPIC_EVENTS[topic] as (event: Change['event']) => [WebhookEventType, string, EventData])(
+    event,
+  );
+}
+
+export function resolveEventData(data: EventData, workspaceSlug: string): object {
+  return typeof data === 'function' ? data(workspaceSlug) : data;
+}
+
+/**
  * Queues the webhook deliveries for a transaction's changes, in that
  * transaction, so the changes and their deliveries commit together. Each
  * change goes to every enabled webhook in its workspace that subscribes to it
@@ -165,10 +180,8 @@ export async function enqueueChanges(
     string,
     { workspaceId: string; eventType: WebhookEventType; data: EventData[] }
   >();
-  for (const { topic, event } of changes) {
-    const [eventType, workspaceId, data] = (
-      TOPIC_EVENTS[topic] as (event: Change['event']) => [WebhookEventType, string, EventData]
-    )(event);
+  for (const change of changes) {
+    const [eventType, workspaceId, data] = describeChange(change);
     const key = `${workspaceId}:${eventType}`;
     const group = groups.get(key) ?? { workspaceId, eventType, data: [] };
     group.data.push(data);
@@ -190,7 +203,7 @@ export async function enqueueChanges(
     const type = WIRE_EVENT_NAMES[eventType];
     const slug = webhooks[0].workspace.slug;
     for (const item of data) {
-      const payload = eventBody(type, typeof item === 'function' ? item(slug) : item, now);
+      const payload = eventBody(type, resolveEventData(item, slug), now);
       for (const webhook of webhooks)
         rows.push({ webhookId: webhook.id, eventType: type, payload });
     }

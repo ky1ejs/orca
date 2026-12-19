@@ -32,6 +32,7 @@ import {
 import { sweepStaleIdempotencyKeys } from './api/v1/idempotency-sweep.js';
 import { webhookConfigFromEnv } from './outgoing-webhooks/config.js';
 import { startOutgoingWebhooks } from './outgoing-webhooks/start.js';
+import { pruneChangeEvents } from './change-feed/read.js';
 
 assertPublicUrlConfigured();
 
@@ -235,6 +236,16 @@ function pruneOAuth() {
 }
 pruneOAuth();
 setInterval(pruneOAuth, PRUNE_INTERVAL_MS).unref();
+
+function pruneChangeFeed() {
+  pruneChangeEvents(prisma)
+    .then((count) => {
+      if (count > 0) console.log(`Pruned ${count} change feed events older than a week`);
+    })
+    .catch((err) => console.error('change feed: prune failed', err));
+}
+pruneChangeFeed();
+setInterval(pruneChangeFeed, PRUNE_INTERVAL_MS).unref();
 
 const IDEMPOTENCY_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 

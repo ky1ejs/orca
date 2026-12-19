@@ -2,6 +2,8 @@
 
 A webhook tells an agent, or any service, when something changes in an Orca workspace, so it doesn't have to poll. Orca sends an HTTPS POST to the webhook's URL for each event it subscribes to.
 
+A receiver needs a public https address. An agent or script without one can poll the [change feed](changes.md) instead, which records the same events with the same data.
+
 ## Registering a webhook
 
 Any workspace member can register one, over the remote MCP server or GraphQL. A webhook belongs to the member who made it and only reports on the workspace it was made in.

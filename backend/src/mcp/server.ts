@@ -21,6 +21,7 @@ import { registerQueryTools } from './tools/query-tools.js';
 import { registerRelationshipTools } from './tools/relationship-tools.js';
 import { registerTaskTools } from './tools/task-tools.js';
 import { registerWebhookTools } from './tools/webhook-tools.js';
+import { registerChangeTools } from './tools/change-tools.js';
 import { registerWorkspaceTools } from './tools/workspace-tools.js';
 
 export function createMcpServer(deps: McpToolsDeps): McpServer {
@@ -38,6 +39,7 @@ export function createMcpServer(deps: McpToolsDeps): McpServer {
   registerDecisionTools(server, deps);
   registerCommentTools(server, deps);
   registerWebhookTools(server, deps);
+  registerChangeTools(server, deps);
 
   return server;
 }

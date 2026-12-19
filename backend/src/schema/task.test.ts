@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TaskStatus } from '../__generated__/graphql.js';
 import { taskResolvers } from './task.js';
 import { setMailer } from '../notifications/mailer.js';
+import { withChangeFeed } from '../test-support/transactions.js';
 
 const WORKSPACE = {
   id: 'ws1',
@@ -65,6 +66,7 @@ function createMockContext() {
     $queryRaw: vi.fn().mockResolvedValue([]),
     $transaction: vi.fn((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma)),
   };
+  withChangeFeed(prisma);
   const loaders = {
     userById: { load: vi.fn(), clear: vi.fn() },
     projectById: { load: vi.fn().mockResolvedValue(PROJECT), clear: vi.fn() },

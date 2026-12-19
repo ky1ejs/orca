@@ -29,3 +29,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0021](0021-release-age.md)                     | No release is taken until it has been out seven days, by Dependabot or by hand                  |
 | [0022](0022-outgoing-webhooks.md)               | Outgoing webhooks: Standard Webhooks signatures, derived secrets, a Postgres delivery queue     |
 | [0023](0023-lean-mcp-replies.md)                | MCP updates return what changed; `get_task` takes fields; tool replies are compact JSON         |
+| [0024](0024-change-feed.md)                     | A change feed read after a cursor, numbered per workspace through a locked head row             |

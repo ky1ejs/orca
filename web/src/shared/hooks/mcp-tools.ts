@@ -13,6 +13,7 @@ import { registerRelationshipTools } from './mcp-tools/relationship-tools.js';
 import { registerSessionTools } from './mcp-tools/session-tools.js';
 import { registerTaskTools } from './mcp-tools/task-tools.js';
 import { registerWebhookTools } from './mcp-tools/webhook-tools.js';
+import { registerChangeTools } from './mcp-tools/change-tools.js';
 import { registerWorkspaceTools } from './mcp-tools/workspace-tools.js';
 
 export type { McpToolsDeps } from './mcp-tools/helpers.js';
@@ -37,6 +38,7 @@ export function createMcpServer(deps: McpToolsDeps): McpServer {
   registerDecisionTools(server, deps);
   registerCommentTools(server, deps);
   registerWebhookTools(server, deps);
+  registerChangeTools(server, deps);
 
   return server;
 }

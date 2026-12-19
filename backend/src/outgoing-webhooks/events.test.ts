@@ -91,7 +91,7 @@ describe('enqueueChanges', () => {
       { topic: 'commentAdded', event: comment('c1') },
       { topic: 'commentAdded', event: comment('c2') },
       { topic: 'commentAdded', event: comment('c3', 'ws2') },
-      { topic: 'taskDeleted', event: { id: 't1', workspaceId: 'ws1' } },
+      { topic: 'taskDeleted', event: { id: 't1', workspaceId: 'ws1', projectId: null } },
     ]);
     expect(count).toBe(4);
     expect(db.outgoingWebhook.findMany).toHaveBeenCalledTimes(3);

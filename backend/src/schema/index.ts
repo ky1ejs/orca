@@ -23,6 +23,7 @@ import { taskGraphQueryResolvers } from './task-graph.js';
 import { decisionResolvers } from './decision.js';
 import { commentResolvers } from './comment.js';
 import { webhookResolvers } from './webhook.js';
+import { changeFeedResolvers } from './change-feed.js';
 import {
   taskRelationshipFieldResolvers,
   taskRelationshipMutationResolvers,
@@ -54,6 +55,7 @@ const resolvers: Resolvers = {
     ...notificationSettingsResolvers.Query,
     ...decisionResolvers.Query,
     ...webhookResolvers.Query,
+    ...changeFeedResolvers.Query,
   },
   Mutation: {
     ...authResolvers.Mutation,
@@ -102,6 +104,7 @@ const resolvers: Resolvers = {
   DecisionAnswer: decisionResolvers.DecisionAnswer,
   Comment: commentResolvers.Comment,
   Webhook: webhookResolvers.Webhook,
+  ChangeEvent: changeFeedResolvers.ChangeEvent,
   TaskRelationship: taskRelationshipTypeResolvers,
   AuditEvent: auditEventResolvers.AuditEvent,
   ApiKey: apiKeyResolvers.ApiKey,
