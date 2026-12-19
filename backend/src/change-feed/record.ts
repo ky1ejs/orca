@@ -4,7 +4,7 @@ import type { ChangeTopics } from '../pubsub.js';
 
 /**
  * Records a transaction's changes in each workspace's change feed, in that
- * transaction (docs/decisions/0022-change-feed.md).
+ * transaction (docs/decisions/0024-change-feed.md).
  *
  * writeChanges calls this last, after every other write, so bumping the
  * workspace's ChangeFeedHead is the last lock the transaction takes. The head

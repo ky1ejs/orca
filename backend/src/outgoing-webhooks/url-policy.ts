@@ -5,7 +5,7 @@ import { BlockList, isIP } from 'node:net';
  * network, so a webhook pointed at a private or internal address could reach
  * services that the internet can't. Registration checks the URL's form and
  * any literal address; the transport checks every address a name resolves to
- * when it connects (docs/decisions/0020-outgoing-webhooks.md).
+ * when it connects (docs/decisions/0022-outgoing-webhooks.md).
  */
 
 const MAX_WEBHOOK_URL_LENGTH = 2000;

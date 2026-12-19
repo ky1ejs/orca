@@ -16,8 +16,8 @@ export type EmitChange = <K extends keyof ChangeTopics>(
  * for each row it changes. Before the transaction commits, the changes' webhook
  * deliveries are queued in it, so a change that commits always has its
  * deliveries, even if the machine dies straight after (an outbox; decision
- * 0020), and the changes are recorded in their workspaces' change feeds
- * (decision 0022). Once it commits, the changes go to live subscriptions and the webhook
+ * 0022), and the changes are recorded in their workspaces' change feeds
+ * (decision 0024). Once it commits, the changes go to live subscriptions and the webhook
  * sender is told to send. A failed transaction announces nothing.
  */
 export async function writeChanges<T>(

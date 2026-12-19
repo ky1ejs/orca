@@ -1,4 +1,4 @@
-# 0021: MCP writes return what changed, `get_task` takes fields, and tool replies are compact JSON
+# 0023: MCP writes return what changed, `get_task` takes fields, and tool replies are compact JSON
 
 - **Date:** 2026-12-18
 - **Status:** accepted
