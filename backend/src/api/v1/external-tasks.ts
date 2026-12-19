@@ -58,6 +58,7 @@ export async function handlePurgeExternalTasks(
         sourceRelationships: { select: { targetTaskId: true } },
         targetRelationships: { select: { sourceTaskId: true } },
         parentId: true,
+        projectId: true,
         subTasks: { select: { id: true } },
       },
     });
@@ -104,7 +105,7 @@ export async function handlePurgeExternalTasks(
       // Attachments, relationships and pull request links cascade; idempotency
       // keys stay, without their task, so a retried create gets 410.
       await tx.task.deleteMany({ where: { id: { in: chunkIds } } });
-      for (const id of chunkIds) emit('taskDeleted', { id, workspaceId });
+      for (const { id, projectId } of chunk) emit('taskDeleted', { id, workspaceId, projectId });
       if (relatedIds.length > 0) {
         for (const task of await tx.task.findMany({ where: { id: { in: relatedIds } } })) {
           emit('taskChanged', task);

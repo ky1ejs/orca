@@ -669,7 +669,7 @@ type Query {
     events and comments on it. With projectIds or decisionIds, events about any of them.
     """
     taskIds: [ID!]
-    "Only events about these projects: the project, its tasks, and comments on it."
+    "Only events about these projects: the project, the tasks in it, and comments on it."
     projectIds: [ID!]
     "Only events about these decisions (IDs or display IDs such as ORCA-D3), and comments on them."
     decisionIds: [ID!]

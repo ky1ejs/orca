@@ -11,8 +11,9 @@ import type { ChangeTopics } from '../pubsub.js';
  * stays locked until the transaction commits, so a second writer in the same
  * workspace waits there and numbers its events after the first commits: events
  * become visible in seq order, with no gaps. Taking no other lock after the
- * head means a transaction holding it never waits on another one, so it can't
- * be part of a deadlock.
+ * head (bumpHead says how creating one avoids its foreign key's lock) means a
+ * transaction holding it never waits on another one, so it can't be part of a
+ * deadlock.
  */
 export async function recordChanges(
   db: Prisma.TransactionClient,
@@ -47,12 +48,7 @@ export async function recordChanges(
   // can't each hold the head the other needs.
   for (const workspaceId of [...byWorkspace.keys()].sort()) {
     const items = byWorkspace.get(workspaceId)!;
-    const { seq } = await db.changeFeedHead.upsert({
-      where: { workspaceId },
-      create: { workspaceId, seq: items.length },
-      update: { seq: { increment: items.length } },
-      select: { seq: true },
-    });
+    const seq = await bumpHead(db, workspaceId, items.length);
     let next = seq - items.length;
     for (const {
       change,
@@ -71,6 +67,38 @@ export async function recordChanges(
   await db.changeEvent.createMany({ data: rows });
 }
 
+/**
+ * Takes `count` numbers from the workspace's head and returns the last one.
+ *
+ * Updating an existing head row checks no foreign key, so it takes no lock
+ * besides the row's own. Creating the row does: its foreign key check needs a
+ * key share on the Workspace row, which a write that locks the workspace
+ * (lockWorkspaceForParentChange in schema/sub-task.ts) may hold while it waits
+ * for this head. So the first write in a workspace takes that key share before
+ * it creates the head, holding nothing on the head yet. The migration creates
+ * a head for every workspace that existed, so this path is rare.
+ */
+async function bumpHead(
+  db: Prisma.TransactionClient,
+  workspaceId: string,
+  count: number,
+): Promise<number> {
+  const [bumped] = await db.changeFeedHead.updateManyAndReturn({
+    where: { workspaceId },
+    data: { seq: { increment: count } },
+    select: { seq: true },
+  });
+  if (bumped) return bumped.seq;
+  await db.$queryRaw`SELECT 1 FROM "Workspace" WHERE "id" = ${workspaceId} FOR KEY SHARE`;
+  const { seq } = await db.changeFeedHead.upsert({
+    where: { workspaceId },
+    create: { workspaceId, seq: count },
+    update: { seq: { increment: count } },
+    select: { seq: true },
+  });
+  return seq;
+}
+
 type Described = ReturnType<typeof describeChange>;
 
 type Subjects = { taskId?: string | null; projectId?: string | null; decisionId?: string | null };
@@ -80,7 +108,7 @@ const TOPIC_SUBJECTS: {
   [K in keyof ChangeTopics]: (event: ChangeTopics[K][0]) => Subjects;
 } = {
   taskChanged: (task) => ({ taskId: task.id, projectId: task.projectId }),
-  taskDeleted: (task) => ({ taskId: task.id }),
+  taskDeleted: (task) => ({ taskId: task.id, projectId: task.projectId }),
   projectChanged: (project) => ({ projectId: project.id }),
   initiativeChanged: () => ({}),
   decisionChanged: (decision) => ({ decisionId: decision.id }),

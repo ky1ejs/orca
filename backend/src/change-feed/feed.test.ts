@@ -225,12 +225,44 @@ describe('change feed', () => {
   });
 
   it('lets two writers create the head at once', async () => {
-    const task = (id: string) => ({ topic: 'taskDeleted' as const, event: { id, workspaceId } });
+    const task = (id: string) => ({
+      topic: 'taskDeleted' as const,
+      event: { id, workspaceId, projectId: null },
+    });
     await Promise.all(
       ['a', 'b', 'c'].map((id) => prisma.$transaction((tx) => recordChanges(tx, [task(id)]))),
     );
     const page = await read({ after: '0' });
     expect(page.events.map((e) => e.seq)).toEqual([1, 2, 3]);
+  });
+
+  it("doesn't deadlock with a write that locks the workspace before the head exists", async () => {
+    const deleted = (id: string) => ({
+      topic: 'taskDeleted' as const,
+      event: { id, workspaceId, projectId },
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked = () => {};
+    const workspaceLocked = new Promise<void>((resolve) => (locked = resolve));
+    // As lockWorkspaceForParentChange does, then a change of its own.
+    const locker = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Workspace" WHERE "id" = ${workspaceId} FOR UPDATE`;
+      locked();
+      await held;
+      await recordChanges(tx, [deleted('locker')]);
+    });
+    await workspaceLocked;
+    const other = prisma.$transaction((tx) => recordChanges(tx, [deleted('other')]));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await Promise.all([locker, other]);
+
+    const page = await read({ after: '0', projectIds: [projectId] });
+    expect(page.events.map((e) => [e.seq, JSON.parse(e.data).id])).toEqual([
+      [1, 'locker'],
+      [2, 'other'],
+    ]);
   });
 
   describe('Query.changes', () => {

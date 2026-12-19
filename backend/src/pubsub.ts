@@ -10,8 +10,8 @@ import type {
 /** What each topic carries. writeChanges (changes.ts) publishes them. */
 export type ChangeTopics = {
   taskChanged: [Task];
-  /** A task was deleted (by the public API's purge). */
-  taskDeleted: [{ id: string; workspaceId: string }];
+  /** A task was deleted (by the public API's purge), and the project it was in. */
+  taskDeleted: [{ id: string; workspaceId: string; projectId: string | null }];
   projectChanged: [Project];
   initiativeChanged: [Initiative];
   decisionChanged: [Decision];

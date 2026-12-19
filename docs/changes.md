@@ -41,12 +41,12 @@ A cursor is a decimal string, numbered per workspace. Treat it as opaque, and us
 
 The filters are the ones webhooks use, plus the items an event is about:
 
-| Argument      | Matches                                                                                                                                                              |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `events`      | These event types: `TASK_CHANGED`, `TASK_DELETED`, `PROJECT_CHANGED`, `INITIATIVE_CHANGED`, `DECISION_CHANGED`, `COMMENT_ADDED` (see [webhooks](webhooks.md#events)) |
-| `taskIds`     | A task's own events and comments on it. IDs or display IDs such as `ORCA-42`                                                                                         |
-| `projectIds`  | A project's own events, its tasks' events, and comments on the project                                                                                               |
-| `decisionIds` | A decision's own events and comments on it. IDs or display IDs such as `ORCA-D3`                                                                                     |
+| Argument      | Matches                                                                                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events`      | These event types: `TASK_CHANGED`, `TASK_DELETED`, `PROJECT_CHANGED`, `INITIATIVE_CHANGED`, `DECISION_CHANGED`, `COMMENT_ADDED` (see [webhooks](webhooks.md#events))                                          |
+| `taskIds`     | A task's own events and comments on it. IDs or display IDs such as `ORCA-42`                                                                                                                                  |
+| `projectIds`  | A project's own events, its tasks' events (deletions included), and comments on the project. A task's event counts for the project it is in after the change, so a task moved out shows under its new project |
+| `decisionIds` | A decision's own events and comments on it. IDs or display IDs such as `ORCA-D3`                                                                                                                              |
 
 `events` narrows whatever the others match. `taskIds`, `projectIds` and `decisionIds` together match events about any of them. Each takes up to 100 ids. A display ID that names nothing in the workspace gets `BAD_USER_INPUT`; an id is used as given, so a deleted task's id still matches its `TASK_DELETED` event.
 

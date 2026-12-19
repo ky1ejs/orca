@@ -23,7 +23,9 @@ export function withChangeFeed<T extends object>(prisma: T): T {
   };
   client.workspace = { findMany: vi.fn().mockResolvedValue([]), ...client.workspace };
   client.changeFeedHead ??= {
-    upsert: vi.fn(async ({ create }: { create: { seq: number } }) => ({ seq: create.seq })),
+    updateManyAndReturn: vi.fn(async ({ data }: { data: { seq: { increment: number } } }) => [
+      { seq: data.seq.increment },
+    ]),
   };
   client.changeEvent ??= {
     createMany: vi.fn(async ({ data }: { data: unknown[] }) => ({ count: data.length })),

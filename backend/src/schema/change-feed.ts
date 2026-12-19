@@ -50,26 +50,29 @@ async function decisionIds(
   workspace: { id: string; slug: string },
   refs: string[],
 ): Promise<string[]> {
-  const ids: string[] = [];
-  for (const ref of refs) {
+  const numbers = refs.flatMap((ref) => {
     const displayId = parseDecisionDisplayId(ref);
-    if (!displayId) {
-      ids.push(ref);
-      continue;
-    }
-    const decision =
-      displayId.slug === workspace.slug && displayId.number <= MAX_DECISION_NUMBER
-        ? await prisma.decision.findUnique({
-            where: {
-              workspaceId_number: { workspaceId: workspace.id, number: displayId.number },
-            },
-            select: { id: true },
+    return displayId?.slug === workspace.slug && displayId.number <= MAX_DECISION_NUMBER
+      ? [displayId.number]
+      : [];
+  });
+  const found = new Map(
+    numbers.length === 0
+      ? []
+      : (
+          await prisma.decision.findMany({
+            where: { workspaceId: workspace.id, number: { in: numbers } },
+            select: { id: true, number: true },
           })
-        : null;
-    if (!decision) throw invalidInput(`No decision ${ref} in this workspace`);
-    ids.push(decision.id);
-  }
-  return ids;
+        ).map((decision) => [decision.number, decision.id]),
+  );
+  return refs.map((ref) => {
+    const displayId = parseDecisionDisplayId(ref);
+    if (!displayId) return ref;
+    const id = displayId.slug === workspace.slug ? found.get(displayId.number) : undefined;
+    if (!id) throw invalidInput(`No decision ${ref} in this workspace`);
+    return id;
+  });
 }
 
 export const changeFeedResolvers = {

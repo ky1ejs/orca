@@ -31,3 +31,7 @@ ALTER TABLE "ChangeFeedHead" ADD CONSTRAINT "ChangeFeedHead_workspaceId_fkey" FO
 
 -- AddForeignKey
 ALTER TABLE "ChangeEvent" ADD CONSTRAINT "ChangeEvent_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "ChangeFeedHead"("workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Every existing workspace starts with a head at 0, so its first change bumps
+-- a row rather than creating one (see bumpHead in src/change-feed/record.ts).
+INSERT INTO "ChangeFeedHead" ("workspaceId", "seq") SELECT "id", 0 FROM "Workspace";
