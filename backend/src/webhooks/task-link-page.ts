@@ -15,8 +15,9 @@ const WEB_REDIRECT_DELAY_MS = 1500;
  * the page on screen, so it opens at once. The web app waits a short pause
  * that shows "Choose again", which clears the choice: a redirect made while
  * the page loads replaces it in the history, so the reader can't come back to
- * it with Back. Any key or pointer press, or a button, cancels the pause, so
- * a keyboard or screen reader user isn't raced by it. A Back that does land
+ * it with Back. The pause starts once the tab is shown, and any key or
+ * pointer press, or a button, cancels it, so a keyboard user isn't raced by
+ * it. A Back that does land
  * here doesn't redirect again. It reads the links from the buttons, so
  * nothing is written into the script. Without JavaScript the buttons still
  * work.
@@ -54,7 +55,9 @@ const SCRIPT = `(function () {
   }
 
   var timer = null;
+  var stopped = false;
   function cancel() {
+    stopped = true;
     if (timer !== null) window.clearTimeout(timer);
     timer = null;
   }
@@ -84,7 +87,14 @@ const SCRIPT = `(function () {
     window.location.href = target;
     return;
   }
-  timer = window.setTimeout(function () { window.location.href = target; }, ${WEB_REDIRECT_DELAY_MS});
+  // A tab opened in the background waits until it's shown, so the reader sees the pause.
+  function start() {
+    if (stopped || timer !== null || document.hidden) return;
+    document.removeEventListener('visibilitychange', start);
+    timer = window.setTimeout(function () { window.location.href = target; }, ${WEB_REDIRECT_DELAY_MS});
+  }
+  document.addEventListener('visibilitychange', start);
+  start();
   document.addEventListener('keydown', cancel);
   document.addEventListener('pointerdown', cancel);
 })();`;
@@ -128,7 +138,7 @@ export function handleTaskLinkPage(request: Request, pathname: string): Response
     escapeHtml(id),
     `<h1>${escapeHtml(id)}</h1>
      <p>Open this task in Orca.</p>
-     <p class="saved" id="saved" role="status" hidden>This browser opens task links in <span id="saved-target"></span>. Not what you wanted? <button type="button" class="link" id="choose-again">Choose again</button></p>
+     <p class="saved" id="saved" hidden>This browser opens task links in <span id="saved-target"></span>. Not what you wanted? <button type="button" class="link" id="choose-again">Choose again</button></p>
      <div class="buttons">${buttons}</div>
      <label class="remember" id="remember-row" hidden><input type="checkbox" id="remember"> Remember my choice in this browser</label>
      <script>${SCRIPT}</script>`,

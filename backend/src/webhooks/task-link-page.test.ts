@@ -34,7 +34,7 @@ describe('handleTaskLinkPage', () => {
   it('keeps the remember and choose-again controls hidden until the script runs', async () => {
     const html = await get('/tasks/PILLAR-12').text();
     expect(html).toMatch(/<label class="remember" id="remember-row" hidden>/);
-    expect(html).toMatch(/<p class="saved" id="saved" role="status" hidden>/);
+    expect(html).toMatch(/<p class="saved" id="saved" hidden>/);
   });
 
   it.each(['/tasks/', '/tasks/PILLAR', '/tasks/<script>-1', '/tasks/%E0%A4%A', '/tasks/A-1/x'])(
@@ -69,6 +69,7 @@ interface RunOptions {
   web?: boolean;
   navigationType?: string;
   storageThrows?: boolean;
+  hidden?: boolean;
 }
 
 /** Runs the page's own inline script against a fake browser. */
@@ -77,6 +78,7 @@ async function runPage({
   web = true,
   navigationType = 'navigate',
   storageThrows = false,
+  hidden = false,
 }: RunOptions = {}) {
   if (web) vi.stubEnv('WEB_APP_URL', 'https://orca.example.com');
   const html = await get('/tasks/PILLAR-12').text();
@@ -118,8 +120,10 @@ async function runPage({
   };
   const documentListeners = new Map<string, () => void>();
   const document = {
+    hidden,
     getElementById: (id: string) => elements[id] ?? null,
     addEventListener: (type: string, listener: () => void) => documentListeners.set(type, listener),
+    removeEventListener: (type: string) => documentListeners.delete(type),
   };
 
   new Function('window', 'document', script)(window, document);
@@ -132,7 +136,12 @@ async function runPage({
   };
   /** Fires a document event, such as a key press. */
   const fire = (type: string) => documentListeners.get(type)?.();
-  return { elements, store, location, timers, wait, fire };
+  /** Shows the tab, as if the reader switched to it. */
+  const showTab = () => {
+    document.hidden = false;
+    fire('visibilitychange');
+  };
+  return { elements, store, location, timers, wait, fire, showTab };
 }
 
 describe('task link page script', () => {
@@ -198,6 +207,24 @@ describe('task link page script', () => {
     page.wait();
     expect(page.location.href).toBe('https://orca.test/tasks/PILLAR-12');
     expect(page.store.get('orca.taskLinkTarget')).toBe('web');
+  });
+
+  it('starts the web pause only once a background tab is shown', async () => {
+    const page = await runPage({ saved: 'web', hidden: true });
+    expect(page.timers.size).toBe(0);
+    page.showTab();
+    expect(page.timers.size).toBe(1);
+    page.showTab();
+    expect(page.timers.size).toBe(1);
+    page.wait();
+    expect(page.location.href).toBe('https://orca.example.com/?task=PILLAR-12');
+  });
+
+  it('starts no pause in a background tab after Choose again', async () => {
+    const page = await runPage({ saved: 'web', hidden: true });
+    page.elements['choose-again']!.click();
+    page.showTab();
+    expect(page.timers.size).toBe(0);
   });
 
   it('stays on the page when the reader comes back to it', async () => {
