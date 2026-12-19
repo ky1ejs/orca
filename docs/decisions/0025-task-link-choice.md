@@ -9,14 +9,15 @@ A PR's task link opens `GET /tasks/:displayId` on orca-api, which hands the ID t
 
 ## Decision
 
-The page never guesses. The first visit shows both buttons and a "Remember my choice in this browser" tick. With the tick on, the button pressed saves `app` or `web` in that browser's `localStorage` on orca-api's origin, and later visits open it straight away. A small "Choose again" link on the page clears it, and the page skips the redirect when the reader comes back to it with Back, so the link stays reachable after a saved web choice. A saved `web` with no `WEB_APP_URL` is ignored. The page still shows no task data and looks nothing up.
+The page never guesses. The first visit shows both buttons and a "Remember my choice in this browser" tick. With the tick on, the button pressed saves `app` or `web` in that browser's `localStorage` on orca-api's origin. Later visits open a saved app choice at once, since `orca://` leaves the page on screen, and a saved web choice after a 1.5 second pause that shows "Opening the web app… Choose again". "Choose again" clears the choice and cancels the pending redirect. A Back that lands on the page doesn't redirect again. A saved `web` with no `WEB_APP_URL` is ignored. The page still shows no task data and looks nothing up.
 
 ## Reason
 
 - The reader knows which app they want; the page doesn't. Remembering per browser lets one person's work Mac open the web app while their own Mac opens the desktop app.
+- The pause is how the reader changes a saved web choice. A redirect made while the page loads replaces the page in the history, and Chrome skips entries the reader never interacted with, so Back from the web app never returns to the link page.
 - `localStorage` keeps the choice out of the server, which has no signed-in reader on this page to store it against.
 - Without JavaScript, or with storage blocked, the buttons still work and nothing is remembered.
 
 ## Would reopen it
 
-A way for the page to know the reader (a sign-in on orca-api's origin), a choice that should follow a person across browsers, or a web app that can hand off to the desktop app itself.
+A way for the page to know the reader (a sign-in on orca-api's origin), a choice that should follow a person across browsers, a web app that can hand off to the desktop app itself, or a place in the web app to change the choice, which would remove the need for the pause.

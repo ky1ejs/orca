@@ -8,12 +8,17 @@ export const TASK_LINK_PATH_PREFIX = '/tasks/';
  * Runs in the reader's browser. A page can't tell whether the desktop app is
  * installed or wanted, so it never guesses: the first visit shows both
  * buttons, and "Remember my choice" saves `app` or `web` in this browser's
- * localStorage. Later visits open the saved choice straight away, except when
- * the reader comes back to the page (Back from the web app), so they can
- * reach "Choose again", which clears it. It reads the links from the buttons,
- * so nothing is written into the script. Without JavaScript the buttons
- * still work.
+ * localStorage. Later visits open the saved choice after a short pause that
+ * shows "Choose again", which clears it: a redirect made while the page loads
+ * replaces it in the history, so the reader can't come back to it with Back.
+ * The desktop app leaves the page on screen, so it opens at once. A Back that
+ * does land here doesn't redirect again. It reads the links from the
+ * buttons, so nothing is written into the script. Without JavaScript the
+ * buttons still work.
  */
+/** How long a saved web app choice waits, so the reader can choose again. */
+const WEB_REDIRECT_DELAY_MS = 1500;
+
 const SCRIPT = `(function () {
   var KEY = 'orca.taskLinkTarget';
   var buttons = { app: document.getElementById('open-app'), web: document.getElementById('open-web') };
@@ -54,7 +59,10 @@ const SCRIPT = `(function () {
       show(name);
     });
   });
+  var timer = null;
   document.getElementById('choose-again').addEventListener('click', function () {
+    if (timer !== null) window.clearTimeout(timer);
+    timer = null;
     write(null);
     remember.checked = false;
     show(null);
@@ -63,7 +71,10 @@ const SCRIPT = `(function () {
   var choice = read();
   if (!isChoice(choice)) choice = null;
   show(choice);
-  if (choice && !cameBack()) window.location.href = buttons[choice].href;
+  if (!choice || cameBack()) return;
+  var target = buttons[choice].href;
+  if (choice === 'app') window.location.href = target;
+  else timer = window.setTimeout(function () { window.location.href = target; }, ${WEB_REDIRECT_DELAY_MS});
 })();`;
 
 /**
@@ -105,7 +116,7 @@ export function handleTaskLinkPage(request: Request, pathname: string): Response
     escapeHtml(id),
     `<h1>${escapeHtml(id)}</h1>
      <p>Open this task in Orca.</p>
-     <p class="saved" id="saved" hidden>This browser opens task links in <span id="saved-target"></span>. Not what you wanted? <button type="button" class="link" id="choose-again">Choose again</button></p>
+     <p class="saved" id="saved" hidden>Opening <span id="saved-target"></span>… Not what you wanted? <button type="button" class="link" id="choose-again">Choose again</button></p>
      <div class="buttons">${buttons}</div>
      <label class="remember" id="remember-row" hidden><input type="checkbox" id="remember"> Remember my choice in this browser</label>
      <script>${SCRIPT}</script>`,

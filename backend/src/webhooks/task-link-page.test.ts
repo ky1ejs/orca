@@ -83,16 +83,14 @@ async function runPage({
   const script = /<script>([\s\S]*)<\/script>/.exec(html)?.[1];
   if (!script) throw new Error('no script on the page');
 
-  const elements: Record<string, FakeElement> = {
-    'open-app': new FakeElement('orca://task/PILLAR-12'),
-    remember: new FakeElement(),
-    'remember-row': new FakeElement(),
-    saved: new FakeElement(),
-    'saved-target': new FakeElement(),
-    'choose-again': new FakeElement(),
-  };
-  if (web) elements['open-web'] = new FakeElement('https://orca.example.com/?task=PILLAR-12');
-  for (const id of ['remember-row', 'saved']) elements[id]!.hidden = true;
+  // The page's own elements, by the ids and links the handler rendered.
+  const elements: Record<string, FakeElement> = {};
+  for (const [tag] of html.matchAll(/<[a-z]+ [^>]*\bid="[^"]+"[^>]*>/g)) {
+    const id = /\bid="([^"]+)"/.exec(tag)![1]!;
+    const element = new FakeElement(/\bhref="([^"]+)"/.exec(tag)?.[1] ?? '');
+    element.hidden = /\shidden[\s>]/.test(tag);
+    elements[id] = element;
+  }
 
   const store = new Map<string, string>();
   if (saved !== null) store.set('orca.taskLinkTarget', saved);
@@ -100,7 +98,14 @@ async function runPage({
     throw new Error('SecurityError');
   };
   const location = { href: 'https://orca.test/tasks/PILLAR-12' };
+  const timers = new Map<number, { run: () => void; ms: number }>();
+  let nextTimer = 1;
   const window = {
+    setTimeout: (run: () => void, ms: number) => {
+      timers.set(nextTimer, { run, ms });
+      return nextTimer++;
+    },
+    clearTimeout: (id: number) => timers.delete(id),
     localStorage: storageThrows
       ? { getItem: fail, setItem: fail, removeItem: fail }
       : {
@@ -114,7 +119,14 @@ async function runPage({
   const document = { getElementById: (id: string) => elements[id] ?? null };
 
   new Function('window', 'document', script)(window, document);
-  return { elements, store, location };
+  /** Runs the timers left pending, as if the reader waited. */
+  const wait = () => {
+    for (const [id, timer] of [...timers]) {
+      timers.delete(id);
+      timer.run();
+    }
+  };
+  return { elements, store, location, timers, wait };
 }
 
 describe('task link page script', () => {
@@ -142,18 +154,35 @@ describe('task link page script', () => {
     expect(page.elements['remember-row']!.hidden).toBe(true);
   });
 
-  it.each([
-    ['app', 'orca://task/PILLAR-12'],
-    ['web', 'https://orca.example.com/?task=PILLAR-12'],
-  ])('opens a saved %s choice straight away', async (saved, target) => {
-    const { location, elements } = await runPage({ saved });
-    expect(location.href).toBe(target);
+  it('opens a saved app choice straight away', async () => {
+    const { location, elements } = await runPage({ saved: 'app' });
+    expect(location.href).toBe('orca://task/PILLAR-12');
     expect(elements.saved!.hidden).toBe(false);
+    expect(elements['saved-target']!.textContent).toBe('the Orca app');
+  });
+
+  it('opens a saved web choice after a pause that shows Choose again', async () => {
+    const page = await runPage({ saved: 'web' });
+    expect(page.location.href).toBe('https://orca.test/tasks/PILLAR-12');
+    expect(page.elements.saved!.hidden).toBe(false);
+    expect([...page.timers.values()].map((t) => t.ms)).toEqual([1500]);
+    page.wait();
+    expect(page.location.href).toBe('https://orca.example.com/?task=PILLAR-12');
+  });
+
+  it('cancels the pending web redirect on Choose again', async () => {
+    const page = await runPage({ saved: 'web' });
+    page.elements['choose-again']!.click();
+    page.wait();
+    expect(page.location.href).toBe('https://orca.test/tasks/PILLAR-12');
+    expect(page.store.size).toBe(0);
   });
 
   it('stays on the page when the reader comes back to it', async () => {
-    const { location, elements } = await runPage({ saved: 'web', navigationType: 'back_forward' });
-    expect(location.href).toBe('https://orca.test/tasks/PILLAR-12');
+    const page = await runPage({ saved: 'web', navigationType: 'back_forward' });
+    page.wait();
+    expect(page.location.href).toBe('https://orca.test/tasks/PILLAR-12');
+    const { elements } = page;
     expect(elements['saved-target']!.textContent).toBe('the web app');
   });
 
