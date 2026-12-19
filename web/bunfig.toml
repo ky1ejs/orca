@@ -1,3 +1,8 @@
 [install]
 # `bun add` writes exact versions (docs/decisions/0005-dependencies-pinned-by-lockfile.md).
 exact = true
+# Take no release until it has been out seven days (604800 seconds), whoever
+# picks the version, so a bad or hijacked release is usually pulled before it
+# lands here. Dependabot waits the same seven days (cooldown in
+# .github/dependabot.yml).
+minimumReleaseAge = 604800

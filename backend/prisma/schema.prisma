@@ -660,7 +660,7 @@ enum WebhookDeliveryStatus {
 
 /// An endpoint a workspace member, usually an agent signed in as them,
 /// registered so Orca POSTs it a signed event when the workspace changes
-/// (src/outgoing-webhooks, docs/decisions/0020-outgoing-webhooks.md). Events
+/// (src/outgoing-webhooks, docs/decisions/0022-outgoing-webhooks.md). Events
 /// go out only while that member is still in the workspace.
 model OutgoingWebhook {
   id                      String                    @id @default(cuid())
@@ -719,7 +719,7 @@ model OutgoingWebhookDelivery {
 /// The newest event in a workspace's change feed. writeChanges bumps seq as the
 /// last thing its transaction does, and the row stays locked until it commits,
 /// so a workspace's events commit in seq order and a reader that has seen seq N
-/// can never later find an event below N (docs/decisions/0022-change-feed.md).
+/// can never later find an event below N (docs/decisions/0024-change-feed.md).
 model ChangeFeedHead {
   workspaceId String        @id
   workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

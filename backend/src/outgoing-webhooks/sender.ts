@@ -11,7 +11,7 @@ import type { WebhookTransport } from './transport.js';
 /**
  * Sends queued deliveries. Each round claims due deliveries by pushing their
  * next attempt past a lease, so two machines never send the same attempt and
- * a crash mid-send only delays it (docs/decisions/0020-outgoing-webhooks.md).
+ * a crash mid-send only delays it (docs/decisions/0022-outgoing-webhooks.md).
  */
 
 /**

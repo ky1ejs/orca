@@ -1,11 +1,11 @@
-# 0022: A change feed read from a cursor, numbered per workspace by a locked head row
+# 0024: A change feed read from a cursor, numbered per workspace by a locked head row
 
 - **Date:** 2026-12-19
 - **Status:** accepted
 
 ## Context
 
-[0020](0020-outgoing-webhooks.md) let agents register webhooks, but a webhook needs a public https receiver, which an agent on a laptop or in a sandbox doesn't have. Without one, an agent that waits on a decision or a task re-reads it with `get_task` or `list_decisions`, and every reply stays in its context. Kyle prefers polling from a script, "as long as the agent makes some script do it like it does with gh": the script waits, costing no tokens, and the agent reads only what it prints. That needs one cheap request that answers "anything new?" for everything the script watches, and never misses a change between two requests.
+[0022](0022-outgoing-webhooks.md) let agents register webhooks, but a webhook needs a public https receiver, which an agent on a laptop or in a sandbox doesn't have. Without one, an agent that waits on a decision or a task re-reads it with `get_task` or `list_decisions`, and every reply stays in its context. Kyle prefers polling from a script, "as long as the agent makes some script do it like it does with gh": the script waits, costing no tokens, and the agent reads only what it prints. That needs one cheap request that answers "anything new?" for everything the script watches, and never misses a change between two requests.
 
 ## Decision
 

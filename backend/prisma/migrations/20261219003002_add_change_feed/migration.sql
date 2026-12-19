@@ -1,4 +1,4 @@
--- The change feed (docs/decisions/0022-change-feed.md): a head row per workspace
+-- The change feed (docs/decisions/0024-change-feed.md): a head row per workspace
 -- that numbers its events, and the events themselves, kept a week.
 
 -- CreateTable

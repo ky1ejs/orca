@@ -17,7 +17,7 @@ import { invalidInput } from './errors.js';
 /**
  * Webhooks belong to the member who made them: only they can change one or
  * read its secret, and a workspace owner can also see and delete any. Anyone
- * else gets NOT_FOUND (docs/decisions/0020-outgoing-webhooks.md).
+ * else gets NOT_FOUND (docs/decisions/0022-outgoing-webhooks.md).
  */
 
 const MAX_WEBHOOKS_PER_WORKSPACE = 25;

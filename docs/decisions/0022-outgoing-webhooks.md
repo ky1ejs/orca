@@ -1,4 +1,4 @@
-# 0020: Outgoing webhooks are signed to Standard Webhooks and sent from a Postgres queue
+# 0022: Outgoing webhooks are signed to Standard Webhooks and sent from a Postgres queue
 
 - **Date:** 2026-12-14
 - **Status:** accepted
