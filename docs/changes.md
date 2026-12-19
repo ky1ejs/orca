@@ -12,8 +12,8 @@ query {
   changes(
     workspaceId: "ws1"
     after: "41"
-    taskIds: ["ORCA-42"]
-    decisionIds: ["ORCA-D3"]
+    taskIds: ["cmj4task42"]
+    decisionIds: ["cmj4decision3"]
   ) {
     events {
       cursor
@@ -50,6 +50,8 @@ The filters are the ones webhooks use, plus the items an event is about:
 
 `events` narrows whatever the others match. `taskIds`, `projectIds` and `decisionIds` together match events about any of them. Each takes up to 100 ids. A display ID that names nothing in the workspace gets `BAD_USER_INPUT`; an id is used as given, so a deleted task's id still matches its `TASK_DELETED` event.
 
+A script that keeps polling should watch tasks and decisions by ID, not display ID. A display ID can stop naming anything: once the public API's purge deletes a task, its display ID names nothing, so a poll that names it fails and the script never sees its `TASK_DELETED` event; and renaming the workspace's slug changes every task's and decision's display ID. Look the IDs up once with `get_task` and `get_decision` before the script starts.
+
 ## Answers
 
 | Field          | Meaning                                                                                                                              |
@@ -76,7 +78,7 @@ curl -s "$ORCA_URL/graphql" \
   -H "Authorization: Bearer $ORCA_TOKEN" \
   -H 'Content-Type: application/json' \
   -d "$(jq -n --arg w "$WORKSPACE_ID" --arg after "$CURSOR" '{
-    query: "query($w: ID!, $after: String) { changes(workspaceId: $w, after: $after, decisionIds: [\"ORCA-D3\"]) { events { cursor event data } cursor hasMore missedEvents } }",
+    query: "query($w: ID!, $after: String) { changes(workspaceId: $w, after: $after, decisionIds: [\"cmj4decision3\"]) { events { cursor event data } cursor hasMore missedEvents } }",
     variables: { w: $w, after: $after }
   }')"
 ```

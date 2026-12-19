@@ -141,13 +141,13 @@ Don't call \`list_changes\` in a loop: every reply stays in your context. Run a 
 
 \`\`\`graphql
 query($w: ID!, $after: String) {
-  changes(workspaceId: $w, after: $after, decisionIds: ["ORCA-D3"]) {
+  changes(workspaceId: $w, after: $after, decisionIds: ["cmj4decision3"]) {
     events { cursor event data } cursor hasMore missedEvents
   }
 }
 \`\`\`
 
-Poll every 15 to 30 seconds, keep the cursor in a file, and save each answer's \`cursor\` even when it has no events.`;
+Poll every 15 to 30 seconds, keep the cursor in a file, and save each answer's \`cursor\` even when it has no events. Watch tasks and decisions by ID, from \`get_task\` and \`get_decision\`, not display ID: a display ID names nothing once its task is deleted (so the poll that would show \`TASK_DELETED\` fails instead) or the workspace's slug changes.`;
 
 const ENVIRONMENT_DOC = `# Environment Variables
 
