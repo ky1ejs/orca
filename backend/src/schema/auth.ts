@@ -137,6 +137,8 @@ export const authResolvers = {
           name: 'Personal',
           slug,
           createdById: user.id,
+          // Its change feed starts here, so no write has to create the head (change-feed/record.ts).
+          changeFeedHead: { create: { seq: 0 } },
           memberships: {
             create: {
               userId: user.id,

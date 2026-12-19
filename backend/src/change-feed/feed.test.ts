@@ -4,6 +4,7 @@ import type { Prisma } from '../__generated__/prisma/client.js';
 import { writeChanges } from '../changes.js';
 import { createPrismaClient } from '../db/create-prisma-client.js';
 import { changeFeedResolvers } from '../schema/change-feed.js';
+import { workspaceResolvers } from '../schema/workspace.js';
 import { pruneChangeEvents, readChanges } from './read.js';
 import { recordChanges } from './record.js';
 
@@ -263,6 +264,21 @@ describe('change feed', () => {
       [1, 'locker'],
       [2, 'other'],
     ]);
+  });
+
+  it('gives a new workspace its head, so its first change only bumps it', async () => {
+    const created = await workspaceResolvers.Mutation.createWorkspace(
+      {} as never,
+      { input: { name: 'Fresh', slug: `fresh-${suffix}` } },
+      { prisma, userId } as never,
+    );
+    try {
+      expect(
+        await prisma.changeFeedHead.findUnique({ where: { workspaceId: created.id } }),
+      ).toMatchObject({ seq: 0 });
+    } finally {
+      await prisma.workspace.delete({ where: { id: created.id } });
+    }
   });
 
   describe('Query.changes', () => {

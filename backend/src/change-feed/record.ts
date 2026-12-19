@@ -75,8 +75,9 @@ export async function recordChanges(
  * key share on the Workspace row, which a write that locks the workspace
  * (lockWorkspaceForParentChange in schema/sub-task.ts) may hold while it waits
  * for this head. So the first write in a workspace takes that key share before
- * it creates the head, holding nothing on the head yet. The migration creates
- * a head for every workspace that existed, so this path is rare.
+ * it creates the head, holding nothing on the head yet. Workspaces get their
+ * head when they are created, and the migration made one for every workspace
+ * that existed, so this path is only a fallback.
  */
 async function bumpHead(
   db: Prisma.TransactionClient,

@@ -111,6 +111,8 @@ export const workspaceResolvers = {
             name: args.input.name,
             slug: args.input.slug,
             createdById: context.userId,
+            // Its change feed starts here, so no write has to create the head (change-feed/record.ts).
+            changeFeedHead: { create: { seq: 0 } },
             memberships: {
               create: {
                 userId: context.userId,
