@@ -651,6 +651,31 @@ type Query {
   webhooks(workspaceId: ID!): [Webhook!]!
   "One webhook you created, or any in a workspace you own. Null when you can't see it."
   webhook(id: ID!): Webhook
+  """
+  A workspace's changes after a cursor, oldest first: the change feed, for agents and
+  scripts that poll instead of receiving webhooks. Call it once without after to get the
+  current cursor, then pass the cursor each answer returns. One call answers "anything new?"
+  however many items you watch, and nothing that happens between calls is skipped. Events
+  are kept for a week. See docs/changes.md.
+  """
+  changes(
+    workspaceId: ID!
+    "The cursor from your last call. Leave it out to get the current cursor and no events."
+    after: String
+    "Only these events: the same names webhooks subscribe to. All of them when left out."
+    events: [WebhookEventType!]
+    """
+    Only events about these tasks (IDs or display IDs such as ORCA-42): the task's own
+    events and comments on it. With projectIds or decisionIds, events about any of them.
+    """
+    taskIds: [ID!]
+    "Only events about these projects: the project, its tasks, and comments on it."
+    projectIds: [ID!]
+    "Only events about these decisions (IDs or display IDs such as ORCA-D3), and comments on them."
+    decisionIds: [ID!]
+    "At most this many events (default 50, up to 200). hasMore says when more matched."
+    first: Int
+  ): ChangeFeed!
 }
 
 type Mutation {
@@ -916,6 +941,44 @@ enum WebhookDeliveryStatus {
   SUCCEEDED
   "Every attempt failed, or the webhook was disabled."
   FAILED
+}
+
+"An answer from the change feed (Query.changes)."
+type ChangeFeed {
+  "The events after your cursor that match, oldest first."
+  events: [ChangeEvent!]!
+  """
+  Pass this as after next time. It moves past events your filters skipped, so the next call
+  doesn't read them again.
+  """
+  cursor: String!
+  "More events matched than first allowed. Call again with cursor straight away."
+  hasMore: Boolean!
+  """
+  Events after your cursor were deleted (after a week) before you read them. Read the items
+  you watch again rather than trusting the events alone.
+  """
+  missedEvents: Boolean!
+}
+
+"One change in a workspace's change feed."
+type ChangeEvent {
+  "This event's place in the feed. Passing it as after returns the events after this one."
+  cursor: String!
+  event: WebhookEventType!
+  "When the change was recorded."
+  occurredAt: DateTime!
+  "The task the change is about: a task's own event, or a comment on it."
+  taskId: ID
+  "The project: a project's own event, an event about one of its tasks, or a comment on it."
+  projectId: ID
+  "The decision: a decision's own event, or a comment on it."
+  decisionId: ID
+  """
+  The event's data as JSON: the same ids and state a webhook's data holds (docs/webhooks.md),
+  never titles, descriptions or comment bodies.
+  """
+  data: String!
 }
 
 """

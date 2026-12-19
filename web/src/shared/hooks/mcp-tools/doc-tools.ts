@@ -123,6 +123,32 @@ Use a Standard Webhooks library with the webhook's \`signingSecret\`, or check i
 
 Answer with a 2xx status within 10 seconds; do slow work after answering. Orca doesn't follow redirects. Each event is queued with the change that causes it, so a restart can't lose one, and a failed delivery is retried 7 times over about 9 hours. A webhook is disabled when its receiver answers 410, or when Orca gives up on a delivery 3 days after it first gave up on one with nothing succeeding since; \`update_webhook\` with \`enabled: true\` turns it back on. Events can arrive out of order, so compare \`updatedAt\`. \`get_webhook\` shows recent deliveries and their errors.`;
 
+const CHANGES_DOC = `# Change feed
+
+> The canonical reference is \`docs/changes.md\` in the Orca repository. If anything here conflicts with it, \`docs/changes.md\` wins.
+
+The change feed lists a workspace's changes after a cursor, oldest first. One call answers "anything new?" however many items you watch, and nothing that happens between calls is skipped.
+
+## Reading it
+
+\`list_changes\` (MCP) or the GraphQL query \`changes\`, with \`workspaceId\`, \`after\` (your cursor), and the filters \`events\` (the webhook event types), \`taskIds\`, \`projectIds\` and \`decisionIds\` (IDs or display IDs such as ORCA-42 and ORCA-D3). \`events\` narrows the rest; the three id lists match events about any of their items. Call it once without \`after\` to get the current cursor, then pass the \`cursor\` each answer returns. \`hasMore\` means call again straight away. \`missedEvents\` means events were deleted (after a week) before you read them: read the items you watch again.
+
+Each event has its \`cursor\`, \`event\`, \`occurredAt\`, the \`taskId\`, \`projectId\` and \`decisionId\` it is about, and \`data\`: the same ids and state as a webhook's data, never titles, descriptions or comment bodies.
+
+## Waiting for a change
+
+Don't call \`list_changes\` in a loop: every reply stays in your context. Run a script that polls the GraphQL query and exits when something matches, as \`gh pr checks --watch\` does, and read only what it prints. It posts to \`/graphql\` with \`Authorization: Bearer <token>\`, where the token is a session token from the \`login\` mutation (30 days; OAuth tokens for /mcp don't work there):
+
+\`\`\`graphql
+query($w: ID!, $after: String) {
+  changes(workspaceId: $w, after: $after, decisionIds: ["ORCA-D3"]) {
+    events { cursor event data } cursor hasMore missedEvents
+  }
+}
+\`\`\`
+
+Poll every 15 to 30 seconds, keep the cursor in a file, and save each answer's \`cursor\` even when it has no events.`;
+
 const ENVIRONMENT_DOC = `# Environment Variables
 
 ## Available to hook scripts (.orca/pre-terminal, .orca/bootstrap, and .orca/teardown)
@@ -157,6 +183,7 @@ const TOPICS: Record<string, string> = {
   hooks: HOOKS_DOC,
   environment: ENVIRONMENT_DOC,
   webhooks: WEBHOOKS_DOC,
+  changes: CHANGES_DOC,
 };
 
 const ALL_TOPICS_DOC = Object.values(TOPICS).join('\n\n---\n\n');
@@ -171,10 +198,10 @@ export function registerDocTools(server: McpServer, _deps: McpToolsDeps): void {
         'Get Orca documentation for configuring worktrees, hook scripts, and environment variables. Use this when you need to set up or troubleshoot `.orca/pre-terminal`, `.orca/bootstrap`, and `.orca/teardown` hooks in a repository.',
       inputSchema: {
         topic: z
-          .enum(['worktrees', 'hooks', 'environment', 'webhooks'])
+          .enum(['worktrees', 'hooks', 'environment', 'webhooks', 'changes'])
           .optional()
           .describe(
-            'Specific topic to retrieve. "worktrees" = lifecycle and idempotency, "hooks" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, "environment" = env vars for hooks and agent sessions, "webhooks" = registering webhooks and verifying their requests. Omit to get all topics.',
+            'Specific topic to retrieve. "worktrees" = lifecycle and idempotency, "hooks" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, "environment" = env vars for hooks and agent sessions, "webhooks" = registering webhooks and verifying their requests, "changes" = the change feed and polling it from a script. Omit to get all topics.',
           ),
       },
     },

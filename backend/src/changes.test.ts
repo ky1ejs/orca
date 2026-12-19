@@ -4,7 +4,7 @@ import { writeChange, writeChanges } from './changes.js';
 import { createPrismaClient } from './db/create-prisma-client.js';
 import { enqueueChanges } from './outgoing-webhooks/events.js';
 import { setWebhookConfig } from './outgoing-webhooks/config.js';
-import { withTransactions } from './test-support/transactions.js';
+import { withChangeFeed, withTransactions } from './test-support/transactions.js';
 
 const CONFIG = { signingKey: 'k'.repeat(32), allowPrivateUrls: false };
 const INITIATIVE = {
@@ -22,13 +22,13 @@ afterEach(() => setWebhookConfig(null));
 describe('writeChanges', () => {
   it('announces changes and starts a send only after the transaction commits', async () => {
     const order: string[] = [];
-    const tx = {
+    const tx = withChangeFeed({
       outgoingWebhook: {
         findMany: vi.fn().mockResolvedValue([{ id: 'w1', workspace: { slug: 'orca' } }]),
       },
       outgoingWebhookDelivery: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       $queryRaw: vi.fn().mockResolvedValue([{ id: 'w1' }]),
-    };
+    });
     const prisma = {
       $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => {
         const result = await work(tx);

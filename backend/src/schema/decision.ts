@@ -22,7 +22,7 @@ import { requireWorkspaceAccess, workspaceScopedSubscription } from '../auth/wor
 import { recordAuditEvent } from '../audit/record-event.js';
 import { invalidInput } from './errors.js';
 import { queryAuditEvents } from './audit-event.js';
-import { decisionDisplayId } from './decision-display-id.js';
+import { decisionDisplayId, parseDecisionDisplayId } from './decision-display-id.js';
 import { queueDecisionEmail } from '../notifications/notification-email.js';
 
 /** A choice as stored in `Decision.options`. */
@@ -51,10 +51,8 @@ function listSize(first: number | null | undefined): number {
   return Math.min(Math.max(first ?? 50, 1), MAX_LIST_SIZE);
 }
 
-/** A decision's display ID: the workspace slug, "-D" and its number, such as ORCA-D3. */
-const DISPLAY_ID = /^([a-z0-9][a-z0-9-]*[a-z0-9])-d(\d+)$/i;
 /** Decision numbers are a Postgres INT; a bigger number in a display ID names no decision. */
-const MAX_DECISION_NUMBER = 2_147_483_647;
+export const MAX_DECISION_NUMBER = 2_147_483_647;
 
 /** The stored options. Decisions only ever store what `toOptions` returns. */
 function readOptions(decision: Pick<Decision, 'options'>): DecisionOption[] {
@@ -151,13 +149,13 @@ export async function requireDecisionAccess(
   ref: string,
   userId: string,
 ): Promise<{ decision: Decision; workspace: Workspace }> {
-  const match = DISPLAY_ID.exec(ref.trim());
+  const displayId = parseDecisionDisplayId(ref);
   let decision: Decision | null;
-  if (match) {
+  if (displayId) {
     const workspace = await prisma.workspace.findUnique({
-      where: { slug: match[1].toLowerCase() },
+      where: { slug: displayId.slug },
     });
-    const number = Number(match[2]);
+    const { number } = displayId;
     decision =
       workspace && number <= MAX_DECISION_NUMBER
         ? await prisma.decision.findUnique({

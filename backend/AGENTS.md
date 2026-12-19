@@ -102,7 +102,8 @@ src/
 ├── index.ts                   — Server entry point
 ├── context.ts                 — GraphQL context (auth, Prisma client)
 ├── pubsub.ts                  — Pub/Sub for subscriptions, and the change topics
-├── changes.ts                 — writeChanges: a write, its webhook deliveries in the same transaction, then pubsub
+├── changes.ts                 — writeChanges: a write, its webhook deliveries and change feed events in the same transaction, then pubsub
+├── change-feed/               — The change feed: events recorded by changes.ts (record.ts), read after a cursor and pruned (read.ts)
 ├── api/v1/                    — Public API for other services, authenticated with API keys (see docs/api.md)
 ├── attachments/               — Task attachment storage (S3 or a local folder) and GET /attachments/:id
 ├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
@@ -131,6 +132,7 @@ src/
 │   ├── membership.ts          — Workspace membership
 │   ├── notification-settings.ts — The signed-in user's notification settings
 │   ├── webhook.ts             — Webhook registration (outgoing webhooks; see docs/webhooks.md)
+│   ├── change-feed.ts         — Query.changes: the change feed (docs/changes.md)
 │   └── workspace.ts           — Workspace resolvers
 ├── scripts/                   — Seed and backfill scripts; check-database.ts (the release command's database check)
 ├── test-support/              — Helpers for unit tests (a mocked Prisma client's $transaction)
@@ -169,6 +171,10 @@ Members register webhooks (`schema/webhook.ts`, the `*_webhook` MCP tools) so ag
 `outgoing-webhooks/sender.ts` runs every 5 seconds and when a change commits with rows queued. Each round takes up to 4 due rows from each of the 25 webhooks with the oldest due rows and sends them all at once. One round claims at a time, and the next starts as soon as the last one has claimed, while its sends run. A round skips webhooks that are still being sent to, frees each webhook as soon as its own sends finish and starts another round for it, so slow receivers hold up only their own deliveries until more than 100 webhooks on a machine are slow at once. A round that sent anything starts another. It claims rows by pushing `nextAttemptAt` past a two-minute lease (`updateManyAndReturn` re-checks each row under its lock, so two machines never send one attempt), signs each to the Standard Webhooks spec and posts it through `transport.ts`. The transport allows https only, follows no redirects, gives up after 10 seconds and refuses to connect when the host resolves to any private or reserved address (`url-policy.ts`), so a webhook can't reach Fly's private network. A failure retries after 10 s, 30 s, 2 min, 10 min, 30 min, 2 h and 6 h (±10%), then fails. A webhook is disabled when its receiver answers 410, or when a delivery is given up 3 days after the first one was (`failingSince`) with no success since. One whose creator has left the workspace gets no new events, and is disabled if a delivery queued before they left comes up. Delivery rows are deleted after a week.
 
 Webhooks are on only when `WEBHOOK_SIGNING_KEY` (32 characters or more) is set. Each webhook's secret is an HMAC of the key, its id and its `secretVersion`, so no secret is stored; rotating bumps the version and signs with both for 24 hours. A short key turns webhooks off rather than stopping the server. `WEBHOOK_ALLOW_PRIVATE_URLS=true` allows http and private addresses for tests and local development, and is ignored in production.
+
+## Change feed
+
+`Query.changes` and the `list_changes` MCP tool list a workspace's changes after a cursor, so an agent or script can poll in one request instead of re-reading what it watches ([decision 0022](../docs/decisions/0022-change-feed.md), [docs/changes.md](../docs/changes.md)). `writeChanges` records every change it announces, as its transaction's last step (`change-feed/record.ts`): it bumps the workspace's `ChangeFeedHead.seq` and inserts one `ChangeEvent` per change with that number, the same data a webhook gets and the task, project and decision it is about. The head row stays locked until the transaction commits, so a workspace's events become visible in seq order with no gaps, and a reader that reads the head first and then the events up to it can never skip one that commits later. Nothing is locked after the head, so it can't take part in a deadlock: keep `recordChanges` last in `writeChanges`. Events are recorded whether or not webhooks are on. They are deleted after a week, a run from each workspace's oldest at a time, hourly from `index.ts`, so the events kept never have a gap and a cursor that fell behind them shows `missedEvents`. Unit tests with a mocked Prisma client get mocks for the models recording uses from `withTransactions` or `withChangeFeed` (`test-support/transactions.ts`).
 
 ## PR task links
 

@@ -13,7 +13,7 @@ Use the local server for agents Orca launches on your machine. Use the remote se
 
 ## Tools
 
-Both servers expose the workspace, initiative, project, task, label, member, task-link, decision, comment, webhook and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).
+Both servers expose the workspace, initiative, project, task, label, member, task-link, decision, comment, webhook, change feed and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).
 
 The local server also has tools that need the desktop app:
 
@@ -66,6 +66,10 @@ Webhooks (see [docs/webhooks.md](webhooks.md) and [decision 0020](decisions/0020
 - `get_webhook` returns a webhook, its secret (its creator only) and its recent deliveries with their status and last error; `payloads` adds each delivery's body. `list_webhooks` lists your webhooks in a workspace, or every member's for an owner.
 - `update_webhook` changes the URL, events or description, and turns a webhook off or back on with `enabled`. `rotate_webhook_secret` gives it a new secret, with the old one still signing for 24 hours. `ping_webhook` sends a test event. `delete_webhook` removes it; its creator or a workspace owner can.
 - `get_docs` with topic `webhooks` explains how to verify a request.
+
+Change feed (see [docs/changes.md](changes.md) and [decision 0022](decisions/0022-change-feed.md)):
+
+- `list_changes` returns a workspace's changes after a cursor, oldest first, filtered by event type, tasks, projects and decisions (display IDs work), with the next cursor, `hasMore` and `missedEvents`. Called without `after`, it returns the current cursor. It suits an agent checking once what changed since it last looked; to wait for a change, a script polls the GraphQL `changes` query, and `get_docs` with topic `changes` shows how.
 
 The remote server has no session, so pass task IDs explicitly. On both servers, `create_task` takes an optional `sourceTaskId` (a task UUID in the same workspace) and adds a `CREATED_FROM` link to it. The tool returns an error if that task is missing or in another workspace. When `sourceTaskId` is omitted, the local server links to the session's task instead.
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { projectResolvers } from './project.js';
-import { withTransactions } from '../test-support/transactions.js';
+import { withChangeFeed, withTransactions } from '../test-support/transactions.js';
 
 const WORKSPACE = {
   id: 'ws1',
@@ -172,11 +172,11 @@ describe('project resolvers', () => {
       const project = { id: '1', name: 'P', workspaceId: 'ws1', workspace: WORKSPACE };
       const appended = { ...project, description: 'old\nnew' };
       ctx.prisma.project.findUnique.mockResolvedValue(project);
-      const tx = {
+      const tx = withChangeFeed({
         $queryRaw: vi.fn().mockResolvedValue([{ updatedAt: new Date(5) }]),
         $executeRaw: vi.fn().mockResolvedValue(1),
         project: { update: vi.fn(), findUniqueOrThrow: vi.fn().mockResolvedValue(appended) },
-      };
+      });
       Object.assign(ctx.prisma, {
         $transaction: vi.fn((cb: (client: typeof tx) => unknown) => cb(tx)),
       });

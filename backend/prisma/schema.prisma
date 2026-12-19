@@ -147,6 +147,7 @@ model Workspace {
   decisions            Decision[]
   comments             Comment[]
   outgoingWebhooks     OutgoingWebhook[]
+  changeFeedHead       ChangeFeedHead?
   deletedAt            DateTime?
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
@@ -712,5 +713,36 @@ model OutgoingWebhookDelivery {
 
   @@index([status, nextAttemptAt])
   @@index([webhookId, createdAt(sort: Desc)])
+  @@index([createdAt])
+}
+
+/// The newest event in a workspace's change feed. writeChanges bumps seq as the
+/// last thing its transaction does, and the row stays locked until it commits,
+/// so a workspace's events commit in seq order and a reader that has seen seq N
+/// can never later find an event below N (docs/decisions/0022-change-feed.md).
+model ChangeFeedHead {
+  workspaceId String        @id
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  seq         Int
+  events      ChangeEvent[]
+}
+
+/// One change in a workspace, as the change feed (Query.changes) returns it.
+/// Numbered 1, 2, 3... per workspace with no gaps. Kept a week, oldest first.
+model ChangeEvent {
+  workspaceId String
+  head        ChangeFeedHead   @relation(fields: [workspaceId], references: [workspaceId], onDelete: Cascade)
+  seq         Int
+  eventType   WebhookEventType
+  /// What the change is about, for the feed's filters. Not foreign keys: an
+  /// event outlives a deleted task.
+  taskId      String?
+  projectId   String?
+  decisionId  String?
+  /// The same JSON as a webhook's data (docs/webhooks.md).
+  data        String
+  createdAt   DateTime
+
+  @@id([workspaceId, seq])
   @@index([createdAt])
 }
