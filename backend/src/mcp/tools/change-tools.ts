@@ -58,7 +58,7 @@ export function registerChangeTools(server: McpServer, deps: McpToolsDeps): void
         ),
         projectIds: IDS.describe('Only events about these projects, their tasks and comments'),
         decisionIds: IDS.describe(
-          'Only events about these decisions (IDs or display IDs such as ORCA-D3), comments on them included',
+          'Only events about these decisions (IDs or display IDs such as ORCA-D3), comments on them included. To keep polling, pass IDs.',
         ),
         limit: z
           .number()

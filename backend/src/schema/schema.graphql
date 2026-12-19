@@ -667,12 +667,16 @@ type Query {
     """
     Only events about these tasks (IDs or display IDs such as ORCA-42): the task's own
     events and comments on it. With projectIds or decisionIds, events about any of them.
-    Poll with IDs: a deleted task's display ID names nothing, so it gets BAD_USER_INPUT.
+    Poll with IDs: a display ID names nothing once its task is deleted or the workspace's
+    slug changes, and then gets BAD_USER_INPUT.
     """
     taskIds: [ID!]
     "Only events about these projects: the project, the tasks in it, and comments on it."
     projectIds: [ID!]
-    "Only events about these decisions (IDs or display IDs such as ORCA-D3), and comments on them."
+    """
+    Only events about these decisions (IDs or display IDs such as ORCA-D3), and comments on
+    them. Poll with IDs: a display ID names nothing once the workspace's slug changes.
+    """
     decisionIds: [ID!]
     "At most this many events (default 50, up to 200). hasMore says when more matched."
     first: Int

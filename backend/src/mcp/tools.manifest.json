@@ -739,7 +739,7 @@
           }
         },
         "decisionIds": {
-          "description": "Only events about these decisions (IDs or display IDs such as ORCA-D3), comments on them included",
+          "description": "Only events about these decisions (IDs or display IDs such as ORCA-D3), comments on them included. To keep polling, pass IDs.",
           "maxItems": 100,
           "type": "array",
           "items": {
