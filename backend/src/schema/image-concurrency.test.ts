@@ -115,15 +115,13 @@ it.each(['task', 'comment'])(
       },
       taskAttachment: { createMany: vi.fn() },
       comment: {
-        create: vi
-          .fn()
-          .mockResolvedValue({
-            id: 'c',
-            workspaceId: 'ws',
-            taskId: 't',
-            body: 'test',
-            createdAt: new Date(),
-          }),
+        create: vi.fn().mockResolvedValue({
+          id: 'c',
+          workspaceId: 'ws',
+          taskId: 't',
+          body: 'test',
+          createdAt: new Date(),
+        }),
       },
     });
     const publish = vi.fn();
