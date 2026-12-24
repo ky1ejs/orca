@@ -91,7 +91,7 @@ The GraphQL mutation `attachTaskImages(taskId, images)` adds images to an existi
 
 ## Task attachments
 
-A task can have image attachments (PNG or JPEG), such as screenshots from a bug report. The task page shows them as thumbnails; clicking one opens it full size.
+A task can have image attachments (PNG or JPEG), such as screenshots from a bug report. The task page shows up to five thumbnails. Additional images, including images in comments and decision answers, appear as buttons with filenames and sizes. Opening a button downloads the original and closing the viewer releases it.
 
 - **Download:** `GET /attachments/:id` with a session JWT returns the file to members of the task's workspace. Anyone else gets 404, the same as for a missing attachment. API keys and OAuth tokens are refused.
 - **GraphQL:** `Task.attachments` lists them and `taskAttachment(id)` fetches one. `taskAttachmentContent(id)` returns one file's bytes, base64-encoded, for PNG or JPEG files up to 5 MB. It is a top-level query, so one request reads at most one file.

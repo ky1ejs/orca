@@ -1,5 +1,5 @@
 import { ImagePicker, useImagePicker } from '../ImagePicker.js';
-import { TaskAttachments } from '../tasks/TaskAttachments.js';
+import { ImageLinks } from '../tasks/TaskAttachments.js';
 import { useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -93,7 +93,7 @@ export function CommentsSectionContent({
                 <span className="text-fg-faint"> · {formatRelativeTime(comment.createdAt)}</span>
               </div>
               <MarkdownRenderer content={comment.body} />
-              {!!comment.images?.length && <TaskAttachments attachments={comment.images} />}
+              {!!comment.images?.length && <ImageLinks attachments={comment.images} />}
             </li>
           ))}
         </ol>

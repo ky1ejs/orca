@@ -1,5 +1,5 @@
 import { ImagePicker, useImagePicker } from '../ImagePicker.js';
-import { TaskAttachments } from '../tasks/TaskAttachments.js';
+import { ImageLinks } from '../tasks/TaskAttachments.js';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -511,7 +511,7 @@ function AnswerSummary({
         )}
       </p>
       {answer.answer && <MarkdownRenderer content={answer.answer} />}
-      {!!answer.images?.length && <TaskAttachments attachments={answer.images} />}
+      {!!answer.images?.length && <ImageLinks attachments={answer.images} />}
     </>
   );
 }
