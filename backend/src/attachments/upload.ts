@@ -1,3 +1,5 @@
+import type { Prisma } from '../__generated__/prisma/client.js';
+import { lockExternalUser } from '../api/v1/external-user-lock.js';
 import { validateAttachment, MAX_ATTACHMENTS_PER_TASK } from '../api/v1/task-input.js';
 import type { ImageUploadInput } from '../__generated__/graphql.js';
 import { invalidInput } from '../schema/errors.js';
@@ -52,4 +54,19 @@ export async function withImages<T>(
     await storage.delete(images.map((image) => image.storageKey)).catch(console.error);
     throw error;
   }
+}
+
+// A purge snapshots the files under this same lock. Either our transaction
+// commits before its snapshot or the tombstone forces staged file cleanup.
+export async function guardTaskUpload(
+  tx: Prisma.TransactionClient,
+  workspaceId: string,
+  externalUserRef?: string | null,
+) {
+  if (!externalUserRef) return;
+  await lockExternalUser(tx, workspaceId, externalUserRef);
+  const deleted = await tx.deletedExternalUser.findUnique({
+    where: { workspaceId_externalUserRef: { workspaceId, externalUserRef } },
+  });
+  if (deleted) throw invalidInput('This external user has been deleted');
 }

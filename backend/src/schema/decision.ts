@@ -635,7 +635,7 @@ export const decisionResolvers = {
             answeredAt,
           },
           {
-            guard: { deciderId: context.userId },
+            guard: { deciderId: context.userId, updatedAt: existing.updatedAt },
             alongside: images.length
               ? (tx) =>
                   tx.messageImage.createMany({

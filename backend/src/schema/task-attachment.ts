@@ -1,4 +1,4 @@
-import { withImages } from '../attachments/upload.js';
+import { guardTaskUpload, withImages } from '../attachments/upload.js';
 import { writeChange } from '../changes.js';
 import { invalidInput } from './errors.js';
 import { GraphQLError } from 'graphql';
@@ -52,6 +52,7 @@ export const taskAttachmentResolvers = {
       if (!images.length) throw invalidInput('Select an image');
       return withImages(task.workspaceId, images, (rows) =>
         writeChange(context, 'taskChanged', async (tx) => {
+          await guardTaskUpload(tx, task.workspaceId, task.externalUserRef);
           await tx.taskAttachment.createMany({ data: rows.map((row) => ({ ...row, taskId })) });
           context.loaders.attachmentsByTaskId.clear(taskId);
           return task;

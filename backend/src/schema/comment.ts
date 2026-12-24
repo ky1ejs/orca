@@ -1,4 +1,4 @@
-import { withImages } from '../attachments/upload.js';
+import { guardTaskUpload, withImages } from '../attachments/upload.js';
 import type { Comment, Prisma } from '../__generated__/prisma/client.js';
 import type {
   CommentResolvers,
@@ -46,12 +46,14 @@ async function commentSubject(
     Prisma.CommentUncheckedCreateInput,
     'workspaceId' | 'taskId' | 'projectId' | 'decisionId'
   >;
+  externalUserRef?: string | null;
   changed: (emit: EmitChange) => void;
 }> {
   if (input.taskId) {
     const { task } = await requireTaskAccess(context.prisma, input.taskId, context.userId);
     return {
       where: { workspaceId: task.workspaceId, taskId: task.id },
+      externalUserRef: task.externalUserRef,
       changed: (emit) => emit('taskChanged', task),
     };
   }
@@ -93,6 +95,8 @@ export const commentResolvers = {
       const subject = await commentSubject(context, input);
       return withImages(subject.where.workspaceId, input.images, (images) =>
         writeChanges(context, async (tx, emit) => {
+          if (images.length)
+            await guardTaskUpload(tx, subject.where.workspaceId, subject.externalUserRef);
           const comment = await tx.comment.create({
             data: {
               body,

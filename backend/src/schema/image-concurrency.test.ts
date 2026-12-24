@@ -1,0 +1,96 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { setAttachmentStorage } from '../attachments/storage.js';
+import { withTransactions } from '../test-support/transactions.js';
+import { commentResolvers } from './comment.js';
+import { decisionResolvers } from './decision.js';
+import { taskAttachmentResolvers } from './task-attachment.js';
+
+afterEach(() => setAttachmentStorage(null));
+const images = [{ mimeType: 'image/png', contentBase64: 'iVBORw0KGgo=' }];
+function pendingUpload() {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const remove = vi.fn().mockResolvedValue(undefined);
+  const put = vi.fn(async (_key: string) => {
+    started.resolve();
+    await release.promise;
+  });
+  setAttachmentStorage({ kind: 'filesystem', put, get: vi.fn(), delete: remove });
+  return { started: started.promise, finish: () => release.resolve(), remove, put };
+}
+const access = () => ({
+  workspace: { findUnique: vi.fn().mockResolvedValue({ id: 'ws', deletedAt: null }) },
+  workspaceMembership: { findUnique: vi.fn().mockResolvedValue({ role: 'MEMBER' }) },
+});
+
+it.each(['task', 'comment'])(
+  'cleans up a %s image when a purge wins during storage',
+  async (kind) => {
+    const upload = pendingUpload();
+    const prisma = withTransactions({
+      ...access(),
+      task: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 't', workspaceId: 'ws', externalUserRef: 'customer' }),
+      },
+      $executeRaw: vi.fn(),
+      deletedExternalUser: { findUnique: vi.fn().mockResolvedValue(null) },
+    });
+    const ctx = { prisma, userId: 'u' } as never;
+    const result =
+      kind === 'task'
+        ? taskAttachmentResolvers.Mutation.attachTaskImages(
+            {} as never,
+            { taskId: 't', images },
+            ctx,
+          )
+        : commentResolvers.Mutation.addComment(
+            {} as never,
+            { input: { taskId: 't', body: 'test', images } },
+            ctx,
+          );
+    await upload.started;
+    prisma.deletedExternalUser.findUnique.mockResolvedValue({ externalUserRef: 'customer' });
+    upload.finish();
+    await expect(result).rejects.toThrow('external user has been deleted');
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), 'ws:customer');
+    expect(prisma.$executeRaw).toHaveBeenCalledBefore(prisma.deletedExternalUser.findUnique);
+    expect(upload.remove).toHaveBeenCalledWith([upload.put.mock.calls[0][0]]);
+  },
+);
+
+it('rejects an answer if the question was edited during storage', async () => {
+  const upload = pendingUpload();
+  const updatedAt = new Date(1000);
+  const decision = {
+    id: 'd',
+    workspaceId: 'ws',
+    status: 'OPEN',
+    deciderId: 'u',
+    options: [],
+    updatedAt,
+  };
+  const prisma = withTransactions({
+    ...access(),
+    decision: {
+      findUnique: vi.fn().mockResolvedValue({ ...decision }),
+      updateMany: vi.fn(({ where }) =>
+        Promise.resolve({ count: where.updatedAt === decision.updatedAt ? 1 : 0 }),
+      ),
+    },
+  });
+  const result = decisionResolvers.Mutation.answerDecision(
+    {} as never,
+    { id: 'd', input: { answer: 'Yes', images } },
+    { prisma, userId: 'u' } as never,
+  );
+  await upload.started;
+  decision.updatedAt = new Date(2000);
+  upload.finish();
+  await expect(result).rejects.toThrow('decision changed');
+  expect(prisma.decision.updateMany).toHaveBeenCalledWith(
+    expect.objectContaining({ where: { id: 'd', status: 'OPEN', deciderId: 'u', updatedAt } }),
+  );
+  expect(upload.remove).toHaveBeenCalledWith([upload.put.mock.calls[0][0]]);
+});
