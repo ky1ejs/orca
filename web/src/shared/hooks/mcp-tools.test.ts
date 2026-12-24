@@ -1720,7 +1720,7 @@ describe('MCP tools', () => {
     function sampleValue(prop: JsonSchema): unknown {
       if (prop.enum) return prop.enum[0];
       if (prop.type === 'boolean') return true;
-      if (prop.type === 'number') return 1;
+      if (prop.type === 'number' || prop.type === 'integer') return 1;
       if (prop.type === 'array') return [prop.items ? sampleValue(prop.items) : 'x'];
       return 'x';
     }

@@ -8,6 +8,12 @@ import { dirname, join, resolve, sep } from 'node:path';
  */
 export interface AttachmentStorage {
   readonly kind: 's3' | 'filesystem';
+  readPending?(
+    key: string,
+    size: number,
+    mimeType: string,
+  ): Promise<Uint8Array<ArrayBuffer> | null>;
+  signPut?(key: string, seconds: number): string;
   put(key: string, data: Blob, contentType: string): Promise<void>;
   /** The object's bytes, or null if there is no object at `key`. */
   get(key: string): Promise<Uint8Array<ArrayBuffer> | null>;
@@ -58,6 +64,7 @@ export function createFilesystemStorage(directory: string): AttachmentStorage {
 
 /** The part of Bun's S3 client this module uses, so tests can stub it. */
 interface S3ClientLike {
+  presign?(key: string, options: { method: 'GET' | 'PUT'; expiresIn: number }): string;
   write(key: string, data: Blob, options: { type: string }): Promise<unknown>;
   file(key: string): { arrayBuffer(): Promise<ArrayBuffer> };
   delete(key: string): Promise<unknown>;
@@ -72,6 +79,33 @@ function isMissingObjectError(error: unknown): boolean {
 export function createS3Storage(client: S3ClientLike): AttachmentStorage {
   return {
     kind: 's3',
+    async readPending(key, size, mimeType) {
+      if (!client.presign) throw new Error('Signing unavailable');
+      // Inspect headers and bytes from the same response. A separate HEAD
+      // check would race a second PUT. Keep the internal URL out of errors.
+      try {
+        const response = await fetch(client.presign(key, { method: 'GET', expiresIn: 60 }), {
+          redirect: 'error',
+          headers: { 'Accept-Encoding': 'identity' },
+        });
+        if (
+          response.status !== 200 ||
+          response.headers.get('content-type') !== mimeType ||
+          Number(response.headers.get('content-length')) !== size ||
+          response.headers.has('content-encoding')
+        ) {
+          await response.body?.cancel();
+          return null;
+        }
+        return new Uint8Array(await response.arrayBuffer());
+      } catch {
+        throw new Error('Unable to read staged image');
+      }
+    },
+    signPut(key, seconds) {
+      if (!client.presign) throw new Error('Signing unavailable');
+      return client.presign(key, { method: 'PUT', expiresIn: seconds });
+    },
     async put(key, data, contentType) {
       await client.write(key, data, { type: contentType });
     },

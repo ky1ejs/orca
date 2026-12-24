@@ -1,3 +1,4 @@
+import { uploadImages } from '../../graphql/uploads.js';
 import { ImagePicker, useImagePicker } from '../ImagePicker.js';
 import { ImageLinks } from '../tasks/TaskAttachments.js';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -117,7 +118,7 @@ export function DecisionDetailContent({
   const run = async (action: () => Promise<string | null>) => {
     setBusy(true);
     setError(null);
-    const message = await action();
+    const message = await action().catch(() => 'Submission failed. Try again.');
     setBusy(false);
     setError(message);
     return message;
@@ -207,13 +208,15 @@ export function DecisionDetailContent({
             chosen={chosen}
             busy={busy}
             onAnswer={async (answer, images) => {
-              const message = await run(() =>
+              const message = await run(async () =>
                 actions.onAnswer({
                   ...(chosen === NONE_OF_THESE
                     ? { noneOfTheOptions: true }
                     : chosen && { chosenOption: chosen }),
                   ...(answer && { answer }),
-                  ...(images?.length && { images }),
+                  ...(images?.length && {
+                    uploadIds: await uploadImages('DECISION_ANSWER', decision.id, images),
+                  }),
                 }),
               );
               // An answered decision shows its outcome; a reopened one starts with no pick.
@@ -351,7 +354,7 @@ function OpenDecisionActions({
   isDecider: boolean;
   chosen: string | null;
   busy: boolean;
-  onAnswer: (answer: string, images: AnswerDecisionInput['images']) => Promise<void>;
+  onAnswer: (answer: string, images: File[]) => Promise<void>;
   onCancel: () => void;
 }) {
   const picker = useImagePicker();
@@ -397,8 +400,8 @@ function OpenDecisionActions({
       <div className="mt-3 flex items-center gap-2">
         <button
           type="button"
-          disabled={!ready || busy || picker.reading}
-          onClick={() => void onAnswer(trimmed, picker.images)}
+          disabled={!ready || busy}
+          onClick={() => void onAnswer(trimmed, picker.files)}
           className={PRIMARY_BUTTON}
         >
           {busy && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}

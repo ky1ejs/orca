@@ -105,7 +105,7 @@ src/
 ├── changes.ts                 — writeChanges: a write, its webhook deliveries and change feed events in the same transaction, then pubsub
 ├── change-feed/               — The change feed: events recorded by changes.ts (record.ts), read after a cursor and pruned (read.ts)
 ├── api/v1/                    — Public API for other services, authenticated with API keys (see docs/api.md)
-├── attachments/               — Task attachment storage (S3 or a local folder) and GET /attachments/:id
+├── attachments/               — Private image storage, upload lifecycle and PUT or GET /attachments/:id
 ├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
 ├── db/                        — Prisma client on the pg driver adapter (client.ts, create-prisma-client.ts); task number allocation (task-number.ts)
 ├── notifications/            — Notification emails: queue and batching sender (notification-email.ts), Resend client (mailer.ts)

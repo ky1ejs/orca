@@ -235,6 +235,13 @@ export const InitiativeQueryDocument = /* GraphQL */ `
 export const ProjectQueryDocument = /* GraphQL */ `
   query Project($id: ID!) {
     project(id: $id) {
+      attachments {
+        id
+        filename
+        mimeType
+        byteSize
+        reference
+      }
       id
       name
       description
@@ -722,8 +729,8 @@ export const DecisionCommentsDocument = /* GraphQL */ `
 `;
 
 export const AttachTaskImagesMutationDocument = /* GraphQL */ `
-  mutation AttachTaskImages($taskId: ID!, $images: [ImageUploadInput!]!) {
-    attachTaskImages(taskId: $taskId, images: $images) {
+  mutation AttachTaskImages($taskId: ID!, $uploadIds: [ID!]!) {
+    attachUploadedImages(taskId: $taskId, uploadIds: $uploadIds) {
       id
       attachments {
         id

@@ -1,3 +1,4 @@
+import { sweepUploads } from './attachments/signed.js';
 import './graphql-dev-mode.js';
 import { createYoga, type Plugin } from 'graphql-yoga';
 import { GraphQLError, type DefinitionNode, type SelectionNode } from 'graphql';
@@ -250,6 +251,7 @@ setInterval(pruneChangeFeed, PRUNE_INTERVAL_MS).unref();
 const IDEMPOTENCY_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 function sweepIdempotencyKeys() {
+  void sweepUploads(prisma).catch(() => console.error('Attachment cleanup failed'));
   sweepStaleIdempotencyKeys(prisma, attachmentStorage)
     .then((count) => {
       if (count > 0) console.log(`Released ${count} idempotency keys from unfinished requests`);

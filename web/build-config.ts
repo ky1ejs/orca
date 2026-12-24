@@ -27,6 +27,7 @@ export function buildCsp(backend: string, { allowLocalhost }: CspOptions): strin
     ...(allowLocalhost ? ['http://localhost:*', 'ws://localhost:*'] : []),
     backend,
     wsBackend,
+    process.env.VITE_ATTACHMENT_ORIGIN || 'https://*.tigris.dev',
   ].join(' ');
   return [
     "default-src 'self'",

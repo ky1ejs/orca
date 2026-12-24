@@ -168,6 +168,7 @@ type Initiative {
 }
 
 type Project {
+  attachments: [ProjectAttachment!]!
   id: ID!
   name: String!
   description: String
@@ -467,7 +468,7 @@ input MetadataEntryInput {
 }
 
 input AddCommentInput {
-  images: [ImageUploadInput!]
+  uploadIds: [ID!]
   "Exactly one of taskId, projectId and decisionId."
   taskId: ID
   projectId: ID
@@ -582,6 +583,8 @@ type AuditEventConnection {
 }
 
 type Query {
+  attachmentDownloadUrl(id: ID!): String!
+  projectAttachmentContent(id: ID!): ProjectImage!
   me: User!
   notificationSettings: NotificationSettings!
   workspace(slug: String!): Workspace
@@ -686,7 +689,16 @@ type Query {
 }
 
 type Mutation {
-  attachTaskImages(taskId: ID!, images: [ImageUploadInput!]!): Task!
+  prepareAttachmentUpload(
+    targetType: String!
+    targetId: ID!
+    filename: String!
+    mimeType: String!
+    byteSize: Int!
+  ): UploadTicket!
+  finalizeAttachmentUpload(uploadId: ID!): FinalAttachment!
+  deleteAttachment(id: ID!): Boolean!
+  attachUploadedImages(taskId: ID!, uploadIds: [ID!]!): Task!
   login(email: String!, password: String!): AuthPayload!
   "Changes the signed-in user's own notification settings."
   updateNotificationSettings(input: UpdateNotificationSettingsInput!): NotificationSettings!
@@ -920,7 +932,7 @@ input UpdateDecisionInput {
 }
 
 input AnswerDecisionInput {
-  images: [ImageUploadInput!]
+  uploadIds: [ID!]
   "The key of the chosen option. A decision with options needs this or `noneOfTheOptions`."
   chosenOption: String
   "The answer in words, or a note on the chosen option. Required when no option is chosen."
@@ -1059,14 +1071,42 @@ input UpdateWebhookInput {
   enabled: Boolean
 }
 
-input ImageUploadInput {
-  mimeType: String!
-  contentBase64: String!
-}
-
 type MessageImage {
   id: ID!
   filename: String!
   mimeType: String!
   byteSize: Int!
+}
+
+type UploadTicket {
+  uploadId: ID!
+  uploadUrl: String!
+  method: String!
+  requiredHeaders: UploadHeaders!
+  expiresAt: DateTime!
+}
+type UploadHeaders {
+  contentType: String!
+}
+type ProjectImage {
+  contentBase64: String!
+  mimeType: String!
+}
+type ProjectAttachment {
+  id: ID!
+  filename: String!
+  mimeType: String!
+  byteSize: Int!
+  reference: String!
+  createdAt: DateTime!
+}
+type FinalAttachment {
+  id: ID!
+  filename: String!
+  mimeType: String!
+  byteSize: Int!
+  reference: String!
+  createdAt: DateTime!
+  targetType: String!
+  targetId: ID!
 }

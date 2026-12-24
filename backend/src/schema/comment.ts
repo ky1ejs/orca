@@ -1,5 +1,6 @@
+import { staged } from '../attachments/signed.js';
 import { lockForUpdate } from './guarded-update.js';
-import { guardTaskUpload, withImages } from '../attachments/upload.js';
+import { guardTaskUpload } from '../attachments/upload.js';
 import type { Comment, Prisma } from '../__generated__/prisma/client.js';
 import type {
   CommentResolvers,
@@ -103,25 +104,32 @@ export const commentResolvers = {
       }
 
       const subject = await commentSubject(context, input);
-      return withImages(subject.where.workspaceId, input.images, (images) =>
-        writeChanges(context, async (tx, emit) => {
-          if (images.length)
-            await guardTaskUpload(tx, subject.where.workspaceId, subject.externalUserRef);
-          // Lock before inserting the comment (which takes a foreign-key lock).
-          // A subject read before staging files may already be stale.
-          await subject.changed(tx, emit);
-          const comment = await tx.comment.create({
-            data: {
-              body,
-              authorLabel,
-              authorId: context.userId,
-              ...subject.where,
-              ...(images.length && { images: { create: images } }),
-            },
-          });
-          emit('commentAdded', comment);
-          return comment;
-        }),
+      return staged(
+        context,
+        subject.where.workspaceId,
+        input.taskId ? 'TASK_COMMENT' : input.projectId ? 'PROJECT_COMMENT' : 'DECISION_COMMENT',
+        subject.where.taskId ?? subject.where.projectId ?? subject.where.decisionId!,
+        input.uploadIds,
+        (images, consume) =>
+          writeChanges(context, async (tx, emit) => {
+            if (images.length)
+              await guardTaskUpload(tx, subject.where.workspaceId, subject.externalUserRef);
+            // Lock before inserting the comment (which takes a foreign-key lock).
+            // A subject read before staging files may already be stale.
+            await subject.changed(tx, emit);
+            await consume(tx);
+            const comment = await tx.comment.create({
+              data: {
+                body,
+                authorLabel,
+                authorId: context.userId,
+                ...subject.where,
+                ...(images.length && { images: { create: images } }),
+              },
+            });
+            emit('commentAdded', comment);
+            return comment;
+          }),
       );
     },
   } satisfies Pick<MutationResolvers, 'addComment'>,

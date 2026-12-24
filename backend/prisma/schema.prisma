@@ -202,19 +202,20 @@ model Initiative {
 }
 
 model Project {
-  id               String      @id @default(cuid())
+  attachments      ProjectAttachment[]
+  id               String              @id @default(cuid())
   name             String
   description      String?
   defaultDirectory String?
   workspaceId      String
-  workspace        Workspace   @relation(fields: [workspaceId], references: [id])
+  workspace        Workspace           @relation(fields: [workspaceId], references: [id])
   initiativeId     String?
-  initiative       Initiative? @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
+  initiative       Initiative?         @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
   tasks            Task[]
   comments         Comment[]
   archivedAt       DateTime?
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 
   @@index([workspaceId])
   @@index([initiativeId])
@@ -765,4 +766,40 @@ model MessageImage {
 
   @@index([commentId])
   @@index([decisionId, answeredAt])
+}
+
+model ProjectAttachment {
+  id          String   @id
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspaceId String
+  filename    String
+  mimeType    String
+  byteSize    Int
+  storageKey  String   @unique
+  createdAt   DateTime @default(now())
+
+  @@index([projectId])
+}
+
+model AttachmentUpload {
+  id           String   @id
+  userId       String
+  workspaceId  String
+  targetType   String
+  targetId     String
+  filename     String
+  mimeType     String
+  byteSize     Int
+  expiresAt    DateTime
+  attachmentId String?
+
+  @@index([expiresAt])
+}
+
+model AttachmentGarbage {
+  storageKey String   @id
+  after      DateTime
+
+  @@index([after])
 }

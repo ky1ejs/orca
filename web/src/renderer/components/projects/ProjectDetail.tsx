@@ -1,3 +1,5 @@
+import { ImageDialog } from '../tasks/TaskAttachments.js';
+import { ProjectImages } from './ProjectImages.js';
 import { useMemo, useState } from 'react';
 import { useProject, useUpdateProject, useArchiveProject } from '../../hooks/useGraphQL.js';
 import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
@@ -15,11 +17,12 @@ interface ProjectDetailProps {
 }
 
 export function ProjectDetail({ projectId }: ProjectDetailProps) {
-  const { data, fetching, error } = useProject(projectId);
+  const { data, fetching, error, refetch } = useProject(projectId);
   const { updateProject } = useUpdateProject();
   const { archiveProject } = useArchiveProject();
   const { navigate, goToParent } = useNavigation();
   const { workspace: workspaceData } = useWorkspaceData();
+  const [openReference, setOpenReference] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -45,6 +48,7 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
   }
 
   const project = data?.project;
+  const selected = project?.attachments.find((a) => a.reference === openReference);
 
   if (!project) {
     if (fetching) {
@@ -145,7 +149,21 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
         >
           {project.description && (
             <CollapsibleContent key={projectId} className="mt-4" toggleClassName="mt-1">
-              <MarkdownRenderer content={project.description} />
+              <div
+                onClickCapture={(event) => {
+                  const link = event.target instanceof Element ? event.target.closest('a') : null;
+                  if (link && project.attachments.some((a) => a.reference === link.href)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setOpenReference(link.href);
+                  }
+                }}
+              >
+                <MarkdownRenderer content={project.description} />
+              </div>
+              {selected && (
+                <ImageDialog attachment={selected} onClose={() => setOpenReference(null)} />
+              )}
             </CollapsibleContent>
           )}
           {project.defaultDirectory && (
@@ -159,6 +177,12 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
         </DetailHeader>
       )}
 
+      <ProjectImages
+        key={projectId}
+        id={projectId}
+        attachments={project.attachments}
+        refresh={() => refetch({ requestPolicy: 'network-only' })}
+      />
       <TaskTable
         projectId={projectId}
         tasks={project.tasks}

@@ -1,4 +1,5 @@
-import { withImages } from '../attachments/upload.js';
+import { staged } from '../attachments/signed.js';
+
 import { GraphQLError } from 'graphql';
 import type {
   Decision,
@@ -622,32 +623,40 @@ export const decisionResolvers = {
       // Guarded on the decider too, so an answer can't land after the
       // decision was handed to someone else.
       const answeredAt = new Date();
-      const decision = await withImages(existing.workspaceId, args.input.images, (images) =>
-        updateIfStatus(
-          context,
-          existing,
-          {
-            status: 'ANSWERED',
-            chosenOption,
-            answer,
-            noneOfTheOptions,
-            answeredById: context.userId,
-            answeredAt,
-          },
-          {
-            guard: { deciderId: context.userId, updatedAt: existing.updatedAt },
-            alongside: images.length
-              ? (tx) =>
-                  tx.messageImage.createMany({
-                    data: images.map((image) => ({
-                      ...image,
-                      decisionId: existing.id,
-                      answeredAt,
-                    })),
-                  })
-              : undefined,
-          },
-        ),
+      const decision = await staged(
+        context,
+        existing.workspaceId,
+        'DECISION_ANSWER',
+        existing.id,
+        args.input.uploadIds,
+        (images, consume) =>
+          updateIfStatus(
+            context,
+            existing,
+            {
+              status: 'ANSWERED',
+              chosenOption,
+              answer,
+              noneOfTheOptions,
+              answeredById: context.userId,
+              answeredAt,
+            },
+            {
+              guard: { deciderId: context.userId, updatedAt: existing.updatedAt },
+              alongside: images.length
+                ? async (tx) => {
+                    await consume(tx);
+                    return tx.messageImage.createMany({
+                      data: images.map((image) => ({
+                        ...image,
+                        decisionId: existing.id,
+                        answeredAt,
+                      })),
+                    });
+                  }
+                : undefined,
+            },
+          ),
       );
       afterChange(context, decision, 'UPDATED', [
         ...change('status', existing.status, decision.status),

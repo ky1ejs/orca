@@ -3,10 +3,10 @@ import { setAttachmentStorage } from '../attachments/storage.js';
 import { withTransactions } from '../test-support/transactions.js';
 import { commentResolvers } from './comment.js';
 import { decisionResolvers } from './decision.js';
-import { taskAttachmentResolvers } from './task-attachment.js';
+import { attachmentResolvers } from './attachments.js';
 
 afterEach(() => setAttachmentStorage(null));
-const images = [{ mimeType: 'image/png', contentBase64: 'iVBORw0KGgo=' }];
+const uploadIds = ['upload'];
 function pendingUpload() {
   const started = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -15,12 +15,29 @@ function pendingUpload() {
     started.resolve();
     await release.promise;
   });
-  setAttachmentStorage({ kind: 'filesystem', put, get: vi.fn(), delete: remove });
+  setAttachmentStorage({
+    kind: 'filesystem',
+    put,
+    get: vi.fn().mockResolvedValue(Buffer.from('iVBORw0KGgo=', 'base64')),
+    delete: remove,
+  });
   return { started: started.promise, finish: () => release.resolve(), remove, put };
 }
 const access = () => ({
   workspace: { findUnique: vi.fn().mockResolvedValue({ id: 'ws', deletedAt: null }) },
-  workspaceMembership: { findUnique: vi.fn().mockResolvedValue({ role: 'MEMBER' }) },
+  attachmentUpload: {
+    findMany: vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'upload', filename: 'image.png', mimeType: 'image/png', byteSize: 8 },
+      ]),
+    update: vi.fn(),
+  },
+  attachmentGarbage: { create: vi.fn(), delete: vi.fn() },
+  workspaceMembership: {
+    findUniqueOrThrow: vi.fn(),
+    findUnique: vi.fn().mockResolvedValue({ role: 'MEMBER' }),
+  },
 });
 
 it.each(['task', 'comment'])(
@@ -40,14 +57,14 @@ it.each(['task', 'comment'])(
     const ctx = { prisma, userId: 'u' } as never;
     const result =
       kind === 'task'
-        ? taskAttachmentResolvers.Mutation.attachTaskImages(
+        ? attachmentResolvers.Mutation.attachUploadedImages(
             {} as never,
-            { taskId: 't', images },
+            { taskId: 't', uploadIds },
             ctx,
           )
         : commentResolvers.Mutation.addComment(
             {} as never,
-            { input: { taskId: 't', body: 'test', images } },
+            { input: { taskId: 't', body: 'test', uploadIds } },
             ctx,
           );
     await upload.started;
@@ -56,7 +73,10 @@ it.each(['task', 'comment'])(
     await expect(result).rejects.toThrow('external user has been deleted');
     expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), 'ws:customer');
     expect(prisma.$executeRaw).toHaveBeenCalledBefore(prisma.deletedExternalUser.findUnique);
-    expect(upload.remove).toHaveBeenCalledWith([upload.put.mock.calls[0][0]]);
+    expect(prisma.attachmentGarbage.create).toHaveBeenCalledWith({
+      data: { storageKey: upload.put.mock.calls[0][0], after: expect.any(Date) },
+    });
+    expect(prisma.attachmentGarbage.delete).not.toHaveBeenCalled();
   },
 );
 
@@ -82,7 +102,7 @@ it('rejects an answer if the question was edited during storage', async () => {
   });
   const result = decisionResolvers.Mutation.answerDecision(
     {} as never,
-    { id: 'd', input: { answer: 'Yes', images } },
+    { id: 'd', input: { answer: 'Yes', uploadIds } },
     { prisma, userId: 'u' } as never,
   );
   await upload.started;
@@ -92,7 +112,10 @@ it('rejects an answer if the question was edited during storage', async () => {
   expect(prisma.decision.updateMany).toHaveBeenCalledWith(
     expect.objectContaining({ where: { id: 'd', status: 'OPEN', deciderId: 'u', updatedAt } }),
   );
-  expect(upload.remove).toHaveBeenCalledWith([upload.put.mock.calls[0][0]]);
+  expect(prisma.attachmentGarbage.create).toHaveBeenCalledWith({
+    data: { storageKey: upload.put.mock.calls[0][0], after: expect.any(Date) },
+  });
+  expect(prisma.attachmentGarbage.delete).not.toHaveBeenCalled();
 });
 
 it.each(['task', 'comment'])(
@@ -133,14 +156,14 @@ it.each(['task', 'comment'])(
     } as never;
     const result =
       kind === 'task'
-        ? taskAttachmentResolvers.Mutation.attachTaskImages(
+        ? attachmentResolvers.Mutation.attachUploadedImages(
             {} as never,
-            { taskId: 't', images },
+            { taskId: 't', uploadIds },
             ctx,
           )
         : commentResolvers.Mutation.addComment(
             {} as never,
-            { input: { taskId: 't', body: 'test', images } },
+            { input: { taskId: 't', body: 'test', uploadIds } },
             ctx,
           );
     await upload.started;

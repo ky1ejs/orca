@@ -1,12 +1,10 @@
+import { uploadImages } from '../../graphql/uploads.js';
 import { ImagePicker, useImagePicker } from '../ImagePicker.js';
 import { ImageLinks } from '../tasks/TaskAttachments.js';
 import { useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
-import type {
-  ImageUploadInput,
-  CommentFieldsFragment,
-} from '../../graphql/__generated__/generated.js';
+import type { CommentFieldsFragment } from '../../graphql/__generated__/generated.js';
 import {
   COMMENTS_SHOWN,
   useAddComment,
@@ -30,8 +28,15 @@ export function CommentsSection({ subject }: { subject: CommentSubject }) {
       loading={fetching && comments.length === 0}
       loadError={error ? graphQLErrorMessage(error) : null}
       onAdd={async (body, images) => {
-        const result = await addComment(subject, body, images);
-        return result.error ? graphQLErrorMessage(result.error) : null;
+        try {
+          const ids = images?.length
+            ? await uploadImages(subject.kind.toUpperCase() + '_COMMENT', subject.id, images)
+            : undefined;
+          const result = await addComment(subject, body, ids);
+          return result.error ? graphQLErrorMessage(result.error) : null;
+        } catch {
+          return 'Could not upload comment images. Try again.';
+        }
       }}
     />
   );
@@ -48,7 +53,7 @@ export function CommentsSectionContent({
   loading: boolean;
   loadError: string | null;
   /** Resolves to the server's error message, or null when the comment was added. */
-  onAdd: (body: string, images?: ImageUploadInput[]) => Promise<string | null>;
+  onAdd: (body: string, images?: File[]) => Promise<string | null>;
 }) {
   const picker = useImagePicker();
   const [draft, setDraft] = useState('');
@@ -61,7 +66,7 @@ export function CommentsSectionContent({
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const message = picker.images.length ? await onAdd(body, picker.images) : await onAdd(body);
+    const message = picker.files.length ? await onAdd(body, picker.files) : await onAdd(body);
     setBusy(false);
     setError(message);
     if (message === null) {
@@ -115,7 +120,7 @@ export function CommentsSectionContent({
       <div className="mt-2">
         <button
           type="button"
-          disabled={body === '' || busy || picker.reading}
+          disabled={body === '' || busy}
           onClick={() => void submit()}
           className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
         >

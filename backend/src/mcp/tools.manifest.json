@@ -20,6 +20,14 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "uploadIds": {
+          "description": "Staged upload IDs for this parent from prepare_attachment_upload",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "taskId": {
           "description": "The task ID",
           "type": "string"
@@ -51,6 +59,14 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "uploadIds": {
+          "description": "Staged upload IDs for this parent from prepare_attachment_upload",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "id": {
           "type": "string",
           "description": "The decision ID, or its display ID such as ORCA-D3"
@@ -360,6 +376,20 @@
     }
   },
   {
+    "name": "delete_attachment",
+    "description": "Permanently remove a project or task attachment. Confirm the intended file before deleting.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        }
+      },
+      "required": ["attachmentId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "delete_initiative",
     "description": "Delete (archive) an initiative by ID. It drops out of initiative lists, and nothing restores it through the API. Its projects are kept.",
     "inputSchema": {
@@ -454,6 +484,34 @@
     }
   },
   {
+    "name": "finalize_attachment_upload",
+    "description": "Validate and attach a PROJECT or TASK upload. Use reference in Markdown.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "uploadId": {
+          "type": "string"
+        }
+      },
+      "required": ["uploadId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "get_attachment_download_url",
+    "description": "Get a private ten-minute GET URL for the original file. Never publish this URL.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        }
+      },
+      "required": ["attachmentId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "get_decision",
     "description": "Get a decision: its question, options, recommendation, decider, status, answer, whether its asker has acknowledged the answer, the answers it had before it was reopened, blocked tasks and its newest 50 comments (list_comments pages further).",
     "inputSchema": {
@@ -541,6 +599,20 @@
         }
       },
       "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "get_project_attachment",
+    "description": "View a project image from get_project. For originals over 5 MiB use get_attachment_download_url.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        }
+      },
+      "required": ["attachmentId"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -1054,6 +1126,44 @@
         }
       },
       "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "prepare_attachment_upload",
+    "description": "Prepare one private PNG or JPEG (up to 10 MiB). PUT the raw file to uploadUrl with requiredHeaders before expiry. Finalize TASK/PROJECT, or pass uploadIds when adding the comment or answer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "targetType": {
+          "type": "string",
+          "enum": [
+            "PROJECT",
+            "TASK",
+            "PROJECT_COMMENT",
+            "TASK_COMMENT",
+            "DECISION_COMMENT",
+            "DECISION_ANSWER"
+          ]
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Parent ID"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/png", "image/jpeg"]
+        },
+        "byteSize": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 10485760
+        }
+      },
+      "required": ["targetType", "targetId", "filename", "mimeType", "byteSize"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },

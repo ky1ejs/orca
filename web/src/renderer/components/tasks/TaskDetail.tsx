@@ -1,3 +1,4 @@
+import { uploadImages } from '../../graphql/uploads.js';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { X } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -322,7 +323,10 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                     <TaskImageUpload
                       key={task.id}
                       upload={async (images) => {
-                        const result = await attachTaskImages({ taskId: task.id, images });
+                        const result = await attachTaskImages({
+                          taskId: task.id,
+                          uploadIds: await uploadImages('TASK', task.id, images),
+                        });
                         if (result.error) return graphQLErrorMessage(result.error);
                         handleMutate();
                         return null;
@@ -381,14 +385,14 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
 function TaskImageUpload({
   upload,
 }: {
-  upload: (images: ReturnType<typeof useImagePicker>['images']) => Promise<string | null>;
+  upload: (images: ReturnType<typeof useImagePicker>['files']) => Promise<string | null>;
 }) {
   const picker = useImagePicker();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function submit() {
     setBusy(true);
-    const message = await upload(picker.images);
+    const message = await upload(picker.files).catch(() => 'Upload failed. Try again.');
     setBusy(false);
     setError(message);
     if (!message) picker.clear();
@@ -396,11 +400,11 @@ function TaskImageUpload({
   return (
     <>
       <ImagePicker picker={picker} disabled={busy} />
-      {picker.images.length > 0 && (
+      {picker.files.length > 0 && (
         <button
           type="button"
           className="rounded-md bg-accent text-on-accent text-label-md px-3 py-1.5"
-          disabled={busy || picker.reading}
+          disabled={busy}
           onClick={() => void submit()}
         >
           {busy ? 'Uploading…' : 'Upload to task'}

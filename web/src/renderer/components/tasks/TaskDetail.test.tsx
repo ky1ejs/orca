@@ -1,3 +1,4 @@
+vi.mock('../../graphql/uploads.js', () => ({ uploadImages: async () => ['pending'] }));
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
@@ -310,7 +311,7 @@ describe('TaskDetail', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Upload to task' }));
       expect(mockAttach).toHaveBeenCalledWith({
         taskId: 'task-1',
-        images: [{ mimeType: 'image/png', contentBase64: 'YWJj' }],
+        uploadIds: ['pending'],
       });
     });
 

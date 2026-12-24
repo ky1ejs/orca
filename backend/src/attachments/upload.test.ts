@@ -1,43 +1,56 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { setAttachmentStorage } from './storage.js';
-import { withImages } from './upload.js';
+import { staged, signedUrl, verifyUrl, sweepUploads } from './signed.js';
+import type { ServerContext } from '../context.js';
 
-afterEach(() => setAttachmentStorage(null));
-
-const png = { mimeType: 'image/png', contentBase64: 'iVBORw0KGgo=' };
-
-it('rejects a mismatched signature before writing any files', async () => {
+afterEach(() => {
+  setAttachmentStorage(null);
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+it('binds signed URLs to the method, object and deadline', async () => {
+  vi.stubEnv('JWT_SECRET', 'unit-test');
+  vi.useFakeTimers();
+  const url = await signedUrl('PUT', 'id', 'user');
+  const put = new Request(url, { method: 'PUT' });
+  expect(await verifyUrl(put, 'id')).toBe('user');
+  expect(await verifyUrl(put, 'other')).toBeNull();
+  expect(await verifyUrl(new Request(url), 'id')).toBeNull();
+  vi.advanceTimersByTime(601000);
+  expect(await verifyUrl(put, 'id')).toBeNull();
+});
+it('rejects mismatched signatures and size, duplicates and excessive totals', async () => {
   const put = vi.fn();
-  setAttachmentStorage({ kind: 'filesystem', put, get: vi.fn(), delete: vi.fn() });
-  await expect(
-    withImages('ws', [png, { ...png, mimeType: 'image/jpeg' }], vi.fn()),
-  ).rejects.toThrow('not a valid');
+  setAttachmentStorage({
+    kind: 'filesystem',
+    put,
+    get: vi.fn().mockResolvedValue(new Uint8Array(8)),
+    delete: vi.fn(),
+  });
+  const findMany = vi.fn();
+  const c = { prisma: { attachmentUpload: { findMany } } } as unknown as ServerContext;
+  const submit = (ids: string[]) => staged(c, 'ws', 'PROJECT', 'p', ids, vi.fn());
+  await expect(submit(['a', 'a'])).rejects.toThrow('unique');
+  await expect(submit(['a', 'b', 'c', 'd', 'e', 'f'])).rejects.toThrow('five');
+  findMany.mockResolvedValueOnce([{ id: 'a', byteSize: 8, mimeType: 'image/png' }]);
+  await expect(submit(['a'])).rejects.toThrow('not a valid');
+  findMany.mockResolvedValueOnce([{ id: 'a', byteSize: 9, mimeType: 'image/png' }]);
+  await expect(submit(['a'])).rejects.toThrow('size');
+  const ids = ['a', 'b', 'c', 'd'];
+  findMany.mockResolvedValueOnce(ids.map((id) => ({ id, byteSize: 8000000 })));
+  await expect(submit(ids)).rejects.toThrow('30 MB');
   expect(put).not.toHaveBeenCalled();
 });
-
-it('removes stored images when the database write fails', async () => {
-  const remove = vi.fn().mockResolvedValue(undefined);
-  const put = vi.fn();
-  setAttachmentStorage({ kind: 'filesystem', put, get: vi.fn(), delete: remove });
-  await expect(
-    withImages('ws', [png], async ([row]) => {
-      expect(row).toMatchObject({ workspaceId: 'ws', byteSize: 8, filename: 'attachment-1.png' });
-      throw new Error('conflict');
-    }),
-  ).rejects.toThrow('conflict');
-  expect(remove).toHaveBeenCalledWith([put.mock.calls[0][0]]);
-});
-
-it('checks the decoded 30 MiB boundary before writing any files', async () => {
-  const put = vi.fn();
-  setAttachmentStorage({ kind: 'filesystem', put, get: vi.fn(), delete: vi.fn() });
-  function batch(extra: number) {
-    const bytes = Buffer.alloc((30 * 1024 * 1024) / 4 + extra);
-    Buffer.from(png.contentBase64, 'base64').copy(bytes);
-    return Array(4).fill({ ...png, contentBase64: bytes.toString('base64') });
-  }
-  await expect(withImages('ws', batch(3), vi.fn())).rejects.toThrow('30 MB combined');
-  expect(put).not.toHaveBeenCalled();
-  await withImages('ws', batch(0), vi.fn());
-  expect(put).toHaveBeenCalledTimes(4);
+it('sweeps expired stages and unclaimed final keys', async () => {
+  const remove = vi.fn();
+  setAttachmentStorage({ kind: 'filesystem', put: vi.fn(), get: vi.fn(), delete: remove });
+  const uploads = { findMany: vi.fn().mockResolvedValue([{ id: 'u' }]), deleteMany: vi.fn() };
+  const garbage = {
+    findMany: vi.fn().mockResolvedValue([{ storageKey: 'final' }]),
+    deleteMany: vi.fn(),
+  };
+  await sweepUploads({ attachmentUpload: uploads, attachmentGarbage: garbage } as never);
+  expect(remove.mock.calls).toEqual([[['pending/u']], [['final']]]);
+  expect(garbage.deleteMany).toHaveBeenCalled();
+  expect(uploads.deleteMany).toHaveBeenCalled();
 });
