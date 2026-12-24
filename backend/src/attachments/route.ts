@@ -1,3 +1,4 @@
+import { verifyUrl, stageKey } from './signed.js';
 import type { PrismaClient } from '../__generated__/prisma/client.js';
 import { verifyJwt } from '../auth/jwt.js';
 import { requireTaskAccess, requireWorkspaceAccess } from '../auth/workspace.js';
@@ -16,8 +17,8 @@ const MAX_SERVED_ATTACHMENT_BYTES = 12 * 1024 * 1024;
 // only credential.
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Authorization',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
 };
 
 function textResponse(status: number, body: string): Response {
@@ -58,16 +59,39 @@ export function createAttachmentHandler(prisma: PrismaClient) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
+    const id = pathname.slice(ATTACHMENT_PATH_PREFIX.length);
+    const signed = await verifyUrl(request, id);
+    if (request.method === 'PUT') {
+      if (!signed) return textResponse(403, 'Invalid upload URL');
+      const storage = getAttachmentStorage();
+      const pending = await prisma.attachmentUpload.findUnique({
+        where: { id, userId: signed, attachmentId: null, expiresAt: { gt: new Date() } },
+      });
+      if (!pending || storage?.kind !== 'filesystem') return textResponse(403, 'Upload expired');
+      if (
+        request.headers.get('content-type') !== pending.mimeType ||
+        Number(request.headers.get('content-length')) !== pending.byteSize
+      )
+        return textResponse(400, 'Incorrect headers');
+      const body = await request.blob();
+      if (body.size !== pending.byteSize) return textResponse(400, 'Incorrect size');
+      await storage.put(stageKey(id), body, pending.mimeType);
+      return textResponse(200, 'OK');
+    }
     if (request.method !== 'GET') return textResponse(405, 'Method not allowed');
 
-    const userId = await authenticatedUserId(request, prisma);
+    const userId = signed ?? (await authenticatedUserId(request, prisma));
     if (!userId) return textResponse(401, 'Missing or invalid authentication');
 
-    const id = pathname.slice(ATTACHMENT_PATH_PREFIX.length);
     const attachment = id ? await prisma.taskAttachment.findUnique({ where: { id } }) : null;
-    // A task attachment, or an image on a comment or decision answer.
+    // A task attachment, an image on a comment or decision answer, or a
+    // project's image.
     const file =
-      attachment ?? (id ? await prisma.messageImage.findUnique({ where: { id } }) : null);
+      attachment ??
+      (id
+        ? ((await prisma.messageImage.findUnique({ where: { id } })) ??
+          (await prisma.projectAttachment.findUnique({ where: { id } })))
+        : null);
     if (!file) return textResponse(404, 'Attachment not found');
     try {
       if (attachment) await requireTaskAccess(prisma, attachment.taskId, userId);

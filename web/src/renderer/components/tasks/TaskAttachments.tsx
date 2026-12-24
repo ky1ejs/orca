@@ -136,7 +136,7 @@ function AttachmentViewer({
 
 // A discussion can contain hundreds of full-size originals. Mount the
 // download only while its modal is open so closing also releases the blob.
-function ImageDialog({
+export function ImageDialog({
   attachment,
   onClose,
 }: {

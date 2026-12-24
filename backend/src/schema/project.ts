@@ -1,3 +1,4 @@
+import { reference } from '../attachments/signed.js';
 import { GraphQLError } from 'graphql';
 import type { Project, Prisma } from '../__generated__/prisma/client.js';
 import type {
@@ -200,11 +201,17 @@ export const projectResolvers = {
       // so the tasks field resolver fetches fresh data from the DB.
       resolve: (payload: Project, _args: unknown, context: ServerContext) => {
         context.loaders.tasksByProjectId.clear(payload.id);
+        context.loaders.attachmentsByProjectId.clear(payload.id);
         return payload;
       },
     },
   } satisfies Pick<SubscriptionResolvers, 'projectChanged'>,
   Project: {
+    attachments: async (parent, _, context) =>
+      (await context.loaders.attachmentsByProjectId.load(parent.id)).map((row) => ({
+        ...row,
+        reference: reference(row.id),
+      })),
     tasks: (parent, _args, context) => {
       return context.loaders.tasksByProjectId.load(parent.id);
     },

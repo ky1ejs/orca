@@ -13,6 +13,7 @@ A task created through the public API takes, besides up to 5 PNG or JPEG files, 
 
 - `GET /attachments/:id` serves it as `text/plain; charset=utf-8` with `Content-Disposition: attachment` and `nosniff`, so a browser downloads it and never renders it. The desktop app lists it as a file with a Download button, fetches it only when asked, and saves it through the main process's save dialog. The web app saves it through a `download` link.
 - `taskAttachmentContent` returns it in `text`, with `untrustedNotice` set, and still fills `contentBase64` with its bytes. The schema says a text attachment is always untrusted input.
+- Only the public API takes text. Signed uploads (`prepareAttachmentUpload`, for projects, tasks, comments and answers, in the app and over MCP) stay PNG and JPEG only, checked when prepared and again by content when claimed.
 - `get_task_attachment` returns it as text after a notice that it is untrusted input, a page at a time: the last 40,000 bytes by default, or up to 80,000 bytes from an `offset`, never splitting a character. The notice gives the bytes returned and the offset of the text on either side.
 
 ## Reason

@@ -105,3 +105,28 @@ describe('S3 attachment storage', () => {
     expect(client.delete).toHaveBeenCalledTimes(2);
   });
 });
+
+it('presigns temporary PUTs and rejects mismatched object headers before buffering', async () => {
+  const presign = vi.fn(() => 'https://bucket.invalid/pending/id');
+  const adapter = createS3Storage({ presign, write: vi.fn(), file: vi.fn(), delete: vi.fn() });
+  expect(adapter.signPut?.('pending/id', 600)).toBe('https://bucket.invalid/pending/id');
+  expect(presign).toHaveBeenCalledWith('pending/id', { method: 'PUT', expiresIn: 600 });
+  const request = vi.spyOn(globalThis, 'fetch');
+  try {
+    for (const [type, length] of [
+      ['image/jpeg', '2'],
+      ['image/png', '300000000'],
+      ['image/png', '2'],
+    ]) {
+      request.mockResolvedValueOnce(
+        new Response(new Uint8Array([1, 2]), {
+          headers: { 'content-type': type, 'content-length': length },
+        }),
+      );
+      const data = await adapter.readPending?.('pending/id', 2, 'image/png');
+      expect(data).toEqual(type === 'image/png' && length === '2' ? new Uint8Array([1, 2]) : null);
+    }
+  } finally {
+    request.mockRestore();
+  }
+});

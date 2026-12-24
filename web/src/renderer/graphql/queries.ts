@@ -235,6 +235,13 @@ export const InitiativeQueryDocument = /* GraphQL */ `
 export const ProjectQueryDocument = /* GraphQL */ `
   query Project($id: ID!) {
     project(id: $id) {
+      attachments {
+        id
+        filename
+        mimeType
+        byteSize
+        reference
+      }
       id
       name
       description
@@ -722,8 +729,8 @@ export const DecisionCommentsDocument = /* GraphQL */ `
 `;
 
 export const AttachTaskImagesMutationDocument = /* GraphQL */ `
-  mutation AttachTaskImages($taskId: ID!, $images: [ImageUploadInput!]!) {
-    attachTaskImages(taskId: $taskId, images: $images) {
+  mutation AttachTaskImages($taskId: ID!, $uploadIds: [ID!]!) {
+    attachUploadedImages(taskId: $taskId, uploadIds: $uploadIds) {
       id
       attachments {
         id
@@ -732,5 +739,43 @@ export const AttachTaskImagesMutationDocument = /* GraphQL */ `
         byteSize
       }
     }
+  }
+`;
+
+export const PrepareAttachmentUploadMutationDocument = /* GraphQL */ `
+  mutation PrepareAttachmentUpload(
+    $targetType: String!
+    $targetId: ID!
+    $filename: String!
+    $mimeType: String!
+    $byteSize: Int!
+  ) {
+    prepareAttachmentUpload(
+      targetType: $targetType
+      targetId: $targetId
+      filename: $filename
+      mimeType: $mimeType
+      byteSize: $byteSize
+    ) {
+      uploadId
+      uploadUrl
+      requiredHeaders {
+        contentType
+      }
+    }
+  }
+`;
+
+export const FinalizeAttachmentUploadMutationDocument = /* GraphQL */ `
+  mutation FinalizeAttachmentUpload($uploadId: ID!) {
+    finalizeAttachmentUpload(uploadId: $uploadId) {
+      id
+    }
+  }
+`;
+
+export const DeleteAttachmentMutationDocument = /* GraphQL */ `
+  mutation DeleteAttachment($id: ID!) {
+    deleteAttachment(id: $id)
   }
 `;

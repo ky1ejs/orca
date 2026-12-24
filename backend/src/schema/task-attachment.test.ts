@@ -164,3 +164,33 @@ describe('task attachment resolvers', () => {
     });
   });
 });
+
+describe('private attachment operations', () => {
+  it.each([null, { id: 'att1', workspaceId: 'foreign' }])(
+    'conceals missing and inaccessible IDs (%j)',
+    async (row) => {
+      const { attachmentResolvers } = await import('./attachments.js');
+      const missing = { findUnique: vi.fn().mockResolvedValue(null) };
+      const context = {
+        userId: 'u',
+        prisma: {
+          projectAttachment: { findUnique: vi.fn().mockResolvedValue(row) },
+          taskAttachment: missing,
+          messageImage: missing,
+          workspace: { findUnique: vi.fn().mockResolvedValue({ deletedAt: null }) },
+          workspaceMembership: missing,
+        },
+      } as never;
+      for (const operation of [
+        attachmentResolvers.Query.attachmentDownloadUrl,
+        attachmentResolvers.Query.projectAttachmentContent,
+        attachmentResolvers.Mutation.deleteAttachment,
+      ]) {
+        await expect(operation({} as never, { id: 'att1' }, context)).rejects.toMatchObject({
+          message: 'Attachment not found',
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+    },
+  );
+});

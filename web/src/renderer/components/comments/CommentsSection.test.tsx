@@ -97,9 +97,7 @@ it('sends selected images and clears them after posting', async () => {
   );
   await screen.findByRole('button', { name: 'Remove screen.png' });
   await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
-  expect(onAdd).toHaveBeenCalledWith('Screenshot', [
-    { mimeType: 'image/png', contentBase64: 'YWJj' },
-  ]);
+  expect(onAdd).toHaveBeenCalledWith('Screenshot', [expect.any(File)]);
   expect(screen.queryByText(/screen\.png/)).toBeNull();
 });
 

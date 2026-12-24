@@ -4,7 +4,8 @@ import { type McpToolsDeps, runGraphqlTool, toolError } from './helpers.js';
 
 // This file is the same in backend/src/mcp/tools/ and web/src/shared/hooks/mcp-tools/.
 
-const COMMENT_FIELDS = 'id body authorLabel author { id name } createdAt';
+const COMMENT_FIELDS =
+  'images { id filename mimeType byteSize } id body authorLabel author { id name } createdAt';
 
 const SUBJECT = {
   taskId: z.string().optional().describe('The task ID'),
@@ -36,6 +37,11 @@ export function registerCommentTools(server: McpServer, deps: McpToolsDeps): voi
       description:
         "Add a comment to one task, project or decision, such as a log line about what you did, without rewriting its description. Comments can't be edited or deleted, and adding one doesn't change the task's updatedAt. Give exactly one of taskId, projectId and decisionId.",
       inputSchema: {
+        uploadIds: z
+          .array(z.string())
+          .max(5)
+          .optional()
+          .describe('Staged upload IDs for this parent from prepare_attachment_upload'),
         ...SUBJECT,
         body: z.string().describe('The comment, in Markdown. Up to 20,000 characters.'),
         authorLabel: z
@@ -46,14 +52,14 @@ export function registerCommentTools(server: McpServer, deps: McpToolsDeps): voi
           ),
       },
     },
-    async ({ body, authorLabel, ...subject }) => {
+    async ({ body, authorLabel, uploadIds, ...subject }) => {
       const named = oneSubject(subject);
       if ('isError' in named) return named;
       return runGraphqlTool(
         deps,
         'add comment',
         `mutation AddComment($input: AddCommentInput!) { addComment(input: $input) { ${COMMENT_FIELDS} } }`,
-        { input: { [named.field]: named.id, body, authorLabel } },
+        { input: { [named.field]: named.id, body, authorLabel, uploadIds } },
         'addComment',
       );
     },

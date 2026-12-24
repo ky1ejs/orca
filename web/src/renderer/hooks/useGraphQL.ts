@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   MeDocument,
   AttachTaskImagesDocument,
-  type ImageUploadInput,
   NotificationSettingsDocument,
   UpdateNotificationSettingsDocument,
   WorkspaceDocument,
@@ -632,11 +631,11 @@ export function useComments(subject: CommentSubject) {
 export function useAddComment() {
   const [result, executeMutation] = useMutation(AddCommentDocument);
   const addComment = useCallback(
-    (subject: CommentSubject, body: string, images?: ImageUploadInput[]) =>
+    (subject: CommentSubject, body: string, uploadIds?: string[]) =>
       executeMutation({
         input: {
           body,
-          images,
+          uploadIds,
           taskId: subject.kind === 'task' ? subject.id : undefined,
           projectId: subject.kind === 'project' ? subject.id : undefined,
           decisionId: subject.kind === 'decision' ? subject.id : undefined,

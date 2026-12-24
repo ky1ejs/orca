@@ -23,6 +23,15 @@ function groupBy<T>(rows: T[], key: (row: T) => string | null): Map<string, T[]>
   return map;
 }
 
+interface AnswerKey {
+  decisionId: string;
+  answeredAt: Date;
+}
+
+function answerKey({ decisionId, answeredAt }: AnswerKey) {
+  return decisionId + ':' + answeredAt.getTime();
+}
+
 export function createLoaders(prisma: PrismaClient) {
   return {
     userById: byId((ids) => prisma.user.findMany({ where: { id: { in: [...ids] } } })),
@@ -49,6 +58,27 @@ export function createLoaders(prisma: PrismaClient) {
       return taskIds.map((id) => map.get(id) ?? []);
     }),
 
+    // Subscription loaders span many events. Batch each selection without
+    // holding on to every answer ever viewed on that connection.
+    imagesByAnswer: new DataLoader(
+      async (keys: readonly AnswerKey[]) => {
+        const byDecision = groupBy([...keys], (key) => key.decisionId);
+        const rows = await prisma.messageImage.findMany({
+          where: {
+            OR: Array.from(byDecision, ([decisionId, answers]) => ({
+              decisionId,
+              answeredAt: { in: answers.map((answer) => answer.answeredAt) },
+            })),
+          },
+          orderBy: { filename: 'asc' },
+        });
+        const grouped = groupBy(rows, ({ decisionId, answeredAt }) =>
+          decisionId && answeredAt ? answerKey({ decisionId, answeredAt }) : null,
+        );
+        return keys.map((key) => grouped.get(answerKey(key)) ?? []);
+      },
+      { cache: false },
+    ),
     imagesByComment: new DataLoader(async (ids: readonly string[]) => {
       const rows = await prisma.messageImage.findMany({
         where: { commentId: { in: [...ids] } },
@@ -57,6 +87,15 @@ export function createLoaders(prisma: PrismaClient) {
       const grouped = groupBy(rows, (row) => row.commentId);
       return ids.map((id) => grouped.get(id) ?? []);
     }),
+    attachmentsByProjectId: new DataLoader(async (projectIds: readonly string[]) => {
+      const attachments = await prisma.projectAttachment.findMany({
+        where: { projectId: { in: [...projectIds] } },
+        orderBy: { createdAt: 'asc' },
+      });
+      const grouped = groupBy(attachments, (a) => a.projectId);
+      return projectIds.map((id) => grouped.get(id) ?? []);
+    }),
+
     attachmentsByTaskId: new DataLoader(async (taskIds: readonly string[]) => {
       const attachments = await prisma.taskAttachment.findMany({
         where: { taskId: { in: [...taskIds] } },

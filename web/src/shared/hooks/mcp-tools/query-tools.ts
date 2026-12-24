@@ -12,6 +12,7 @@ import {
   toolError,
   textAttachmentPage,
   toolJson,
+  runGraphqlTool,
 } from './helpers.js';
 import {
   TASK_FIELD_NAMES,
@@ -121,6 +122,123 @@ async function fetchWorkspaceTasks(
 }
 
 export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void {
+  server.registerTool(
+    'prepare_attachment_upload',
+    {
+      description:
+        'Prepare one private PNG or JPEG (up to 10 MiB). PUT the raw file to uploadUrl with requiredHeaders before expiry. Finalize TASK/PROJECT, or pass uploadIds when adding the comment or answer.',
+      inputSchema: {
+        targetType: z.enum([
+          'PROJECT',
+          'TASK',
+          'PROJECT_COMMENT',
+          'TASK_COMMENT',
+          'DECISION_COMMENT',
+          'DECISION_ANSWER',
+        ]),
+        targetId: z.string().describe('Parent ID'),
+        filename: z.string(),
+        mimeType: z.enum(['image/png', 'image/jpeg']),
+        byteSize: z.number().int().positive().max(10485760),
+      },
+    },
+    async (args) =>
+      runGraphqlTool(
+        deps,
+        'prepare upload',
+        `mutation Prepare($targetType:String!,$targetId:ID!,$filename:String!,$mimeType:String!,$byteSize:Int!){
+ prepareAttachmentUpload(targetType:$targetType,targetId:$targetId,filename:$filename,mimeType:$mimeType,byteSize:$byteSize){uploadId uploadUrl method expiresAt requiredHeaders{contentType}}}`,
+        args,
+        'prepareAttachmentUpload',
+        (value) => {
+          const ticket = value as { requiredHeaders: { contentType: string } };
+          return {
+            ...ticket,
+            requiredHeaders: { 'Content-Type': ticket.requiredHeaders.contentType },
+          };
+        },
+      ),
+  );
+  server.registerTool(
+    'finalize_attachment_upload',
+    {
+      description: 'Validate and attach a PROJECT or TASK upload. Use reference in Markdown.',
+      inputSchema: { uploadId: z.string() },
+    },
+    async (args) =>
+      runGraphqlTool(
+        deps,
+        'finalize upload',
+        `mutation Finalize($uploadId:ID!){finalizeAttachmentUpload(uploadId:$uploadId){id targetType targetId filename byteSize createdAt mimeType reference}}`,
+        args,
+        'finalizeAttachmentUpload',
+      ),
+  );
+  server.registerTool(
+    'get_attachment_download_url',
+    {
+      description:
+        'Get a private ten-minute GET URL for the original file. Never publish this URL.',
+      inputSchema: { attachmentId: z.string() },
+    },
+    async ({ attachmentId }) =>
+      runGraphqlTool(
+        deps,
+        'get download URL',
+        'query Download($id:ID!){attachmentDownloadUrl(id:$id)}',
+        { id: attachmentId },
+        'attachmentDownloadUrl',
+        (downloadUrl) => ({ downloadUrl }),
+      ),
+  );
+  server.registerTool(
+    'delete_attachment',
+    {
+      description:
+        'Permanently remove a project or task attachment. Confirm the intended file before deleting.',
+      annotations: { destructiveHint: true, readOnlyHint: false },
+      inputSchema: { attachmentId: z.string() },
+    },
+    async ({ attachmentId }) =>
+      runGraphqlTool(
+        deps,
+        'delete attachment',
+        'mutation DeleteAttachment($id:ID!){deleteAttachment(id:$id)}',
+        { id: attachmentId },
+        'deleteAttachment',
+      ),
+  );
+  server.registerTool(
+    'get_project_attachment',
+    {
+      description:
+        'View a project image from get_project. For originals over 5 MiB use get_attachment_download_url.',
+      inputSchema: { attachmentId: z.string() },
+    },
+    async ({ attachmentId }) => {
+      try {
+        const token = resolveToken(deps.getToken);
+        if (typeof token !== 'string') return token;
+        const json = await graphqlRequest(
+          deps.backendUrl,
+          token,
+          'query ProjectImage($id:ID!){projectAttachmentContent(id:$id){contentBase64 mimeType}}',
+          { id: attachmentId },
+        );
+        const value = json.data?.projectAttachmentContent as
+          { contentBase64: string; mimeType: string } | undefined;
+        if (!value) return toolError(JSON.stringify(json.errors ?? 'Image unavailable'));
+        return {
+          content: [
+            { type: 'image' as const, data: value.contentBase64, mimeType: value.mimeType },
+          ],
+        };
+      } catch {
+        return toolError('Unable to load project image');
+      }
+    },
+  );
+
   // ── get_task ──────────────────────────────────────────────────────────
   server.registerTool(
     'get_task',
@@ -314,6 +432,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
         query Project($id: ID!) {
           project(id: $id) {
             id name description defaultDirectory workspaceId initiativeId
+            attachments { id filename mimeType byteSize createdAt reference }
             initiative { id name }
             tasks { ${taskListSelection({ summary, descriptionTail })} }
             createdAt updatedAt

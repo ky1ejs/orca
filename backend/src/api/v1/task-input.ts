@@ -106,9 +106,9 @@ function unacceptedTypeMessage(index: number, mimeType: string): string {
 
 /**
  * Checks an uploaded image: a PNG or JPEG, by its type and its first bytes,
- * from 1 byte to 10 MB. Reads only the first bytes. Image uploads in the app
- * (comments, answers, `attachTaskImages`) call this directly, so a text file
- * never reaches them. Returns an error message for anything else.
+ * from 1 byte to 10 MB. Reads only the first bytes. Signed uploads (projects,
+ * tasks, comments and answers, through `prepareAttachmentUpload`) call this
+ * directly when they are claimed, so a text file never reaches them. Returns an error message for anything else.
  */
 export async function validateImageAttachment(
   file: File,

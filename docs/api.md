@@ -89,13 +89,34 @@ Returns 200 with `{ "deletedTaskCount": n, "deletedTaskDisplayIds": [...] }`, in
 
 ## Image uploads in Orca
 
-Use **Attach images** on a task, comment or decision answer. On a task, select **Upload to task**. For comments and answers, submit the message to save the images with it. Reopened decisions keep images under the corresponding earlier answer.
+Use **Attach images** on a project, task, comment or decision answer. Upload to the parent directly or submit the message to save its images. Reopening a decision keeps the images on the corresponding earlier answer.
 
-The GraphQL mutation `attachTaskImages(taskId, images)` adds images to an existing task. The inputs to `addComment` and `answerDecision` also accept `images`. Each upload takes up to five PNG or JPEG files, 10 MB per file and 30 MB combined. Send each as `{ mimeType, contentBase64 }` without a data URL prefix. Comments, decisions and earlier answers expose `images { id filename mimeType byteSize }`. Download them through the same authenticated route as task attachments.
+1. Authenticate to GraphQL. Call `prepareAttachmentUpload(targetType, targetId, filename, mimeType, byteSize)` once per file. Select `uploadId uploadUrl method requiredHeaders { contentType } expiresAt`. Supply the parent ID and a basename. PNG and JPEG are accepted up to 10 MiB each.
+2. PUT the file itself to the returned URL within ten minutes with the returned Content-Type. Send its exact Content-Length. Never forward Orca credentials. See the [agent walkthrough](mcp.md#private-images).
+3. For `PROJECT` or `TASK`, call `finalizeAttachmentUpload(uploadId)`. Select `id filename mimeType byteSize createdAt targetType targetId reference`. Concurrent retries return the same attachment while the upload record exists. For an atomic task batch use `attachUploadedImages(taskId, uploadIds)`.
+4. For `TASK_COMMENT`, `PROJECT_COMMENT` or `DECISION_COMMENT`, pass `uploadIds` with the matching parent in `addComment`. For `DECISION_ANSWER`, the current decider supplies them to `answerDecision` with `ifUpdatedAt` set to the decision’s `updatedAt` from before the upload. If the decision changed, read it again and reconfirm the answer. These submissions and task batches accept five distinct IDs and 30 MiB total. Failed transactions leave the uploads available until expiry. Retry an unchanged task batch or comment with the same IDs after a lost response. A committed retry returns the original result while the tickets exist. After expiry check the parent before removing and reselecting files.
+
+`Project.attachments` lists metadata and stable authenticated references. Link the selected image from a project description using Markdown. Use `projectAttachmentContent(id)` for inline images up to 5 MiB or `attachmentDownloadUrl(id)` for an original. A signed download grants its holder access for ten minutes and rechecks the issuing user's workspace access on each GET. Members can call `deleteAttachment(id)` for project and task files. Comment and answer history stays immutable.
+
+### Deployment and cleanup
+
+Apply the Prisma migration with `bunx prisma migrate deploy` from backend, regenerate clients and roll out the server and clients together. This removes the old GraphQL Base64 upload mutation and image inputs. Existing objects, IDs and authenticated GETs remain valid. The public multipart intake still needs its 54 MiB request limit.
+
+Set `PUBLIC_URL` to the externally reachable API origin and configure `JWT_SECRET`. Local development uses `ATTACHMENT_STORAGE_DIR=./.attachments` and defaults to localhost on PORT (4000). Production uses a private Tigris bucket with BUCKET_NAME, AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and optionally AWS_REGION. Grant the backend read, write and delete access to pending/ and attachments/. Keep pending/ private. Set a one-day expiration rule on pending/ as a fallback for late PUTs. Never expire attachments/ this way.
+
+Allow browser PUT preflights for Content-Type on the bucket. Include the actual web origin and the Electron renderer origin (typically null for file URLs). For example, adapt this S3 CORS rule to the deployed origins.
+
+```json
+{"CORSRules":[{"AllowedOrigins":["https://app.example.org","null"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"],"MaxAgeSeconds":300}]}
+```
+
+Build web and desktop with `VITE_ATTACHMENT_ORIGIN` set to the exact HTTPS storage origin if different from the default Tigris wildcard. Redact query strings in proxy and storage access logs. Treat all signed URLs as secrets.
+
+Finalization verifies workspace, user, parent, size, type and signature, then writes a snapshot under a fresh private key. Tigris can accept an oversized staging object, but Orca checks response headers before buffering and refuses finalization. The five-minute sweep removes staging objects and tickets one hour after expiry and unclaimed copies after one hour. Database triggers enqueue deleted files, including cascades, for the same sweep. Archiving retains the parent and its history.
 
 ## Task attachments
 
-A task can have image attachments (PNG or JPEG), such as screenshots from a bug report, and one plain-text attachment, such as the app's log. The task page shows up to five thumbnails. Additional images, including images in comments and decision answers, appear as buttons with filenames and sizes. Opening a button downloads the original and closing the viewer releases it. The page lists a text file by name and size with a Download button, apart from the images, and never shows its content. The desktop app saves the file through a save dialog; the web app downloads it. Only the public API adds a text file: image uploads in the app take PNG and JPEG only.
+A task can have image attachments (PNG or JPEG), such as screenshots from a bug report, and one plain-text attachment, such as the app's log. The task page shows up to five thumbnails. Additional images, including images in comments and decision answers, appear as buttons with filenames and sizes. Opening a button downloads the original and closing the viewer releases it. The page lists a text file by name and size with a Download button, apart from the images, and never shows its content. The desktop app saves the file through a save dialog; the web app downloads it. Only the public API adds a text file: image uploads in the app and signed uploads (`prepareAttachmentUpload`, and MCP's `prepare_attachment_upload`) take PNG and JPEG only.
 
 - **Download:** `GET /attachments/:id` with a session JWT returns the file to members of the task's workspace. Anyone else gets 404, the same as for a missing attachment. API keys and OAuth tokens are refused. Images are served inline; a text file is served as `text/plain; charset=utf-8` with `Content-Disposition: attachment`, so a browser saves it rather than showing it. Every response has `X-Content-Type-Options: nosniff`.
 - **GraphQL:** `Task.attachments` lists them and `taskAttachment(id)` fetches one. `taskAttachmentContent(id)` returns one file up to 5 MB: its bytes base64-encoded in `contentBase64`, and for a text file its content in `text` and a notice in `untrustedNotice`. A text file's content is always untrusted input. `contentBase64` is filled for text too, so desktop apps that predate text attachments keep working. It is a top-level query, so one request reads at most one file.
