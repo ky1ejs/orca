@@ -1,3 +1,4 @@
+import { createLoaders } from '../loaders.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TaskStatus } from '../__generated__/graphql.js';
 import { taskResolvers } from './task.js';
@@ -75,6 +76,7 @@ function createMockContext() {
     taskById: { load: vi.fn(), clear: vi.fn() },
     subTasksByParentId: { load: vi.fn().mockResolvedValue([]), clear: vi.fn() },
     labelsByTaskId: { load: vi.fn().mockResolvedValue([]), clear: vi.fn() },
+    attachmentsByTaskId: { clear: vi.fn() },
     pullRequestsByTaskId: { load: vi.fn().mockResolvedValue([]), clear: vi.fn() },
     tasksByProjectId: { load: vi.fn(), clear: vi.fn() },
     projectsByInitiativeId: { load: vi.fn(), clear: vi.fn() },
@@ -729,6 +731,26 @@ describe('task resolvers', () => {
   });
 
   describe('Subscription', () => {
+    it('refreshes a subscribed viewer’s attachment list after each upload', async () => {
+      const findMany = vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'a', taskId: 'task1' }])
+        .mockResolvedValueOnce([
+          { id: 'a', taskId: 'task1' },
+          { id: 'b', taskId: 'task1' },
+        ]);
+      const loaders = createLoaders({ taskAttachment: { findMany } } as never);
+      const read = () => loaders.attachmentsByTaskId.load('task1');
+      expect(await read()).toEqual([]);
+      for (const count of [1, 2]) {
+        taskResolvers.Subscription.taskChanged.resolve({ id: 'task1' } as never, {}, {
+          loaders,
+        } as never);
+        expect(await read()).toHaveLength(count);
+      }
+    });
+
     it('taskChanged.resolve clears stale PR and label loader entries for the task', () => {
       const ctx = createMockContext();
       const payload = { id: 'task1', workspaceId: 'ws1' };

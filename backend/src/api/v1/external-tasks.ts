@@ -54,6 +54,7 @@ export async function handlePurgeExternalTasks(
       select: {
         id: true,
         displayId: true,
+        comments: { select: { images: { select: { storageKey: true } } } },
         attachments: { select: { storageKey: true } },
         sourceRelationships: { select: { targetTaskId: true } },
         targetRelationships: { select: { sourceTaskId: true } },
@@ -67,7 +68,11 @@ export async function handlePurgeExternalTasks(
     return jsonResponse(200, { deletedTaskCount: 0, deletedTaskDisplayIds: [] });
   }
 
-  const storageKeys = tasks.flatMap((task) => task.attachments.map((a) => a.storageKey));
+  const storageKeys = tasks.flatMap((task) =>
+    [...task.attachments, ...task.comments.flatMap((comment) => comment.images)].map(
+      (a) => a.storageKey,
+    ),
+  );
   if (storageKeys.length > 0) {
     const storage = getAttachmentStorage();
     if (!storage) {

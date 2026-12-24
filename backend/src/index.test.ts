@@ -1545,7 +1545,20 @@ describe('server integration', () => {
       expect((await answer(otherToken, { chosenOption: 'C' })).errors?.[0]?.message).toBe(
         'chosenOption must be one of the option keys: A, B',
       );
-      const answered = await answer(otherToken, { chosenOption: 'a', answer: 'Ship it' });
+      const images = [{ mimeType: 'image/png', contentBase64: 'iVBORw0KGgo=' }];
+      const uploaded = await run(
+        authToken,
+        `mutation Op($taskId: ID!, $images: [ImageUploadInput!]!) {
+          attachTaskImages(taskId:$taskId,images:$images) { attachments { byteSize } }
+          addComment(input:{taskId:$taskId,body:"See screenshot",images:$images}) { images { byteSize } }
+        }`,
+        { taskId: task.id, images },
+      );
+      expect(uploaded.data).toMatchObject({
+        attachTaskImages: { attachments: [{ byteSize: 8 }] },
+        addComment: { images: [{ byteSize: 8 }] },
+      });
+      const answered = await answer(otherToken, { chosenOption: 'a', answer: 'Ship it', images });
       expect(answered.data!.answerDecision).toMatchObject({
         status: 'ANSWERED',
         chosenOption: 'A',
@@ -1598,7 +1611,7 @@ describe('server integration', () => {
 
       // Reopening clears the answer and its acknowledgement, and keeps the
       // answer as an earlier answer and in the activity.
-      const historyFields = `${fields} ${ackFields} earlierAnswers {
+      const historyFields = `${fields} ${ackFields} images { byteSize } earlierAnswers { images { byteSize }
         chosenOption chosenOptionTitle answer noneOfTheOptions answeredBy { id } answeredAt
         reopenedBy { id } }`;
       const reopen = (id: string) =>
@@ -1612,6 +1625,8 @@ describe('server integration', () => {
         });
       const reopened = await reopen(decision.id);
       expect(reopened.data!.reopenDecision).toMatchObject({
+        images: [],
+
         status: 'OPEN',
         chosenOption: null,
         answer: null,
@@ -1622,6 +1637,7 @@ describe('server integration', () => {
           {
             chosenOption: 'A',
             chosenOptionTitle: expect.any(String),
+            images: [{ byteSize: 8 }],
             answer: 'Ship it',
             noneOfTheOptions: false,
             answeredBy: { id: otherId },

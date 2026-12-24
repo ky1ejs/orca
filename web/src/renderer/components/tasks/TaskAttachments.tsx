@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, FileText, X } from 'lucide-react';
+import { useId, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Download, FileText, ImageIcon, X } from 'lucide-react';
 import { fetchAttachment } from '../../graphql/client.js';
 import { getPlatform } from '../../platform/usePlatform.js';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -11,6 +12,16 @@ interface TaskAttachmentItem {
   mimeType: string;
   byteSize: number;
 }
+
+/** Shown as images; every other type, such as a text log, is a file to download. */
+const IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg']);
+
+function isImage(attachment: TaskAttachmentItem): boolean {
+  return IMAGE_MIME_TYPES.has(attachment.mimeType);
+}
+
+/** Images shown as thumbnails; the rest are listed as buttons by ImageLinks. */
+const MAX_PREVIEWS = 5;
 
 type AttachmentImage = { url: string; failed: false } | { url: null; failed: boolean };
 
@@ -60,10 +71,12 @@ function useAttachmentImages(attachmentIds: string[]) {
 function AttachmentViewer({
   attachment,
   url,
+  failed,
   onClose,
 }: {
   attachment: TaskAttachmentItem;
-  url: string;
+  url?: string | null;
+  failed?: boolean;
   onClose: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -87,7 +100,7 @@ function AttachmentViewer({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -96,11 +109,17 @@ function AttachmentViewer({
       onClick={onClose}
       data-testid="attachment-viewer"
     >
-      <img
-        src={url}
-        alt={attachment.filename}
-        className="max-w-full max-h-full object-contain rounded-md"
-      />
+      {url ? (
+        <img
+          src={url}
+          alt={attachment.filename}
+          className="max-w-full max-h-full object-contain rounded-md"
+        />
+      ) : (
+        <p role="status" className="rounded-md bg-surface-raised p-4 text-fg">
+          {failed ? 'Couldn’t load the image. Close and reopen to retry.' : 'Loading image…'}
+        </p>
+      )}
       <button
         ref={closeRef}
         type="button"
@@ -110,12 +129,67 @@ function AttachmentViewer({
       >
         <X className={iconSize.sm} />
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
-/** Shown as thumbnails; every other type, such as a text log, is a file to download. */
-const IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg']);
+// A discussion can contain hundreds of full-size originals. Mount the
+// download only while its modal is open so closing also releases the blob.
+function ImageDialog({
+  attachment,
+  onClose,
+}: {
+  attachment: TaskAttachmentItem;
+  onClose: () => void;
+}) {
+  const { images } = useAttachmentImages([attachment.id]);
+  const image = images[attachment.id];
+  return (
+    <AttachmentViewer
+      attachment={attachment}
+      url={image?.url}
+      failed={image?.failed}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * Images as buttons that open the viewer. Only image types are listed, so a
+ * file of any other type is never rendered.
+ */
+export function ImageLinks({ attachments: items }: { attachments: TaskAttachmentItem[] }) {
+  const attachments = items.filter(isImage);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setOpenId(null);
+    opener.current?.focus();
+  }, []);
+  const selected = attachments.find((item) => item.id === openId);
+  if (!attachments.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {attachments.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className="inline-flex items-center gap-1 rounded-md border border-edge-subtle px-2 py-1 text-body-sm text-fg hover:bg-surface-hover"
+          onClick={(event) => {
+            opener.current = event.currentTarget;
+            setOpenId(item.id);
+          }}
+        >
+          <ImageIcon aria-hidden="true" className={iconSize.sm} />
+          {item.filename}
+          <span className="text-fg-muted">{Math.ceil(item.byteSize / 1024)} KB</span>
+        </button>
+      ))}
+      {selected && <ImageDialog key={selected.id} attachment={selected} onClose={close} />}
+    </div>
+  );
+}
 
 function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -194,17 +268,20 @@ function AttachmentFileRow({ attachment }: { attachment: TaskAttachmentItem }) {
 }
 
 /**
- * Files attached to a task. Screenshots and other images show as thumbnails
- * and open full size on click; other files, such as an app's log, download.
+ * Files attached to a task. The first five images show as thumbnails and the
+ * rest as buttons, and each opens full size on click; other files, such as an
+ * app's log, are listed apart and only download.
  */
 export function TaskAttachments({ attachments }: { attachments: TaskAttachmentItem[] }) {
-  const imageAttachments = attachments.filter((a) => IMAGE_MIME_TYPES.has(a.mimeType));
-  const fileAttachments = attachments.filter((a) => !IMAGE_MIME_TYPES.has(a.mimeType));
-  const { images, retry } = useAttachmentImages(imageAttachments.map((a) => a.id));
+  const headingId = useId();
+  const imageAttachments = attachments.filter(isImage);
+  const fileAttachments = attachments.filter((a) => !isImage(a));
+  const previews = imageAttachments.slice(0, MAX_PREVIEWS);
+  const { images, retry } = useAttachmentImages(previews.map((a) => a.id));
   const [openId, setOpenId] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
-  const openAttachment = imageAttachments.find((a) => a.id === openId);
+  const openAttachment = previews.find((a) => a.id === openId);
   const openUrl = openId ? images[openId]?.url : null;
 
   // Close the viewer if its attachment is no longer in the list, or its image
@@ -221,15 +298,11 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
   if (attachments.length === 0) return null;
 
   return (
-    <section aria-labelledby="task-attachments-heading">
-      <TaskSectionHeading
-        id="task-attachments-heading"
-        title="Attachments"
-        count={attachments.length}
-      />
-      {imageAttachments.length > 0 && (
+    <section aria-labelledby={headingId}>
+      <TaskSectionHeading id={headingId} title="Attachments" count={attachments.length} />
+      {previews.length > 0 && (
         <ul className="flex flex-wrap gap-3">
-          {imageAttachments.map((attachment) => {
+          {previews.map((attachment) => {
             const image = images[attachment.id];
             const url = image?.url ?? null;
             const failed = image?.failed ?? false;
@@ -269,6 +342,7 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
           })}
         </ul>
       )}
+      <ImageLinks attachments={imageAttachments.slice(previews.length)} />
       {fileAttachments.length > 0 && (
         <ul className={`flex flex-col gap-2 ${imageAttachments.length > 0 ? 'mt-3' : ''}`}>
           {fileAttachments.map((attachment) => (

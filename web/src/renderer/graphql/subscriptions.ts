@@ -60,6 +60,12 @@ export const TaskChangedDocument = /* GraphQL */ `
   subscription TaskChanged($workspaceId: ID!) {
     taskChanged(workspaceId: $workspaceId) {
       id
+      attachments {
+        id
+        filename
+        mimeType
+        byteSize
+      }
       displayId
       title
       description

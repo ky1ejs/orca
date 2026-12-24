@@ -199,3 +199,65 @@ describe('TaskAttachments', () => {
     });
   });
 });
+
+it('loads only the opened discussion image and releases it on close', async () => {
+  const { ImageLinks } = await import('./TaskAttachments.js');
+  render(
+    <>
+      {Array.from({ length: 200 }, (_, i) => (
+        <ImageLinks
+          key={i}
+          attachments={[{ ...ATTACHMENTS[0], id: String(i), filename: `photo-${i}.png` }]}
+        />
+      ))}
+    </>,
+  );
+  expect(mockFetchAttachment).not.toHaveBeenCalled();
+  const button = screen.getByText('photo-100.png');
+  fireEvent.click(button);
+  await screen.findByRole('img', { name: 'photo-100.png' });
+  expect(mockFetchAttachment).toHaveBeenCalledTimes(1);
+  expect(mockFetchAttachment).toHaveBeenCalledWith('100', expect.any(AbortSignal));
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/1');
+  expect(button).toHaveFocus();
+});
+
+it('bounds previews on tasks with repeated uploads', async () => {
+  await importAndRender(
+    Array.from({ length: 12 }, (_, i) => ({
+      ...ATTACHMENTS[0],
+      id: String(i),
+      filename: `file-${i}.png`,
+    })),
+  );
+  await screen.findByRole('img', { name: 'file-0.png' });
+  expect(mockFetchAttachment).toHaveBeenCalledTimes(5);
+  expect(screen.getByText('file-11.png')).toBeVisible();
+});
+
+it('keeps a text file out of the previews and image buttons when a task has many images', async () => {
+  // The log comes first, so a plain slice would make it a preview.
+  await importAndRender([
+    LOG,
+    ...Array.from({ length: 6 }, (_, i) => ({
+      ...ATTACHMENTS[0],
+      id: String(i),
+      filename: `file-${i}.png`,
+    })),
+  ]);
+  await screen.findByRole('img', { name: 'file-0.png' });
+  expect(mockFetchAttachment).toHaveBeenCalledTimes(5);
+  expect(mockFetchAttachment).not.toHaveBeenCalledWith('a3', expect.anything());
+  expect(screen.getByRole('button', { name: /file-5\.png/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^attachment-3\.txt/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Download attachment-3.txt' })).toBeVisible();
+  expect(screen.getByText('Attachments').parentElement).toHaveTextContent('7');
+});
+
+it('lists only images as image buttons', async () => {
+  const { ImageLinks } = await import('./TaskAttachments.js');
+  render(<ImageLinks attachments={[LOG, ATTACHMENTS[0]]} />);
+  expect(screen.getByRole('button', { name: /screenshot-1\.png/ })).toBeVisible();
+  expect(screen.queryByText('attachment-3.txt')).not.toBeInTheDocument();
+});

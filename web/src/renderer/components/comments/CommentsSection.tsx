@@ -1,7 +1,12 @@
+import { ImagePicker, useImagePicker } from '../ImagePicker.js';
+import { ImageLinks } from '../tasks/TaskAttachments.js';
 import { useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
-import type { CommentFieldsFragment } from '../../graphql/__generated__/generated.js';
+import type {
+  ImageUploadInput,
+  CommentFieldsFragment,
+} from '../../graphql/__generated__/generated.js';
 import {
   COMMENTS_SHOWN,
   useAddComment,
@@ -20,11 +25,12 @@ export function CommentsSection({ subject }: { subject: CommentSubject }) {
 
   return (
     <CommentsSectionContent
+      key={subject.kind + subject.id}
       comments={comments}
       loading={fetching && comments.length === 0}
       loadError={error ? graphQLErrorMessage(error) : null}
-      onAdd={async (body) => {
-        const result = await addComment(subject, body);
+      onAdd={async (body, images) => {
+        const result = await addComment(subject, body, images);
         return result.error ? graphQLErrorMessage(result.error) : null;
       }}
     />
@@ -42,8 +48,9 @@ export function CommentsSectionContent({
   loading: boolean;
   loadError: string | null;
   /** Resolves to the server's error message, or null when the comment was added. */
-  onAdd: (body: string) => Promise<string | null>;
+  onAdd: (body: string, images?: ImageUploadInput[]) => Promise<string | null>;
 }) {
+  const picker = useImagePicker();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,10 +61,13 @@ export function CommentsSectionContent({
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const message = await onAdd(body);
+    const message = picker.images.length ? await onAdd(body, picker.images) : await onAdd(body);
     setBusy(false);
     setError(message);
-    if (message === null) setDraft('');
+    if (message === null) {
+      setDraft('');
+      picker.clear();
+    }
   };
 
   return (
@@ -83,6 +93,7 @@ export function CommentsSectionContent({
                 <span className="text-fg-faint"> · {formatRelativeTime(comment.createdAt)}</span>
               </div>
               <MarkdownRenderer content={comment.body} />
+              {!!comment.images?.length && <ImageLinks attachments={comment.images} />}
             </li>
           ))}
         </ol>
@@ -95,6 +106,7 @@ export function CommentsSectionContent({
         rows={3}
         className="w-full px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
       />
+      <ImagePicker picker={picker} disabled={busy} />
       {error && (
         <p className="text-error text-body-sm mt-2" role="alert">
           {error}
@@ -103,7 +115,7 @@ export function CommentsSectionContent({
       <div className="mt-2">
         <button
           type="button"
-          disabled={body === '' || busy}
+          disabled={body === '' || busy || picker.reading}
           onClick={() => void submit()}
           className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
         >

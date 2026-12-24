@@ -545,6 +545,7 @@ model NotificationEmail {
 /// A question that waits on one person's answer, asked by a person, an agent
 /// or a bot. Tasks it holds up are linked as blocked tasks.
 model Decision {
+  images               MessageImage[]
   id                   String              @id @default(cuid())
   workspaceId          String
   workspace            Workspace           @relation(fields: [workspaceId], references: [id])
@@ -619,23 +620,24 @@ model DecisionAnswer {
 /// projectId and decisionId. Comments can't be edited or deleted
 /// (docs/decisions/0016-comments.md).
 model Comment {
-  id          String    @id @default(cuid())
+  images      MessageImage[]
+  id          String         @id @default(cuid())
   workspaceId String
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   body        String
   /// The account that wrote it. An agent writes through someone's account.
   authorId    String?
-  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  author      User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
   /// Who wrote it when that isn't the account's person, such as an agent's
   /// name or ID.
   authorLabel String?
   taskId      String?
-  task        Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  task        Task?          @relation(fields: [taskId], references: [id], onDelete: Cascade)
   projectId   String?
-  project     Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project     Project?       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   decisionId  String?
-  decision    Decision? @relation(fields: [decisionId], references: [id], onDelete: Cascade)
-  createdAt   DateTime  @default(now())
+  decision    Decision?      @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  createdAt   DateTime       @default(now())
 
   @@index([taskId, createdAt(sort: Desc)])
   @@index([projectId, createdAt(sort: Desc)])
@@ -745,4 +747,22 @@ model ChangeEvent {
 
   @@id([workspaceId, seq])
   @@index([createdAt])
+}
+
+model MessageImage {
+  id          String    @id
+  workspaceId String
+  filename    String
+  mimeType    String
+  byteSize    Int
+  storageKey  String    @unique
+  commentId   String?
+  comment     Comment?  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  decisionId  String?
+  decision    Decision? @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  /// Stable across reopen, when the answer moves into DecisionAnswer.
+  answeredAt  DateTime?
+
+  @@index([commentId])
+  @@index([decisionId, answeredAt])
 }

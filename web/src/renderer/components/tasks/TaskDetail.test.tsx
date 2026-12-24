@@ -6,6 +6,7 @@ import '@testing-library/jest-dom/vitest';
 import { DecisionStatus, TaskStatus, TaskPriority } from '../../graphql/__generated__/generated.js';
 import { SessionStatus } from '../../../shared/session-status.js';
 
+const mockAttach = vi.fn().mockResolvedValue({});
 const mockUpdateTask = vi.fn().mockResolvedValue({});
 const mockArchiveTask = vi.fn().mockResolvedValue({});
 const mockRefreshSessions = vi.fn();
@@ -49,7 +50,7 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
     error: mockError,
     refetch: vi.fn(),
   }),
-  useUpdateTask: () => ({ updateTask: mockUpdateTask }),
+  useUpdateTask: () => ({ updateTask: mockUpdateTask, attachTaskImages: mockAttach }),
   useCreateTask: () => ({ createTask: vi.fn().mockResolvedValue({}) }),
   useArchiveTask: () => ({ archiveTask: mockArchiveTask }),
   useWorkspaceMembers: () => ({
@@ -298,6 +299,19 @@ describe('TaskDetail', () => {
       expect(screen.getByText('TST-1')).toBeInTheDocument();
       expect(screen.getByText('A test description')).toBeInTheDocument();
       expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
+    });
+
+    it('uploads an image to the displayed task', async () => {
+      await importAndRender();
+      await userEvent.upload(
+        screen.getAllByLabelText('Attach images')[0],
+        new File(['abc'], 'screen.png', { type: 'image/png' }),
+      );
+      await userEvent.click(await screen.findByRole('button', { name: 'Upload to task' }));
+      expect(mockAttach).toHaveBeenCalledWith({
+        taskId: 'task-1',
+        images: [{ mimeType: 'image/png', contentBase64: 'YWJj' }],
+      });
     });
 
     it('shows the parent task above the title of a sub-task', async () => {

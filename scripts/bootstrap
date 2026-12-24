@@ -48,6 +48,10 @@ else
   touch "$BACKEND_ENV"
 fi
 
+if ! grep -Eq '^(ATTACHMENT_STORAGE_DIR|BUCKET_NAME)=' "$BACKEND_ENV"; then
+  echo "ATTACHMENT_STORAGE_DIR=./.attachments" >> "$BACKEND_ENV"
+fi
+
 if grep -q '^PORT=' "$BACKEND_ENV" 2>/dev/null; then
   sed -i '' "s|^PORT=.*|PORT=${PORT}|" "$BACKEND_ENV"
 else

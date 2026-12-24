@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { TEXT_ATTACHMENT_MIME_TYPE } from '../../attachments/storage.js';
 
-/** Screenshots and other images a task may carry. */
-const MAX_IMAGE_ATTACHMENTS = 5;
+/** Screenshots and other images a task, comment or answer may take at once. */
+export const MAX_IMAGE_ATTACHMENTS = 5;
 /** Plain-text files, such as an app's log, a task may carry. */
 const MAX_TEXT_ATTACHMENTS = 1;
 export const MAX_ATTACHMENTS_PER_TASK = MAX_IMAGE_ATTACHMENTS + MAX_TEXT_ATTACHMENTS;
@@ -102,25 +102,18 @@ function unacceptedTypeMessage(index: number, mimeType: string): string {
 }
 
 /**
- * Checks an uploaded file. A PNG or JPEG, by its type and its first bytes, is
- * 1 byte to 10 MB; only its first bytes are read. A `text/plain` file named
- * `.txt` or `.log` is checked as text. Returns an error message for anything
- * else.
+ * Checks an uploaded image: a PNG or JPEG, by its type and its first bytes,
+ * from 1 byte to 10 MB. Reads only the first bytes. Image uploads in the app
+ * (comments, answers, `attachTaskImages`) call this directly, so a text file
+ * never reaches them. Returns an error message for anything else.
  */
-async function validateAttachment(
+export async function validateImageAttachment(
   file: File,
   index: number,
 ): Promise<ValidatedAttachment | string> {
-  // Bun (checked on 1.4.4) sets a multipart file's type from its filename's
-  // extension, or else from an image's first bytes, not from the part's
-  // Content-Type header. So a text file is recognised by its name, and the
-  // image signature is checked below whatever the type says.
   const mimeType = file.type.split(';')[0].trim().toLowerCase();
-  if (mimeType === TEXT_ATTACHMENT_MIME_TYPE && TEXT_FILENAME.test(file.name)) {
-    return validateTextAttachment(file, index);
-  }
   const extension = FILE_EXTENSIONS[mimeType];
-  if (!extension) return unacceptedTypeMessage(index, mimeType);
+  if (!extension) return `Attachment ${index + 1} must be image/png or image/jpeg`;
   if (file.size === 0) return `Attachment ${index + 1} is empty`;
   if (file.size > MAX_IMAGE_ATTACHMENT_BYTES) return `Attachment ${index + 1} is over 10 MB`;
 
@@ -130,6 +123,27 @@ async function validateAttachment(
     return `Attachment ${index + 1} is not a valid ${extension.toUpperCase()} file`;
   }
   return { file, mimeType, filename: `attachment-${index + 1}.${extension}` };
+}
+
+/**
+ * Checks a file sent to the public API: an image as validateImageAttachment
+ * does, or a `text/plain` file named `.txt` or `.log`, checked as text.
+ * Returns an error message for anything else.
+ */
+async function validateAttachment(
+  file: File,
+  index: number,
+): Promise<ValidatedAttachment | string> {
+  // Bun (checked on 1.4.4) sets a multipart file's type from its filename's
+  // extension, or else from an image's first bytes, not from the part's
+  // Content-Type header. So a text file is recognised by its name, and the
+  // image signature is checked whatever the type says.
+  const mimeType = file.type.split(';')[0].trim().toLowerCase();
+  if (mimeType === TEXT_ATTACHMENT_MIME_TYPE && TEXT_FILENAME.test(file.name)) {
+    return validateTextAttachment(file, index);
+  }
+  if (!FILE_EXTENSIONS[mimeType]) return unacceptedTypeMessage(index, mimeType);
+  return validateImageAttachment(file, index);
 }
 
 /**

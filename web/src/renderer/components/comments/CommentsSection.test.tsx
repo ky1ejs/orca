@@ -11,6 +11,7 @@ afterEach(cleanup);
 function comment(overrides: Partial<CommentFieldsFragment>): CommentFieldsFragment {
   return {
     __typename: 'Comment',
+    images: [],
     id: 'c1',
     body: 'Hello',
     authorLabel: null,
@@ -85,4 +86,37 @@ describe('CommentsSectionContent', () => {
     renderComments([], undefined, 'Not found');
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load comments: Not found");
   });
+});
+
+it('sends selected images and clears them after posting', async () => {
+  const onAdd = renderComments([]);
+  await userEvent.type(screen.getByLabelText('New comment'), 'Screenshot');
+  await userEvent.upload(
+    screen.getByLabelText('Attach images'),
+    new File(['abc'], 'screen.png', { type: 'image/png' }),
+  );
+  await screen.findByRole('button', { name: 'Remove screen.png' });
+  await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  expect(onAdd).toHaveBeenCalledWith('Screenshot', [
+    { mimeType: 'image/png', contentBase64: 'YWJj' },
+  ]);
+  expect(screen.queryByText(/screen\.png/)).toBeNull();
+});
+
+it('keeps images on failure and lets the author remove them before retrying', async () => {
+  const onAdd = renderComments(
+    [],
+    vi.fn().mockResolvedValueOnce('Upload failed').mockResolvedValue(null),
+  );
+  await userEvent.type(screen.getByLabelText('New comment'), 'Try again');
+  await userEvent.upload(
+    screen.getByLabelText('Attach images'),
+    new File(['abc'], 'photo.jpg', { type: 'image/jpeg' }),
+  );
+  await screen.findByRole('button', { name: 'Remove photo.jpg' });
+  await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Upload failed');
+  await userEvent.click(screen.getByRole('button', { name: 'Remove photo.jpg' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+  expect(onAdd).toHaveBeenLastCalledWith('Try again');
 });

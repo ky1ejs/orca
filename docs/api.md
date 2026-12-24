@@ -87,9 +87,15 @@ From then on, Orca refuses tasks for that `externalUserRef` with 410, including 
 
 Returns 200 with `{ "deletedTaskCount": n, "deletedTaskDisplayIds": [...] }`, including when nothing matched. A 5xx leaves everything it hadn't yet deleted in place, so retrying is safe. Open desktop apps drop the deleted tasks. The server logs which API key deleted which task IDs, without the reference.
 
+## Image uploads in Orca
+
+Use **Attach images** on a task, comment or decision answer. On a task, select **Upload to task**. For comments and answers, submit the message to save the images with it. Reopened decisions keep images under the corresponding earlier answer.
+
+The GraphQL mutation `attachTaskImages(taskId, images)` adds images to an existing task. The inputs to `addComment` and `answerDecision` also accept `images`. Each upload takes up to five PNG or JPEG files, 10 MB per file and 30 MB combined. Send each as `{ mimeType, contentBase64 }` without a data URL prefix. Comments, decisions and earlier answers expose `images { id filename mimeType byteSize }`. Download them through the same authenticated route as task attachments.
+
 ## Task attachments
 
-A task can have image attachments (PNG or JPEG), such as screenshots from a bug report, and one plain-text attachment, such as the app's log. The task page shows images as thumbnails; clicking one opens it full size. It lists a text file by name and size with a Download button, and never shows its content. The desktop app saves the file through a save dialog; the web app downloads it.
+A task can have image attachments (PNG or JPEG), such as screenshots from a bug report, and one plain-text attachment, such as the app's log. The task page shows up to five thumbnails. Additional images, including images in comments and decision answers, appear as buttons with filenames and sizes. Opening a button downloads the original and closing the viewer releases it. The page lists a text file by name and size with a Download button, apart from the images, and never shows its content. The desktop app saves the file through a save dialog; the web app downloads it. Only the public API adds a text file: image uploads in the app take PNG and JPEG only.
 
 - **Download:** `GET /attachments/:id` with a session JWT returns the file to members of the task's workspace. Anyone else gets 404, the same as for a missing attachment. API keys and OAuth tokens are refused. Images are served inline; a text file is served as `text/plain; charset=utf-8` with `Content-Disposition: attachment`, so a browser saves it rather than showing it. Every response has `X-Content-Type-Options: nosniff`.
 - **GraphQL:** `Task.attachments` lists them and `taskAttachment(id)` fetches one. `taskAttachmentContent(id)` returns one file up to 5 MB: its bytes base64-encoded in `contentBase64`, and for a text file its content in `text` and a notice in `untrustedNotice`. A text file's content is always untrusted input. `contentBase64` is filled for text too, so desktop apps that predate text attachments keep working. It is a top-level query, so one request reads at most one file.
