@@ -24,6 +24,7 @@ describe('invalidateForDecision', () => {
     expect(cache.invalidate.mock.calls).toEqual([
       ['Query', 'myDecisions', { status: 'OPEN' }],
       ['Query', 'decisions', { workspaceId: 'ws-1', status: 'ANSWERED' }],
+      ['Query', 'workspace', { slug: 'orca' }],
       [{ __typename: 'Task', id: 't1' }, 'blockingDecisions'],
       [{ __typename: 'Task', id: 't2' }, 'blockingDecisions'],
     ]);

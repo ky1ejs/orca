@@ -1937,6 +1937,7 @@ describe('server integration', () => {
     expect(JSON.parse(fetched.result.content[0].text)).toMatchObject({
       id: task.id,
       title: 'Remote MCP task',
+      isBlocked: false,
       blockingDecisions: [],
     });
 
@@ -1957,6 +1958,7 @@ describe('server integration', () => {
     const blocked = (await (await callTool('get_task', { id: task.id })).json()) as {
       result: { content: Array<{ text: string }> };
     };
+    expect(JSON.parse(blocked.result.content[0].text).isBlocked).toBe(true);
     expect(JSON.parse(blocked.result.content[0].text).blockingDecisions).toEqual([
       {
         id: decision.id,
@@ -1972,6 +1974,24 @@ describe('server integration', () => {
     const text = async (res: Response) =>
       ((await res.json()) as { result: { content: Array<{ text: string }> } }).result.content[0]
         .text;
+    const isBlocked = async (id: string) =>
+      JSON.parse(await text(await callTool('get_task', { id, fields: ['isBlocked'] }))).isBlocked;
+    expect(await isBlocked(task.id)).toBe(false);
+    const source = JSON.parse(
+      await text(await callTool('create_task', { workspaceId, title: 'Prerequisite' })),
+    );
+    await callTool('link_tasks', {
+      sourceTaskId: source.id,
+      targetTaskId: task.id,
+      type: 'BLOCKS',
+    });
+    expect(await isBlocked(source.id)).toBe(false);
+    expect(await isBlocked(task.id)).toBe(true);
+    for (const status of ['DONE', 'TODO', 'CANCELLED']) {
+      await callTool('update_task', { id: source.id, status });
+      expect(await isBlocked(task.id)).toBe(status === 'TODO');
+    }
+
     const updated = JSON.parse(
       await text(
         await callTool('update_task', {

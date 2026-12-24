@@ -225,6 +225,7 @@ export const taskRelationshipMutationResolvers = {
 } satisfies Pick<MutationResolvers, 'createTaskRelationship' | 'removeTaskRelationship'>;
 
 export const taskRelationshipFieldResolvers = {
+  isBlocked: (parent, _args, context) => context.loaders.isBlockedByTaskId.load(parent.id),
   relationships: async (parent, _args, context) => {
     const [asSource, asTarget] = await Promise.all([
       context.prisma.taskRelationship.findMany({
@@ -252,7 +253,7 @@ export const taskRelationshipFieldResolvers = {
       })),
     ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   },
-} satisfies Pick<TaskResolvers, 'relationships'>;
+} satisfies Pick<TaskResolvers, 'relationships' | 'isBlocked'>;
 
 export const taskRelationshipTypeResolvers = {
   relatedTask: (parent, _args, context) => {

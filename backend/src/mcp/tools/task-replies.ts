@@ -17,6 +17,7 @@ const TASK_FIELDS = {
   title: 'title',
   description: 'description',
   status: 'status',
+  isBlocked: 'isBlocked',
   priority: 'priority',
   project: 'projectId project { id name defaultDirectory }',
   assignee: 'assignee { id name }',
@@ -170,7 +171,7 @@ export type TaskListOptions = { summary?: boolean; descriptionTail?: number };
 /** The GraphQL selection for a list's tasks, without descriptions when they'd be dropped. */
 export function taskListSelection({ summary, descriptionTail }: TaskListOptions): string {
   const description = summary && descriptionTail === undefined ? '' : 'description';
-  return `id displayId title ${description} status priority projectId parentId isExternal
+  return `id displayId title ${description} status isBlocked priority projectId parentId isExternal
     assignee { id name }
     labels { id name color }
     metadata { key value }

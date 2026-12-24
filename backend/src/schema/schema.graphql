@@ -317,6 +317,8 @@ type Task {
   parent: Task
   "This task's sub-tasks that are not archived, oldest first."
   subTasks: [Task!]!
+  "An active task is blocked by an incoming BLOCKS link from an active task or an OPEN decision. Archived, DONE and CANCELLED tasks are inactive."
+  isBlocked: Boolean!
   "Decisions that hold this task up, open ones first, then newest first."
   blockingDecisions: [Decision!]!
   "Key-value state a client keeps on the task, such as an agent loop's owner or review round, by key."

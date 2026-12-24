@@ -117,7 +117,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'get_task',
     {
       description:
-        'Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first. To keep the result small, pass fields for only the parts you need, summary for everything but the description, or descriptionTail for only the end of the description.',
+        'Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. isBlocked reflects active incoming blockers and OPEN decisions. blockingDecisions lists the decisions that hold the task up, open ones first. To keep the result small, pass fields for only the parts you need, summary for everything but the description, or descriptionTail for only the end of the description.',
       inputSchema: {
         id: z.string().optional().describe('Task UUID'),
         displayId: z.string().optional().describe('Task display ID (e.g. ORCA-123)'),
@@ -333,7 +333,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'list_tasks',
     {
       description:
-        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Optionally filter by status, labels, a metadata key and when they last changed. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored. Use summary or descriptionTail to keep the result small.',
+        'List tasks in a project (by projectId) or in a workspace (by workspaceSlug). Includes isBlocked for active incoming blockers and OPEN decisions. Optionally filter by status, labels, a metadata key and when they last changed. Returns up to `limit` results (default 100). When projectId is provided, workspaceSlug is ignored. Use summary or descriptionTail to keep the result small.',
       inputSchema: {
         projectId: z.string().optional().describe('Project ID to list tasks from'),
         workspaceSlug: z.string().optional().describe('Workspace slug to list all tasks from'),

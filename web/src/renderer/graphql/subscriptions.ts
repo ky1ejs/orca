@@ -64,6 +64,7 @@ export const TaskChangedDocument = /* GraphQL */ `
       title
       description
       status
+      isBlocked
       priority
       projectId
       project {
@@ -105,6 +106,7 @@ export const TaskChangedDocument = /* GraphQL */ `
           displayId
           title
           status
+          isBlocked
         }
         createdAt
       }
