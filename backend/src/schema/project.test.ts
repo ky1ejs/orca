@@ -53,6 +53,7 @@ function createMockContext() {
     }),
     loaders: {
       tasksByProjectId: { load: vi.fn().mockResolvedValue([]), clear: vi.fn() },
+      attachmentsByProjectId: { load: vi.fn().mockResolvedValue([]), clear: vi.fn() },
       workspaceById: { load: vi.fn().mockResolvedValue(WORKSPACE), clear: vi.fn() },
       initiativeById: { load: vi.fn().mockResolvedValue(INITIATIVE), clear: vi.fn() },
       projectById: { load: vi.fn(), clear: vi.fn() },

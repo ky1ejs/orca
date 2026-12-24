@@ -496,6 +496,7 @@
   "Project {\"id\":\"cmxlmfqs7000e7dx127f2nx62\"}": {
     "data": {
       "project": {
+        "attachments": [],
         "id": "cmxlmfqs7000e7dx127f2nx62",
         "name": "Checkout",
         "description": "Fewer steps from cart to paid.",
@@ -600,6 +601,7 @@
   "Project {\"id\":\"cmxlmfqt1000q7dx1zo144gvl\"}": {
     "data": {
       "project": {
+        "attachments": [],
         "id": "cmxlmfqt1000q7dx1zo144gvl",
         "name": "Support inbox",
         "description": "Answer customers within a day.",

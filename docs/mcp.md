@@ -11,6 +11,33 @@ Orca exposes its tools to agents through two MCP servers. They share most tools 
 
 Use the local server for agents Orca launches on your machine. Use the remote server for anything else: agents on another machine, cloud sessions, or any MCP client that cannot reach the desktop app.
 
+## Private images
+
+After deploying the backend, reconnect remote clients and refresh `tools/list`. For local MCP, update the desktop build and restart the PTY daemon before reconnecting. Refresh any tool allowlists. The manifest checks both transports.
+
+Agent A calls `get_project({id})`, measures its local file with `wc -c < design.png` and calls `prepare_attachment_upload` with the project ID and actual size, for example:
+
+```json
+{"targetType":"PROJECT","targetId":"project-id","filename":"design.png","mimeType":"image/png","byteSize":1347092}
+```
+
+Use the returned uploadUrl privately as UPLOAD_URL and follow requiredHeaders. Only the PUT and optional original download require separate outbound HTTP from the agent environment. The PUT goes to Tigris or the local Orca API. MCP-only clients can discover and view inline images over their existing connection.
+
+```sh
+curl --fail-with-body --request PUT --header "Content-Type: image/png" --upload-file ./design.png "$UPLOAD_URL"
+```
+
+Call `finalize_attachment_upload({uploadId})` after success. Use `update_project` with descriptionAppend containing, for example, `Primary design [Focus composer](REFERENCE)`. Substitute the stable reference. Never paste signed URLs into descriptions or logs. Use TASK for task files. Before staging a DECISION_ANSWER, call `get_decision` and keep its `updatedAt` for `answer_decision.ifUpdatedAt`. For comments and answers supply uploadIds directly to add_comment or answer_decision as described in the [API guide](api.md#image-uploads-in-orca).
+
+Agent B calls `get_project({id})`, matches the reference in the description to an attachment ID and calls `get_project_attachment({attachmentId})` for native image content. Task images use get_task_attachment. Both inline tools accept up to 5 MiB. For larger files or original bytes call `get_attachment_download_url({attachmentId})` and use its downloadUrl within ten minutes. The GET goes to Orca.
+
+```sh
+curl --fail --output received.png "$DOWNLOAD_URL"
+sha256sum received.png
+```
+
+Use `delete_attachment({attachmentId})` only for intentional removal. To verify the workflow, run `bun src/scripts/check-attachments.ts` from backend against a disposable local filesystem instance with matching localhost DATABASE_URL, PUBLIC_URL and JWT_SECRET. It creates temporary synthetic accounts and a workspace in the test database, removes them on exit and checks native content, SHA-256 equality, concurrent finalization, access revocation, comments, answers and deletion.
+
 ## Tools
 
 Both servers expose the workspace, initiative, project, task, label, member, task-link, decision, comment, webhook, change feed and `get_docs` tools. `get_task_attachment` returns a task's attachment as an image (see [docs/api.md](api.md#task-attachments)).

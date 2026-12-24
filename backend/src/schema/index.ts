@@ -1,3 +1,4 @@
+import { attachmentResolvers } from './attachments.js';
 import { createSchema } from 'graphql-yoga';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -52,6 +53,7 @@ const resolvers: Resolvers = {
     ...taskGraphQueryResolvers,
     ...apiKeyResolvers.Query,
     ...taskAttachmentResolvers.Query,
+    ...attachmentResolvers.Query,
     ...notificationSettingsResolvers.Query,
     ...decisionResolvers.Query,
     ...webhookResolvers.Query,
@@ -63,7 +65,7 @@ const resolvers: Resolvers = {
     ...initiativeResolvers.Mutation,
     ...projectResolvers.Mutation,
     ...taskResolvers.Mutation,
-    ...taskAttachmentResolvers.Mutation,
+    ...attachmentResolvers.Mutation,
     ...labelResolvers.Mutation,
     ...membershipResolvers.Mutation,
     ...workspaceSettingsResolvers.Mutation,

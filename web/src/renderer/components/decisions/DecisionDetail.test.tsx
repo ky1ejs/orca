@@ -1,3 +1,4 @@
+vi.mock('../../graphql/uploads.js', () => ({ uploadImages: async () => ['pending'] }));
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -248,6 +249,7 @@ it('attaches an image to the chosen answer', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Choose B' }));
   expect(onAnswer).toHaveBeenCalledWith({
     chosenOption: 'B',
-    images: [{ mimeType: 'image/jpeg', contentBase64: 'YWJj' }],
+    ifUpdatedAt: expect.any(String),
+    uploadIds: ['pending'],
   });
 });

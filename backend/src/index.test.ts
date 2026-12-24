@@ -742,7 +742,9 @@ describe('server integration', () => {
 
       const preflight = await fetch(url, { method: 'OPTIONS' });
       expect(preflight.status).toBe(204);
-      expect(preflight.headers.get('access-control-allow-headers')).toBe('Authorization');
+      expect(preflight.headers.get('access-control-allow-headers')).toBe(
+        'Authorization, Content-Type',
+      );
 
       const viaGraphql = await gql(
         `query T($id: ID!) { task(id: $id) { isExternal attachments { id filename byteSize } } }`,
@@ -1423,20 +1425,67 @@ describe('server integration', () => {
       expect((await answer(otherToken, { chosenOption: 'C' })).errors?.[0]?.message).toBe(
         'chosenOption must be one of the option keys: A, B',
       );
-      const images = [{ mimeType: 'image/png', contentBase64: 'iVBORw0KGgo=' }];
-      const uploaded = await run(
-        authToken,
-        `mutation Op($taskId: ID!, $images: [ImageUploadInput!]!) {
-          attachTaskImages(taskId:$taskId,images:$images) { attachments { byteSize } }
-          addComment(input:{taskId:$taskId,body:"See screenshot",images:$images}) { images { byteSize } }
-        }`,
-        { taskId: task.id, images },
-      );
+      const stage = async (token: string, targetType: string, targetId: string) => {
+        const ticket = await run<{
+          prepareAttachmentUpload: { uploadId: string; uploadUrl: string };
+        }>(
+          token,
+          `mutation Op($targetType:String!,$targetId:ID!){prepareAttachmentUpload(targetType:$targetType,targetId:$targetId,filename:"sample.png",mimeType:"image/png",byteSize:8){uploadId uploadUrl}}`,
+          { targetType, targetId },
+        );
+        const { uploadId, uploadUrl } = ticket.data!.prepareAttachmentUpload;
+        expect(
+          (
+            await fetch(uploadUrl, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'image/png' },
+              body: Buffer.from('iVBORw0KGgo=', 'base64'),
+            })
+          ).ok,
+        ).toBe(true);
+        return [uploadId];
+      };
+      const batch = {
+        taskId: task.id,
+        task: await stage(authToken, 'TASK', task.id),
+        comment: await stage(authToken, 'TASK_COMMENT', task.id),
+      };
+      const submit = () =>
+        run(
+          authToken,
+          `mutation Op($taskId:ID!,$task:[ID!]!,$comment:[ID!]!){
+       attachUploadedImages(taskId:$taskId,uploadIds:$task){attachments{id byteSize}}
+       addComment(input:{taskId:$taskId,body:"See screenshot",uploadIds:$comment}){id images{id byteSize}}
+      }`,
+          batch,
+        );
+      const uploaded = await submit();
       expect(uploaded.data).toMatchObject({
-        attachTaskImages: { attachments: [{ byteSize: 8 }] },
+        attachUploadedImages: { attachments: [{ byteSize: 8 }] },
         addComment: { images: [{ byteSize: 8 }] },
       });
-      const answered = await answer(otherToken, { chosenOption: 'a', answer: 'Ship it', images });
+      expect((await submit()).data).toEqual(uploaded.data);
+      const version = async () =>
+        (
+          await run<{ decision: { updatedAt: string } }>(
+            otherToken,
+            `query Op($id:ID!){decision(id:$id){updatedAt}}`,
+            { id: decision.id },
+          )
+        ).data!.decision.updatedAt;
+      const ifUpdatedAt = await version();
+      const uploadIds = await stage(otherToken, 'DECISION_ANSWER', decision.id);
+      expect((await update({ background: 'Changed during upload' })).errors).toBeUndefined();
+      expect(
+        (await answer(otherToken, { chosenOption: 'a', uploadIds, ifUpdatedAt })).errors?.[0]
+          ?.message,
+      ).toContain('decision changed');
+      const answered = await answer(otherToken, {
+        chosenOption: 'a',
+        answer: 'Ship it',
+        ifUpdatedAt: await version(),
+        uploadIds,
+      });
       expect(answered.data!.answerDecision).toMatchObject({
         status: 'ANSWERED',
         chosenOption: 'A',

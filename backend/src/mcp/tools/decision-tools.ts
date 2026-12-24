@@ -7,9 +7,9 @@ import { type McpToolsDeps, flagExternalTasks, runGraphqlTool, toolError } from 
 const DECISION_FIELDS = `id displayId number question background status
   options { key title consequence } recommendedOption recommendationReason
   askedBy { type name user { id name } } decider { id name }
-  chosenOption answer noneOfTheOptions answeredBy { id name } answeredAt
+  images { id filename mimeType byteSize } chosenOption answer noneOfTheOptions answeredBy { id name } answeredAt
   acknowledgedAt acknowledgedBy { id name }
-  earlierAnswers { chosenOption chosenOptionTitle answer noneOfTheOptions answeredBy { id name } answeredAt
+  earlierAnswers { images { id filename mimeType byteSize } chosenOption chosenOptionTitle answer noneOfTheOptions answeredBy { id name } answeredAt
     reopenedBy { id name } reopenedAt }
   blockedTasks { id displayId title status isExternal }
   workspace { id slug } createdAt updatedAt`;
@@ -262,6 +262,15 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
       description:
         "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them. A decision with options needs chosenOption, or noneOfTheOptions with an answer; ask the decider which it is rather than guess.",
       inputSchema: {
+        ifUpdatedAt: z
+          .string()
+          .optional()
+          .describe('Required with uploadIds. Use updatedAt from get_decision before uploading.'),
+        uploadIds: z
+          .array(z.string())
+          .max(5)
+          .optional()
+          .describe('Staged upload IDs for this parent from prepare_attachment_upload'),
         id: DECISION_ID,
         chosenOption: z.string().optional().describe('The key of the chosen option, such as A'),
         answer: z
@@ -276,12 +285,12 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .describe('True when the decider said none of the options fits. Needs an answer.'),
       },
     },
-    async ({ id, chosenOption, answer, noneOfTheOptions }) =>
+    async ({ id, chosenOption, answer, noneOfTheOptions, ifUpdatedAt, uploadIds }) =>
       runGraphqlTool(
         deps,
         'answer decision',
         `mutation AnswerDecision($id: ID!, $input: AnswerDecisionInput!) { answerDecision(id: $id, input: $input) { ${DECISION_FIELDS} } }`,
-        { id, input: { chosenOption, answer, noneOfTheOptions } },
+        { id, input: { chosenOption, answer, noneOfTheOptions, ifUpdatedAt, uploadIds } },
         'answerDecision',
         presentDecision,
       ),

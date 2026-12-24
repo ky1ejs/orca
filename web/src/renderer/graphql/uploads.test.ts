@@ -1,0 +1,128 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { createBatchUploader, uploadImages, createProjectUploader } from './uploads.js';
+
+vi.mock('./client.js', () => ({
+  GRAPHQL_URL: 'https://orca.test/graphql',
+  getToken: async () => 'session',
+}));
+afterEach(() => vi.unstubAllGlobals());
+
+it('sends metadata to Orca and only raw files to storage in selection order', async () => {
+  const request = vi.fn(async (url: string, options: RequestInit) => {
+    if (options.method === 'PUT') return new Response(null, { status: 200 });
+    const { variables } = JSON.parse(String(options.body));
+    expect(url).toBe('https://orca.test/graphql');
+    expect(variables).toEqual({
+      filename: expect.any(String),
+      mimeType: 'image/png',
+      byteSize: 3,
+      targetId: 'project',
+      targetType: 'PROJECT',
+    });
+    return Response.json({
+      data: {
+        prepareAttachmentUpload: {
+          uploadUrl: 'https://bucket.test/' + variables.filename,
+          uploadId: variables.filename,
+          requiredHeaders: { contentType: 'image/png' },
+        },
+      },
+    });
+  });
+  vi.stubGlobal('fetch', request);
+  const files = ['1.png', '2.png'].map((name) => new File(['abc'], name, { type: 'image/png' }));
+  expect(await uploadImages('PROJECT', 'project', files)).toEqual(['1.png', '2.png']);
+  for (const file of files)
+    expect(request).toHaveBeenCalledWith('https://bucket.test/' + file.name, {
+      method: 'PUT',
+      body: file,
+      credentials: 'omit',
+      redirect: 'error',
+      headers: { 'Content-Type': 'image/png' },
+    });
+});
+
+it('rejects a failed PUT before publishing IDs', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          data: {
+            prepareAttachmentUpload: {
+              uploadUrl: 'https://bucket.test',
+              uploadId: 'pending',
+              requiredHeaders: { contentType: 'image/png' },
+            },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 403 })),
+  );
+  await expect(
+    uploadImages('TASK', 'task', [new File(['abc'], 'test.png', { type: 'image/png' })]),
+  ).rejects.toThrow('Upload failed');
+});
+
+it('replays the project claim after losing a committed response', async () => {
+  const committed = new Set<string>();
+  let tickets = 0;
+  const request = vi.fn(async (_url: string, options: RequestInit) => {
+    if (options.method === 'PUT') return new Response(null, { status: 200 });
+    const { query, variables } = JSON.parse(String(options.body));
+    if (query.includes('prepareAttachmentUpload'))
+      return Response.json({
+        data: {
+          prepareAttachmentUpload: {
+            uploadId: String(++tickets),
+            uploadUrl: 'https://bucket.test',
+            requiredHeaders: { contentType: 'image/png' },
+          },
+        },
+      });
+    committed.add(variables.uploadId);
+    if (request.mock.calls.length === 3) throw new Error('lost response');
+    return Response.json({ data: { finalizeAttachmentUpload: { id: 'a' } } });
+  });
+  vi.stubGlobal('fetch', request);
+  const upload = createProjectUploader();
+  const file = new File(['abc'], 'design.png', { type: 'image/png' });
+  await expect(upload('project', file)).rejects.toThrow('lost response');
+  await upload('project', file);
+  expect(tickets).toBe(1);
+  expect(committed).toEqual(new Set(['1']));
+  expect(request).toHaveBeenCalledTimes(4);
+});
+
+it.each(['TASK', 'PROJECT_COMMENT'])(
+  'keeps the same %s batch on a lost submission response',
+  async (type) => {
+    let tickets = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, options: RequestInit) =>
+        options.method === 'PUT'
+          ? new Response(null, { status: 200 })
+          : Response.json({
+              data: {
+                prepareAttachmentUpload: {
+                  uploadId: String(++tickets),
+                  uploadUrl: 'https://bucket.test',
+                  requiredHeaders: { contentType: 'image/png' },
+                },
+              },
+            }),
+      ),
+    );
+    const files = ['a', 'b'].map((name) => new File(['abc'], name, { type: 'image/png' }));
+    const upload = createBatchUploader();
+    const submit = async (body: string) => upload(type, 'parent', [...files], body);
+    const body = type === 'TASK' ? '' : 'comment';
+    const ids = await submit(body);
+    expect(await submit(body)).toEqual(ids);
+    expect(tickets).toBe(2);
+    if (body) expect(await submit('edited')).not.toEqual(ids);
+    expect(await upload(type, 'parent', [files[0]], body)).not.toEqual(ids);
+  },
+);

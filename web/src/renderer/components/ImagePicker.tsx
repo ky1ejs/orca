@@ -1,23 +1,8 @@
 import { useState } from 'react';
-import type { ImageUploadInput } from '../graphql/__generated__/generated.js';
-
-function readImage(file: File): Promise<ImageUploadInput> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () =>
-      resolve({ mimeType: file.type, contentBase64: String(reader.result).split(',')[1] });
-    reader.readAsDataURL(file);
-  });
-}
-
 export function useImagePicker() {
-  const [selected, setSelected] = useState<{ file: File; input: ImageUploadInput }[]>([]);
-  const files = selected.map((item) => item.file);
-  const images = selected.map((item) => item.input);
-  const [reading, setReading] = useState(false);
+  const [files, setSelected] = useState<File[]>([]);
   const [error, setError] = useState('');
-  const select = async (added: File[]) => {
+  const select = (added: File[]) => {
     setError('');
     const next = [...files, ...added];
     if (next.length > 5 || next.reduce((sum, file) => sum + file.size, 0) > 30 * 1024 * 1024) {
@@ -35,28 +20,18 @@ export function useImagePicker() {
       setError('Choose PNG or JPEG images up to 10 MB each.');
       return;
     }
-    setReading(true);
-    try {
-      const items = await Promise.all(
-        added.map(async (file) => ({ file, input: await readImage(file) })),
-      );
-      setSelected([...selected, ...items]);
-    } catch {
-      setError('Could not read the selected images.');
-    } finally {
-      setReading(false);
-    }
+    setSelected(next);
   };
 
   function remove(index: number) {
-    setSelected(selected.filter((_, i) => i !== index));
+    setSelected((current) => current.filter((_, i) => i !== index));
     setError('');
   }
   function clear() {
     setSelected([]);
     setError('');
   }
-  return { files, images, reading, error, select, remove, clear };
+  return { files, error, select, remove, clear };
 }
 
 export function ImagePicker({
@@ -69,13 +44,13 @@ export function ImagePicker({
   return (
     <div className="my-2 text-body-sm text-fg-muted">
       <label className="inline-flex cursor-pointer rounded-md border border-edge-subtle px-2 py-1 hover:bg-surface-hover focus-within:ring-2">
-        {picker.reading ? 'Reading images…' : 'Attach images'}
+        Attach images
         <input
           type="file"
           className="sr-only"
           multiple
           accept="image/png,image/jpeg"
-          disabled={disabled || picker.reading}
+          disabled={disabled}
           onChange={(event) => {
             void picker.select(Array.from(event.target.files ?? []));
             event.target.value = '';
@@ -87,7 +62,7 @@ export function ImagePicker({
           type="button"
           key={index}
           className="ml-2 break-all hover:text-fg"
-          disabled={disabled || picker.reading}
+          disabled={disabled}
           aria-label={`Remove ${file.name}`}
           onClick={() => picker.remove(index)}
         >

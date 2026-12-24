@@ -1,43 +1,115 @@
+import { crc32 } from 'node:zlib';
 import { afterEach, expect, it, vi } from 'vitest';
 import { setAttachmentStorage } from './storage.js';
-import { withImages } from './upload.js';
+import { staged, signedUrl, verifyUrl, sweepUploads } from './signed.js';
+import type { ServerContext } from '../context.js';
 
-afterEach(() => setAttachmentStorage(null));
-
-const png = { mimeType: 'image/png', contentBase64: 'iVBORw0KGgo=' };
-
-it('rejects a mismatched signature before writing any files', async () => {
+afterEach(() => {
+  setAttachmentStorage(null);
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+it('binds signed URLs to the method, object and deadline', async () => {
+  vi.stubEnv('JWT_SECRET', 'unit-test');
+  vi.useFakeTimers();
+  const url = await signedUrl('PUT', 'id', 'user');
+  const put = new Request(url, { method: 'PUT' });
+  expect(await verifyUrl(put, 'id')).toBe('user');
+  expect(await verifyUrl(put, 'other')).toBeNull();
+  expect(await verifyUrl(new Request(url), 'id')).toBeNull();
+  vi.advanceTimersByTime(601000);
+  expect(await verifyUrl(put, 'id')).toBeNull();
+});
+it('rejects mismatched signatures and size, duplicates and excessive totals', async () => {
   const put = vi.fn();
-  setAttachmentStorage({ kind: 'filesystem', put, get: vi.fn(), delete: vi.fn() });
-  await expect(
-    withImages('ws', [png, { ...png, mimeType: 'image/jpeg' }], vi.fn()),
-  ).rejects.toThrow('not a valid');
+  setAttachmentStorage({
+    kind: 'filesystem',
+    put,
+    get: vi.fn().mockResolvedValue(new Uint8Array(8)),
+    delete: vi.fn(),
+  });
+  const findMany = vi.fn();
+  const c = { prisma: { attachmentUpload: { findMany } } } as unknown as ServerContext;
+  const submit = (ids: string[]) => staged(c, 'ws', 'PROJECT', 'p', ids, vi.fn());
+  await expect(submit(['a', 'a'])).rejects.toThrow('unique');
+  await expect(submit(['a', 'b', 'c', 'd', 'e', 'f'])).rejects.toThrow('five');
+  findMany.mockResolvedValueOnce([{ id: 'a', byteSize: 8, mimeType: 'image/png' }]);
+  await expect(submit(['a'])).rejects.toThrow('not a valid');
+  findMany.mockResolvedValueOnce([{ id: 'a', byteSize: 9, mimeType: 'image/png' }]);
+  await expect(submit(['a'])).rejects.toThrow('size');
+  const ids = ['a', 'b', 'c', 'd'];
+  findMany.mockResolvedValueOnce(ids.map((id) => ({ id, byteSize: 8000000 })));
+  await expect(submit(ids)).rejects.toThrow('30 MB');
   expect(put).not.toHaveBeenCalled();
 });
-
-it('removes stored images when the database write fails', async () => {
-  const remove = vi.fn().mockResolvedValue(undefined);
-  const put = vi.fn();
-  setAttachmentStorage({ kind: 'filesystem', put, get: vi.fn(), delete: remove });
-  await expect(
-    withImages('ws', [png], async ([row]) => {
-      expect(row).toMatchObject({ workspaceId: 'ws', byteSize: 8, filename: 'attachment-1.png' });
-      throw new Error('conflict');
-    }),
-  ).rejects.toThrow('conflict');
-  expect(remove).toHaveBeenCalledWith([put.mock.calls[0][0]]);
-});
-
-it('checks the decoded 30 MiB boundary before writing any files', async () => {
-  const put = vi.fn();
-  setAttachmentStorage({ kind: 'filesystem', put, get: vi.fn(), delete: vi.fn() });
-  function batch(extra: number) {
-    const bytes = Buffer.alloc((30 * 1024 * 1024) / 4 + extra);
-    Buffer.from(png.contentBase64, 'base64').copy(bytes);
-    return Array(4).fill({ ...png, contentBase64: bytes.toString('base64') });
+it('retries failed stages and final keys without starving the rest of the queue', async () => {
+  const remove = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('storage failure'))
+    .mockRejectedValueOnce(new Error('storage failure'))
+    .mockResolvedValue(undefined);
+  setAttachmentStorage({ kind: 'filesystem', put: vi.fn(), get: vi.fn(), delete: remove });
+  const uploads = { deleteMany: vi.fn() };
+  const garbage = {
+    findMany: vi
+      .fn()
+      .mockResolvedValue(
+        ['pending/u', 'final', 'pending/v', 'other'].map((storageKey) => ({ storageKey })),
+      ),
+    deleteMany: vi.fn(),
+    updateMany: vi.fn(),
+  };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await sweepUploads({ attachmentUpload: uploads, attachmentGarbage: garbage } as never);
+    expect(remove.mock.calls).toEqual([[['pending/u']], [['final']], [['pending/v']], [['other']]]);
+    expect(garbage.deleteMany.mock.calls).toEqual([
+      [{ where: { storageKey: 'pending/v' } }],
+      [{ where: { storageKey: 'other' } }],
+    ]);
+    expect(garbage.updateMany.mock.calls.map(([args]) => args.where.storageKey)).toEqual([
+      'pending/u',
+      'final',
+    ]);
+    expect(uploads.deleteMany).toHaveBeenCalledWith({
+      where: { expiresAt: { lt: expect.any(Date) } },
+    });
+  } finally {
+    log.mockRestore();
   }
-  await expect(withImages('ws', batch(3), vi.fn())).rejects.toThrow('30 MB combined');
+});
+
+it('accepts exactly 30 MiB and rejects one extra byte before writing', async () => {
+  const ids = ['a', 'b', 'c', 'd'];
+  const size = (30 * 1024 * 1024) / ids.length;
+  // Pad a one-pixel PNG with a private ancillary chunk just before IEND.
+  const pixel = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const chunk = Buffer.alloc(size - pixel.length);
+  chunk.writeUInt32BE(chunk.length - 12);
+  chunk.write('paDd', 4);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
+  const data = Buffer.concat([pixel.subarray(0, -12), chunk, pixel.subarray(-12)]);
+  const put = vi.fn();
+  const get = vi.fn().mockResolvedValue(data);
+  setAttachmentStorage({ kind: 'filesystem', get, put, delete: vi.fn() });
+  const batch = ids.map((id) => ({
+    id,
+    filename: id + '.png',
+    mimeType: 'image/png',
+    byteSize: size,
+  }));
+  const findMany = vi.fn().mockResolvedValue(batch);
+  const prisma = { attachmentUpload: { findMany }, attachmentGarbage: { create: vi.fn() } };
+  const context = { prisma } as unknown as ServerContext;
+  const submit = () => staged(context, 'ws', 'TASK', 't', ids, async (rows) => rows.length);
+  batch[0].byteSize++;
+  await expect(submit()).rejects.toThrow('30 MB');
+  expect(get).not.toHaveBeenCalled();
   expect(put).not.toHaveBeenCalled();
-  await withImages('ws', batch(0), vi.fn());
+  batch[0].byteSize--;
+  await expect(submit()).resolves.toBe(4);
   expect(put).toHaveBeenCalledTimes(4);
 });

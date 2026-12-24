@@ -87,6 +87,15 @@ export function createLoaders(prisma: PrismaClient) {
       const grouped = groupBy(rows, (row) => row.commentId);
       return ids.map((id) => grouped.get(id) ?? []);
     }),
+    attachmentsByProjectId: new DataLoader(async (projectIds: readonly string[]) => {
+      const attachments = await prisma.projectAttachment.findMany({
+        where: { projectId: { in: [...projectIds] } },
+        orderBy: { createdAt: 'asc' },
+      });
+      const grouped = groupBy(attachments, (a) => a.projectId);
+      return projectIds.map((id) => grouped.get(id) ?? []);
+    }),
+
     attachmentsByTaskId: new DataLoader(async (taskIds: readonly string[]) => {
       const attachments = await prisma.taskAttachment.findMany({
         where: { taskId: { in: [...taskIds] } },
