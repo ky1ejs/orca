@@ -2,8 +2,10 @@ import {
   PullRequestStatus,
   ReviewStatus,
   TaskStatus,
+  type Prisma,
   type PrismaClient,
 } from '../__generated__/prisma/client.js';
+import { writeChanges, type EmitChange } from '../changes.js';
 import type { PubSubLike } from '../context.js';
 import { extractDisplayIds } from './display-id-parser.js';
 import { fetchCombinedCheckStatus, getInstallationAccessToken } from './github-api.js';
@@ -67,15 +69,14 @@ interface InstallationRepositoriesPayload {
   repositories_removed: Array<{ full_name: string }>;
 }
 
-async function publishTaskChanged(
-  prisma: PrismaClient,
-  pubsub: PubSubLike,
+/** Announces a task whose pull requests changed in this transaction. */
+async function emitTaskChanged(
+  tx: Prisma.TransactionClient,
+  emit: EmitChange,
   taskId: string,
 ): Promise<void> {
-  const task = await prisma.task.findUnique({ where: { id: taskId } });
-  if (task) {
-    pubsub.publish('taskChanged', task);
-  }
+  const task = await tx.task.findUnique({ where: { id: taskId } });
+  if (task) emit('taskChanged', task);
 }
 
 async function resolveTasksByDisplayIds(
@@ -147,55 +148,57 @@ export async function handlePullRequestOpenedOrEdited(
     const settings = await getWorkspaceSettings(prisma, workspaceId);
 
     for (const task of tasks) {
-      await prisma.pullRequest.upsert({
-        where: { githubId: pr.id },
-        create: {
-          githubId: pr.id,
-          number: pr.number,
-          title: pr.title,
-          url: pr.html_url,
-          status: PullRequestStatus.OPEN,
-          repository: payload.repository.full_name,
-          headBranch: pr.head.ref,
-          headSha: pr.head.sha,
-          author: pr.user.login,
-          draft: pr.draft,
-          taskId: task.id,
-          workspaceId,
-        },
-        update: {
-          title: pr.title,
-          headBranch: pr.head.ref,
-          headSha: pr.head.sha,
-          draft: pr.draft,
-          taskId: task.id,
-        },
-      });
-      linkedTaskId = task.id;
-
-      if (
+      const moveToReview =
         settings.autoInReviewOnPrOpen &&
         !pr.draft &&
         task.status !== TaskStatus.IN_REVIEW &&
         task.status !== TaskStatus.DONE &&
-        task.status !== TaskStatus.CANCELLED
-      ) {
-        const oldStatus = task.status;
-        const updated = await prisma.task.update({
-          where: { id: task.id },
-          data: { status: TaskStatus.IN_REVIEW },
+        task.status !== TaskStatus.CANCELLED;
+      await writeChanges({ prisma, pubsub }, async (tx, emit) => {
+        await tx.pullRequest.upsert({
+          where: { githubId: pr.id },
+          create: {
+            githubId: pr.id,
+            number: pr.number,
+            title: pr.title,
+            url: pr.html_url,
+            status: PullRequestStatus.OPEN,
+            repository: payload.repository.full_name,
+            headBranch: pr.head.ref,
+            headSha: pr.head.sha,
+            author: pr.user.login,
+            draft: pr.draft,
+            taskId: task.id,
+            workspaceId,
+          },
+          update: {
+            title: pr.title,
+            headBranch: pr.head.ref,
+            headSha: pr.head.sha,
+            draft: pr.draft,
+            taskId: task.id,
+          },
         });
+        emit(
+          'taskChanged',
+          moveToReview
+            ? await tx.task.update({
+                where: { id: task.id },
+                data: { status: TaskStatus.IN_REVIEW },
+              })
+            : task,
+        );
+      });
+      linkedTaskId = task.id;
+      if (moveToReview) {
         recordAuditEvent(prisma, {
           entityType: 'TASK',
           entityId: task.id,
           action: 'UPDATED',
           actorType: 'SYSTEM',
           workspaceId,
-          changes: [{ field: 'status', oldValue: oldStatus, newValue: 'IN_REVIEW' }],
+          changes: [{ field: 'status', oldValue: task.status, newValue: 'IN_REVIEW' }],
         });
-        pubsub.publish('taskChanged', updated);
-      } else {
-        pubsub.publish('taskChanged', task);
       }
     }
   }
@@ -214,42 +217,41 @@ export async function handlePullRequestClosed(
   const prRecord = await prisma.pullRequest.findUnique({ where: { githubId: pr.id } });
   if (!prRecord) return;
 
-  const newStatus = pr.merged ? PullRequestStatus.MERGED : PullRequestStatus.CLOSED;
-  await prisma.pullRequest.update({
-    where: { githubId: pr.id },
-    data: { status: newStatus },
-  });
-
-  if (pr.merged) {
-    const settings = await getWorkspaceSettings(prisma, prRecord.workspaceId);
-    if (settings.autoCloseOnMerge) {
-      const openPrs = await prisma.pullRequest.count({
+  const settings = pr.merged ? await getWorkspaceSettings(prisma, prRecord.workspaceId) : null;
+  const closedFrom = await writeChanges({ prisma, pubsub }, async (tx, emit) => {
+    await tx.pullRequest.update({
+      where: { githubId: pr.id },
+      data: { status: pr.merged ? PullRequestStatus.MERGED : PullRequestStatus.CLOSED },
+    });
+    const task = await tx.task.findUnique({ where: { id: prRecord.taskId } });
+    if (!task) return null;
+    const closeTask =
+      settings?.autoCloseOnMerge &&
+      task.status !== TaskStatus.DONE &&
+      task.status !== TaskStatus.CANCELLED &&
+      (await tx.pullRequest.count({
         where: { taskId: prRecord.taskId, status: PullRequestStatus.OPEN },
-      });
-      if (openPrs === 0) {
-        const task = await prisma.task.findUnique({ where: { id: prRecord.taskId } });
-        if (task && task.status !== TaskStatus.DONE && task.status !== TaskStatus.CANCELLED) {
-          const oldStatus = task.status;
-          const updated = await prisma.task.update({
-            where: { id: prRecord.taskId },
-            data: { status: TaskStatus.DONE },
-          });
-          recordAuditEvent(prisma, {
-            entityType: 'TASK',
-            entityId: prRecord.taskId,
-            action: 'UPDATED',
-            actorType: 'SYSTEM',
-            workspaceId: prRecord.workspaceId,
-            changes: [{ field: 'status', oldValue: oldStatus, newValue: 'DONE' }],
-          });
-          pubsub.publish('taskChanged', updated);
-          return;
-        }
-      }
+      })) === 0;
+    if (!closeTask) {
+      emit('taskChanged', task);
+      return null;
     }
+    emit(
+      'taskChanged',
+      await tx.task.update({ where: { id: task.id }, data: { status: TaskStatus.DONE } }),
+    );
+    return task.status;
+  });
+  if (closedFrom) {
+    recordAuditEvent(prisma, {
+      entityType: 'TASK',
+      entityId: prRecord.taskId,
+      action: 'UPDATED',
+      actorType: 'SYSTEM',
+      workspaceId: prRecord.workspaceId,
+      changes: [{ field: 'status', oldValue: closedFrom, newValue: 'DONE' }],
+    });
   }
-
-  await publishTaskChanged(prisma, pubsub, prRecord.taskId);
 }
 
 export async function handlePullRequestReopened(
@@ -261,35 +263,34 @@ export async function handlePullRequestReopened(
   const prRecord = await prisma.pullRequest.findUnique({ where: { githubId: pr.id } });
   if (!prRecord) return;
 
-  await prisma.pullRequest.update({
-    where: { githubId: pr.id },
-    data: { status: PullRequestStatus.OPEN },
-  });
-
-  const task = await prisma.task.findUnique({ where: { id: prRecord.taskId } });
-  if (!task) return;
-
-  if (task.status === TaskStatus.DONE) {
-    const settings = await getWorkspaceSettings(prisma, prRecord.workspaceId);
-    if (settings.autoCloseOnMerge) {
-      const updated = await prisma.task.update({
-        where: { id: prRecord.taskId },
-        data: { status: TaskStatus.IN_REVIEW },
-      });
-      recordAuditEvent(prisma, {
-        entityType: 'TASK',
-        entityId: prRecord.taskId,
-        action: 'UPDATED',
-        actorType: 'SYSTEM',
-        workspaceId: prRecord.workspaceId,
-        changes: [{ field: 'status', oldValue: 'DONE', newValue: 'IN_REVIEW' }],
-      });
-      pubsub.publish('taskChanged', updated);
-      return;
+  const settings = await getWorkspaceSettings(prisma, prRecord.workspaceId);
+  const reopened = await writeChanges({ prisma, pubsub }, async (tx, emit) => {
+    await tx.pullRequest.update({
+      where: { githubId: pr.id },
+      data: { status: PullRequestStatus.OPEN },
+    });
+    const task = await tx.task.findUnique({ where: { id: prRecord.taskId } });
+    if (!task) return false;
+    if (task.status !== TaskStatus.DONE || !settings.autoCloseOnMerge) {
+      emit('taskChanged', task);
+      return false;
     }
+    emit(
+      'taskChanged',
+      await tx.task.update({ where: { id: task.id }, data: { status: TaskStatus.IN_REVIEW } }),
+    );
+    return true;
+  });
+  if (reopened) {
+    recordAuditEvent(prisma, {
+      entityType: 'TASK',
+      entityId: prRecord.taskId,
+      action: 'UPDATED',
+      actorType: 'SYSTEM',
+      workspaceId: prRecord.workspaceId,
+      changes: [{ field: 'status', oldValue: 'DONE', newValue: 'IN_REVIEW' }],
+    });
   }
-
-  pubsub.publish('taskChanged', task);
 }
 
 export async function handleReviewSubmitted(
@@ -311,12 +312,13 @@ export async function handleReviewSubmitted(
 
   const reviewStatus = statusMap[reviewState];
   if (reviewStatus) {
-    await prisma.pullRequest.update({
-      where: { githubId: payload.pull_request.id },
-      data: { reviewStatus },
+    await writeChanges({ prisma, pubsub }, async (tx, emit) => {
+      await tx.pullRequest.update({
+        where: { githubId: payload.pull_request.id },
+        data: { reviewStatus },
+      });
+      await emitTaskChanged(tx, emit, prRecord.taskId);
     });
-
-    await publishTaskChanged(prisma, pubsub, prRecord.taskId);
   }
 }
 
@@ -329,12 +331,13 @@ export async function handlePullRequestSynchronize(
   const prRecord = await prisma.pullRequest.findUnique({ where: { githubId: pr.id } });
   if (!prRecord) return;
 
-  await prisma.pullRequest.update({
-    where: { githubId: pr.id },
-    data: { headSha: pr.head.sha, checkStatus: null },
+  await writeChanges({ prisma, pubsub }, async (tx, emit) => {
+    await tx.pullRequest.update({
+      where: { githubId: pr.id },
+      data: { headSha: pr.head.sha, checkStatus: null },
+    });
+    await emitTaskChanged(tx, emit, prRecord.taskId);
   });
-
-  await publishTaskChanged(prisma, pubsub, prRecord.taskId);
 }
 
 export async function handleCheckEvent(
@@ -384,16 +387,14 @@ export async function handleCheckEvent(
     }),
   );
 
-  await Promise.all(
-    results.map((r) =>
-      prisma.pullRequest.update({ where: { id: r.id }, data: { checkStatus: r.checkStatus } }),
-    ),
-  );
-
-  const taskIds = new Set(results.map((r) => r.taskId));
-  for (const taskId of taskIds) {
-    await publishTaskChanged(prisma, pubsub, taskId);
-  }
+  await writeChanges({ prisma, pubsub }, async (tx, emit) => {
+    for (const r of results) {
+      await tx.pullRequest.update({ where: { id: r.id }, data: { checkStatus: r.checkStatus } });
+    }
+    for (const taskId of new Set(results.map((r) => r.taskId))) {
+      await emitTaskChanged(tx, emit, taskId);
+    }
+  });
 }
 
 export async function handleInstallationCreated(

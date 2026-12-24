@@ -96,26 +96,30 @@ enum TaskRelationshipType {
 }
 
 model User {
-  id                 String                   @id @default(cuid())
-  email              String                   @unique
-  passwordHash       String
-  name               String
-  createdWorkspaces  Workspace[]              @relation("createdWorkspaces")
-  memberships        WorkspaceMembership[]
-  sentInvitations    WorkspaceInvitation[]    @relation("invitationsSent")
-  assignedTasks      Task[]                   @relation("assignedTasks")
-  decisionsToMake    Decision[]               @relation("decisionDecider")
-  decisionsFiled     Decision[]               @relation("decisionCreatedBy")
-  decisionsAnswered  Decision[]               @relation("decisionAnsweredBy")
-  oauthCodes         OAuthAuthorizationCode[]
-  oauthRefreshTokens OAuthRefreshToken[]
-  createdApiKeys     ApiKey[]
+  id                     String                   @id @default(cuid())
+  email                  String                   @unique
+  passwordHash           String
+  name                   String
+  createdWorkspaces      Workspace[]              @relation("createdWorkspaces")
+  memberships            WorkspaceMembership[]
+  sentInvitations        WorkspaceInvitation[]    @relation("invitationsSent")
+  assignedTasks          Task[]                   @relation("assignedTasks")
+  decisionsToMake        Decision[]               @relation("decisionDecider")
+  decisionsFiled         Decision[]               @relation("decisionCreatedBy")
+  decisionsAnswered      Decision[]               @relation("decisionAnsweredBy")
+  decisionsAcknowledged  Decision[]               @relation("decisionAcknowledgedBy")
+  earlierDecisionAnswers DecisionAnswer[]         @relation("decisionAnswerAnsweredBy")
+  decisionsReopened      DecisionAnswer[]         @relation("decisionAnswerReopenedBy")
+  oauthCodes             OAuthAuthorizationCode[]
+  oauthRefreshTokens     OAuthRefreshToken[]
+  createdApiKeys         ApiKey[]
   /// Email this user when a task is assigned or a decision is put to them (src/notifications).
-  notifyByEmail      Boolean                  @default(true)
-  notificationEmails NotificationEmail[]
-  comments           Comment[]
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
+  notifyByEmail          Boolean                  @default(true)
+  notificationEmails     NotificationEmail[]
+  comments               Comment[]
+  outgoingWebhooks       OutgoingWebhook[]
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
 }
 
 model Workspace {
@@ -142,6 +146,8 @@ model Workspace {
   deletedExternalUsers DeletedExternalUser[]
   decisions            Decision[]
   comments             Comment[]
+  outgoingWebhooks     OutgoingWebhook[]
+  changeFeedHead       ChangeFeedHead?
   deletedAt            DateTime?
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
@@ -568,6 +574,14 @@ model Decision {
   answeredById         String?
   answeredBy           User?               @relation("decisionAnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
   answeredAt           DateTime?
+  /// The decider said none of the options fits and answered in words.
+  noneOfTheOptions     Boolean             @default(false)
+  /// When the member who filed it marked the answer as read. Reopening clears it.
+  acknowledgedAt       DateTime?
+  acknowledgedById     String?
+  acknowledgedBy       User?               @relation("decisionAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  /// Answers given before the decision was reopened.
+  earlierAnswers       DecisionAnswer[]
   blockedTasks         Task[]              @relation("DecisionBlockedTasks")
   notificationEmails   NotificationEmail[]
   comments             Comment[]
@@ -577,6 +591,27 @@ model Decision {
   @@unique([workspaceId, number])
   @@index([deciderId, status])
   @@index([workspaceId, status])
+}
+
+/// An answer a decision had before someone reopened it. Reopening keeps it here
+/// so the decision's page and its readers still see what was decided.
+model DecisionAnswer {
+  id                String   @id @default(cuid())
+  decisionId        String
+  decision          Decision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  chosenOption      String?
+  /// The chosen option's title then, since a reopened decision's options can change.
+  chosenOptionTitle String?
+  answer            String?
+  noneOfTheOptions  Boolean  @default(false)
+  answeredById      String?
+  answeredBy        User?    @relation("decisionAnswerAnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
+  answeredAt        DateTime
+  reopenedById      String?
+  reopenedBy        User?    @relation("decisionAnswerReopenedBy", fields: [reopenedById], references: [id], onDelete: SetNull)
+  reopenedAt        DateTime @default(now())
+
+  @@index([decisionId, reopenedAt(sort: Desc)])
 }
 
 /// An append-only note on one task, project or decision, such as a log line an
@@ -606,4 +641,108 @@ model Comment {
   @@index([projectId, createdAt(sort: Desc)])
   @@index([decisionId, createdAt(sort: Desc)])
   @@index([workspaceId])
+}
+
+enum WebhookEventType {
+  TASK_CHANGED
+  TASK_DELETED
+  PROJECT_CHANGED
+  INITIATIVE_CHANGED
+  DECISION_CHANGED
+  COMMENT_ADDED
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+/// An endpoint a workspace member, usually an agent signed in as them,
+/// registered so Orca POSTs it a signed event when the workspace changes
+/// (src/outgoing-webhooks, docs/decisions/0022-outgoing-webhooks.md). Events
+/// go out only while that member is still in the workspace.
+model OutgoingWebhook {
+  id                      String                    @id @default(cuid())
+  workspaceId             String
+  workspace               Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdById             String
+  createdBy               User                      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  url                     String
+  description             String?
+  events                  WebhookEventType[]
+  /// The signing secret is derived from WEBHOOK_SIGNING_KEY, the webhook's ID
+  /// and this version, so no secret is stored. Rotating bumps it.
+  secretVersion           Int                       @default(1)
+  /// Until then, deliveries are also signed with the secret before the last
+  /// rotation, so a receiver can switch over.
+  previousSecretExpiresAt DateTime?
+  disabledAt              DateTime?
+  disabledReason          String?
+  /// When Orca first gave up on a delivery with no success since. Cleared on
+  /// success. Giving up on another 3 days later disables the webhook.
+  failingSince            DateTime?
+  lastSuccessAt           DateTime?
+  deliveries              OutgoingWebhookDelivery[]
+  createdAt               DateTime                  @default(now())
+  updatedAt               DateTime                  @updatedAt
+
+  @@index([workspaceId])
+  @@index([createdById])
+}
+
+/// One event for one webhook, and how its delivery went. The sender claims due
+/// rows by moving nextAttemptAt past a lease in one conditional update, so
+/// several machines never send one attempt twice. Rows are deleted after a week.
+model OutgoingWebhookDelivery {
+  id             String                @id @default(cuid())
+  webhookId      String
+  webhook        OutgoingWebhook       @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  /// The wire name, such as task.changed or webhook.ping.
+  eventType      String
+  /// The exact body sent, so every attempt signs the same bytes.
+  payload        String
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  nextAttemptAt  DateTime              @default(now())
+  lastAttemptAt  DateTime?
+  responseStatus Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime              @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([webhookId, createdAt(sort: Desc)])
+  @@index([createdAt])
+}
+
+/// The newest event in a workspace's change feed. writeChanges bumps seq as the
+/// last thing its transaction does, and the row stays locked until it commits,
+/// so a workspace's events commit in seq order and a reader that has seen seq N
+/// can never later find an event below N (docs/decisions/0024-change-feed.md).
+model ChangeFeedHead {
+  workspaceId String        @id
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  seq         Int
+  events      ChangeEvent[]
+}
+
+/// One change in a workspace, as the change feed (Query.changes) returns it.
+/// Numbered 1, 2, 3... per workspace with no gaps. Kept a week, oldest first.
+model ChangeEvent {
+  workspaceId String
+  head        ChangeFeedHead   @relation(fields: [workspaceId], references: [workspaceId], onDelete: Cascade)
+  seq         Int
+  eventType   WebhookEventType
+  /// What the change is about, for the feed's filters. Not foreign keys: an
+  /// event outlives a deleted task.
+  taskId      String?
+  projectId   String?
+  decisionId  String?
+  /// The same JSON as a webhook's data (docs/webhooks.md).
+  data        String
+  createdAt   DateTime
+
+  @@id([workspaceId, seq])
+  @@index([createdAt])
 }

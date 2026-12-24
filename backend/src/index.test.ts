@@ -16,6 +16,7 @@ import { decisionResolvers } from './schema/decision.js';
 import { markPullRequestsChanged } from './schema/pull-requests-changed.js';
 import { createLoaders } from './loaders.js';
 import { pubsub } from './pubsub.js';
+import { signPayload } from './outgoing-webhooks/signing.js';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -31,6 +32,7 @@ import type {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_PORT = 4444;
 const TEST_JWT_SECRET = 'test-jwt-secret-for-integration-tests';
+const TEST_WEBHOOK_SIGNING_KEY = 'test-webhook-signing-key-0123456789abcdef';
 let serverProcess: ChildProcess;
 let authToken: string;
 let workspaceId: string;
@@ -102,6 +104,9 @@ describe('server integration', () => {
           PORT: String(TEST_PORT),
           JWT_SECRET: TEST_JWT_SECRET,
           ATTACHMENT_STORAGE_DIR: attachmentStorageDir,
+          WEBHOOK_SIGNING_KEY: TEST_WEBHOOK_SIGNING_KEY,
+          // The test receiver listens on localhost over http.
+          WEBHOOK_ALLOW_PRIVATE_URLS: 'true',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -190,6 +195,133 @@ describe('server integration', () => {
     expect(errors).toBeDefined();
     expect(errors[0].message).toContain('Missing or invalid authentication');
   });
+
+  it('calls a registered webhook with signed requests when a task changes or gets a comment', async () => {
+    type Received = { headers: Record<string, string>; body: string };
+    const received: Received[] = [];
+    const receiver = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () => {
+        received.push({ headers: req.headers as Record<string, string>, body });
+        res.writeHead(204).end();
+      });
+    });
+    await new Promise<void>((done) => receiver.listen(0, '127.0.0.1', done));
+    const port = (receiver.address() as { port: number }).port;
+    const waitFor = async (type: string) => {
+      for (let i = 0; i < 100; i++) {
+        const hit = received.find((r) => JSON.parse(r.body).type === type);
+        if (hit) return hit;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw new Error(`No ${type} request arrived`);
+    };
+    const webhookFields = 'id url events signingSecret';
+    let webhookId = '';
+    try {
+      const created = await gql(
+        `mutation C($input: CreateWebhookInput!) { createWebhook(input: $input) { ${webhookFields} } }`,
+        authToken,
+        {
+          operationName: 'C',
+          variables: {
+            input: {
+              workspaceId,
+              url: `http://127.0.0.1:${port}/hook`,
+              events: ['TASK_CHANGED', 'COMMENT_ADDED'],
+              description: 'integration test',
+            },
+          },
+        },
+      );
+      expect(created.body.errors).toBeUndefined();
+      const webhook = (
+        created.body.data as { createWebhook: { id: string; signingSecret: string } }
+      ).createWebhook;
+      webhookId = webhook.id;
+      expect(webhook.signingSecret).toMatch(/^whsec_/);
+
+      const ping = await waitFor('webhook.ping');
+      expect(JSON.parse(ping.body).data).toEqual({ webhookId, workspaceId });
+
+      const task = await gql(
+        `mutation T($input: CreateTaskInput!) { createTask(input: $input) { id displayId } }`,
+        authToken,
+        { operationName: 'T', variables: { input: { workspaceId, title: 'Webhook me' } } },
+      );
+      const { id: taskId, displayId } = (
+        task.body.data as { createTask: { id: string; displayId: string } }
+      ).createTask;
+      const changed = await waitFor('task.changed');
+      const payload = JSON.parse(changed.body);
+      expect(payload.data).toMatchObject({ id: taskId, displayId, workspaceId, status: 'TODO' });
+      expect(payload.data.title).toBeUndefined();
+      expect(changed.headers['webhook-signature']).toBe(
+        signPayload(
+          webhook.signingSecret,
+          changed.headers['webhook-id'],
+          Number(changed.headers['webhook-timestamp']),
+          changed.body,
+        ),
+      );
+
+      await gql(
+        `mutation A($input: AddCommentInput!) { addComment(input: $input) { id } }`,
+        authToken,
+        { operationName: 'A', variables: { input: { taskId, body: 'hello' } } },
+      );
+      const comment = JSON.parse((await waitFor('comment.added')).body);
+      expect(comment.data).toMatchObject({ taskId, workspaceId });
+      expect(comment.data.body).toBeUndefined();
+
+      // Another member can't see the webhook, and only its creator reads the secret.
+      const otherLogin = await gql(
+        `mutation L { login(email: "other@orca.local", password: "test-password") { token } }`,
+        undefined,
+        { operationName: 'L' },
+      );
+      const otherToken = (otherLogin.body.data as { login: { token: string } }).login.token;
+      const otherView = await gql(`query W($id: ID!) { webhook(id: $id) { id } }`, otherToken, {
+        operationName: 'W',
+        variables: { id: webhookId },
+      });
+      expect((otherView.body.data as { webhook: unknown }).webhook).toBeNull();
+
+      // The receiver answered each one, so every delivery is recorded as sent.
+      const deliveries = async () => {
+        const res = await gql(
+          `query W($id: ID!) { webhook(id: $id) { deliveries { eventType status } } }`,
+          authToken,
+          { operationName: 'W', variables: { id: webhookId } },
+        );
+        return (
+          res.body.data as { webhook: { deliveries: Array<{ eventType: string; status: string }> } }
+        ).webhook.deliveries;
+      };
+      let recorded = await deliveries();
+      for (let i = 0; i < 50 && recorded.some((d) => d.status !== 'SUCCEEDED'); i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        recorded = await deliveries();
+      }
+      // The comment also sends its task's task.changed.
+      expect(recorded.map((d) => d.eventType).sort()).toEqual([
+        'comment.added',
+        'task.changed',
+        'task.changed',
+        'webhook.ping',
+      ]);
+      expect(recorded.every((d) => d.status === 'SUCCEEDED')).toBe(true);
+    } finally {
+      if (webhookId) {
+        await gql(`mutation D($id: ID!) { deleteWebhook(id: $id) }`, authToken, {
+          operationName: 'D',
+          variables: { id: webhookId },
+        });
+      }
+      receiver.close();
+    }
+  }, 30_000);
 
   it('lists workspaces', async () => {
     const { body } = await gql('{ workspaces { id name slug } }', authToken);
@@ -1397,8 +1529,19 @@ describe('server integration', () => {
         'FORBIDDEN',
       );
       expect((await answer(otherToken, {})).errors?.[0]?.message).toBe(
-        'Choose an option or give an answer',
+        'Choose an option, or set noneOfTheOptions and give an answer',
       );
+      // Words alone don't say which option they mean.
+      expect((await answer(otherToken, { answer: 'Probably' })).errors?.[0]?.message).toBe(
+        'Choose the option your answer means, or set noneOfTheOptions if none fits',
+      );
+      expect((await answer(otherToken, { noneOfTheOptions: true })).errors?.[0]?.message).toBe(
+        'Say in the answer why none of the options fits',
+      );
+      expect(
+        (await answer(otherToken, { chosenOption: 'A', noneOfTheOptions: true, answer: 'x' }))
+          .errors?.[0]?.message,
+      ).toBe('Choose an option or set noneOfTheOptions, not both');
       expect((await answer(otherToken, { chosenOption: 'C' })).errors?.[0]?.message).toBe(
         'chosenOption must be one of the option keys: A, B',
       );
@@ -1422,19 +1565,87 @@ describe('server integration', () => {
         'Only an open decision can be answered; this one is ANSWERED',
       );
 
-      // Reopening clears the answer; the activity keeps it.
-      const reopened = await run<{ reopenDecision: DecisionData }>(
-        authToken,
-        `mutation Op($id: ID!) { reopenDecision(id: $id) { ${fields} } }`,
-        { id: decision.id },
+      // Only the member who filed it acknowledges the answer, once.
+      const ackFields = 'acknowledgedAt acknowledgedBy { id }';
+      const acknowledge = (token: string, id: string) =>
+        run<{ acknowledgeDecision: { acknowledgedAt: string; acknowledgedBy: { id: string } } }>(
+          token,
+          `mutation Op($id: ID!) { acknowledgeDecision(id: $id) { ${ackFields} } }`,
+          { id },
+        );
+      const acknowledged = async (value: boolean) =>
+        (
+          await run<{ decisions: Array<{ id: string }> }>(
+            authToken,
+            `query Op($w: ID!, $filter: DecisionFilter) { decisions(workspaceId: $w, status: null, filter: $filter) { id } }`,
+            { w: roomId, filter: { acknowledged: value } },
+          )
+        ).data!.decisions.map((d) => d.id);
+      expect(await acknowledged(false)).toContain(decision.id);
+      expect((await acknowledge(otherToken, decision.id)).errors?.[0]?.extensions?.code).toBe(
+        'FORBIDDEN',
       );
+      expect((await acknowledge(authToken, theirs.id)).errors?.[0]?.extensions?.code).toBe(
+        'FORBIDDEN',
+      );
+      const firstAck = (await acknowledge(authToken, decision.id)).data!.acknowledgeDecision;
+      expect(firstAck.acknowledgedBy).toEqual({ id: meId });
+      expect(
+        (await acknowledge(authToken, decision.id)).data!.acknowledgeDecision.acknowledgedAt,
+      ).toBe(firstAck.acknowledgedAt);
+      expect(await acknowledged(false)).not.toContain(decision.id);
+      expect(await acknowledged(true)).toEqual([decision.id]);
+
+      // Reopening clears the answer and its acknowledgement, and keeps the
+      // answer as an earlier answer and in the activity.
+      const historyFields = `${fields} ${ackFields} earlierAnswers {
+        chosenOption chosenOptionTitle answer noneOfTheOptions answeredBy { id } answeredAt
+        reopenedBy { id } }`;
+      const reopen = (id: string) =>
+        run<{
+          reopenDecision: DecisionData & {
+            acknowledgedAt: string | null;
+            earlierAnswers: Array<Record<string, unknown>>;
+          };
+        }>(authToken, `mutation Op($id: ID!) { reopenDecision(id: $id) { ${historyFields} } }`, {
+          id,
+        });
+      const reopened = await reopen(decision.id);
       expect(reopened.data!.reopenDecision).toMatchObject({
         status: 'OPEN',
         chosenOption: null,
         answer: null,
         answeredBy: null,
         answeredAt: null,
+        acknowledgedAt: null,
+        earlierAnswers: [
+          {
+            chosenOption: 'A',
+            chosenOptionTitle: expect.any(String),
+            answer: 'Ship it',
+            noneOfTheOptions: false,
+            answeredBy: { id: otherId },
+            answeredAt: answered.data!.answerDecision.answeredAt,
+            reopenedBy: { id: meId },
+          },
+        ],
       });
+      expect((await acknowledge(authToken, decision.id)).errors?.[0]?.message).toBe(
+        'Only an answered decision can be acknowledged; this one is OPEN',
+      );
+      // A second answer, saying none of the options fits, joins the history newest first.
+      const none = await answer(otherToken, { noneOfTheOptions: true, answer: 'Neither, wait' });
+      expect(none.data!.answerDecision).toMatchObject({
+        chosenOption: null,
+        answer: 'Neither, wait',
+      });
+      const reopenedAgain = (await reopen(decision.id)).data!.reopenDecision;
+      expect(reopenedAgain.earlierAnswers.map((a) => [a.chosenOption, a.noneOfTheOptions])).toEqual(
+        [
+          [null, true],
+          ['A', false],
+        ],
+      );
       // Audit events are written after the response, so wait for the last one.
       await expect
         .poll(async () => {
@@ -1878,6 +2089,38 @@ describe('server integration', () => {
       },
     ]);
     await callTool('cancel_decision', { id: decision.id });
+
+    // update_task returns only what it changed, and get_task only the fields asked for.
+    const text = async (res: Response) =>
+      ((await res.json()) as { result: { content: Array<{ text: string }> } }).result.content[0]
+        .text;
+    const updated = JSON.parse(
+      await text(
+        await callTool('update_task', {
+          id: task.id,
+          status: 'IN_PROGRESS',
+          descriptionAppend: 'Started.',
+        }),
+      ),
+    ) as { displayId: string; updatedAt: string; descriptionLength: number };
+    expect(Object.keys(updated).sort()).toEqual([
+      'descriptionLength',
+      'displayId',
+      'id',
+      'isExternal',
+      'status',
+      'updatedAt',
+    ]);
+    expect(updated.descriptionLength).toBeGreaterThanOrEqual('Started.'.length);
+    expect(
+      JSON.parse(await text(await callTool('get_task', { id: task.id, fields: ['status'] }))),
+    ).toEqual({
+      id: task.id,
+      displayId: updated.displayId,
+      isExternal: false,
+      updatedAt: updated.updatedAt,
+      status: 'IN_PROGRESS',
+    });
 
     // A user outside the workspace must not be able to read the task
     const otherLogin = await gql(

@@ -664,6 +664,43 @@ type Query {
     after: ID
     filter: DecisionFilter
   ): [Decision!]!
+  """
+  Webhooks in a workspace, newest first: your own, or every member's for a workspace owner.
+  See docs/webhooks.md.
+  """
+  webhooks(workspaceId: ID!): [Webhook!]!
+  "One webhook you created, or any in a workspace you own. Null when you can't see it."
+  webhook(id: ID!): Webhook
+  """
+  A workspace's changes after a cursor, oldest first: the change feed, for agents and
+  scripts that poll instead of receiving webhooks. Call it once without after to get the
+  current cursor, then pass the cursor each answer returns. One call answers "anything new?"
+  however many items you watch, and nothing that happens between calls is skipped. Events
+  are kept for a week. See docs/changes.md.
+  """
+  changes(
+    workspaceId: ID!
+    "The cursor from your last call. Leave it out to get the current cursor and no events."
+    after: String
+    "Only these events: the same names webhooks subscribe to. All of them when left out."
+    events: [WebhookEventType!]
+    """
+    Only events about these tasks (IDs or display IDs such as ORCA-42): the task's own
+    events and comments on it. With projectIds or decisionIds, events about any of them.
+    Poll with IDs: a display ID names nothing once its task is deleted or the workspace's
+    slug changes, and then gets BAD_USER_INPUT.
+    """
+    taskIds: [ID!]
+    "Only events about these projects: the project, the tasks in it, and comments on it."
+    projectIds: [ID!]
+    """
+    Only events about these decisions (IDs or display IDs such as ORCA-D3), and comments on
+    them. Poll with IDs: a display ID names nothing once the workspace's slug changes.
+    """
+    decisionIds: [ID!]
+    "At most this many events (default 50, up to 200). hasMore says when more matched."
+    first: Int
+  ): ChangeFeed!
 }
 
 type Mutation {
@@ -719,10 +756,32 @@ type Mutation {
   answerDecision(id: ID!, input: AnswerDecisionInput!): Decision!
   "Withdraws an open decision that no longer needs an answer."
   cancelDecision(id: ID!): Decision!
-  "Opens an answered or cancelled decision again and clears its answer."
+  "Opens an answered or cancelled decision again. Its answer moves to `earlierAnswers`, so it stays visible, and its acknowledgement is cleared."
   reopenDecision(id: ID!): Decision!
+  "Marks an answered decision's answer as read. Only the member who filed it can, as its asker. Doing it again changes nothing."
+  acknowledgeDecision(id: ID!): Decision!
   "Adds a comment to a task, project or decision in a workspace you belong to."
   addComment(input: AddCommentInput!): Comment!
+  """
+  Registers a webhook that Orca calls when the chosen events happen in the workspace. Select
+  signingSecret to get the secret that receivers verify requests with. Sends a webhook.ping
+  first. A workspace has at most 25 webhooks.
+  """
+  createWebhook(input: CreateWebhookInput!): Webhook!
+  """
+  Changes a webhook you created. A new URL gets a webhook.ping. Setting enabled to true
+  turns a disabled webhook back on.
+  """
+  updateWebhook(id: ID!, input: UpdateWebhookInput!): Webhook!
+  "Deletes a webhook and its delivery records. Its creator or a workspace owner can."
+  deleteWebhook(id: ID!): Boolean!
+  """
+  Gives a webhook you created a new signing secret. For 24 hours Orca signs with both the new
+  and the old secret, so a receiver can switch without missing a delivery.
+  """
+  rotateWebhookSecret(id: ID!): Webhook!
+  "Queues a webhook.ping to a webhook you created, to test the receiver."
+  pingWebhook(id: ID!): WebhookDelivery!
 }
 
 type Subscription {
@@ -792,8 +851,15 @@ type Decision {
   chosenOption: String
   "The decider's answer in their own words."
   answer: String
+  "True when the decider said none of the options fits, and answered in words."
+  noneOfTheOptions: Boolean!
   answeredBy: User
   answeredAt: DateTime
+  "When the member who filed it marked the answer as read. Reopening clears it."
+  acknowledgedAt: DateTime
+  acknowledgedBy: User
+  "Answers it had before it was reopened, newest first."
+  earlierAnswers: [DecisionAnswer!]!
   blockedTasks: [Task!]!
   activity(first: Int = 20, after: String): AuditEventConnection!
   "Its comments, newest first: at most `first` (50 by default, 200 at most), only those added after `since` when given."
@@ -801,6 +867,20 @@ type Decision {
   createdAt: DateTime!
   "When it last changed. Comments don't change it."
   updatedAt: DateTime!
+}
+
+"An answer a decision had before someone reopened it."
+type DecisionAnswer {
+  id: ID!
+  chosenOption: String
+  "The chosen option's title when it was answered. A reopened decision's options can change, so its key may now name another option."
+  chosenOptionTitle: String
+  answer: String
+  noneOfTheOptions: Boolean!
+  answeredBy: User
+  answeredAt: DateTime!
+  reopenedBy: User
+  reopenedAt: DateTime!
 }
 
 "Narrows a list of decisions. Every field given must match."
@@ -813,6 +893,8 @@ input DecisionFilter {
   answeredSince: DateTime
   "Only decisions that block this task, by its ID or display ID such as ORCA-12."
   blockedTaskId: ID
+  "Only answered decisions whose answer the asker has (true) or hasn't (false) marked as read."
+  acknowledged: Boolean
 }
 
 input DecisionOptionInput {
@@ -853,8 +935,140 @@ input UpdateDecisionInput {
 }
 
 input AnswerDecisionInput {
-  "The key of the chosen option. Required when the decision has options, unless an answer is given."
+  "The key of the chosen option. A decision with options needs this or `noneOfTheOptions`."
   chosenOption: String
-  "The answer in words. Required when no option is chosen."
+  "The answer in words, or a note on the chosen option. Required when no option is chosen."
   answer: String
+  "Set when none of the decision's options fits. Needs an answer, and no `chosenOption`."
+  noneOfTheOptions: Boolean
+}
+
+"An event a webhook can subscribe to. On the wire each has a dotted name, such as task.changed."
+enum WebhookEventType {
+  "task.changed: a task was created, changed, archived, or got a comment or link."
+  TASK_CHANGED
+  "task.deleted: a task was deleted for good."
+  TASK_DELETED
+  "project.changed: a project was created, changed, archived or got a comment."
+  PROJECT_CHANGED
+  "initiative.changed: an initiative was created, changed or archived."
+  INITIATIVE_CHANGED
+  "decision.changed: a decision was filed, changed, answered, acknowledged, cancelled or reopened, or got a comment."
+  DECISION_CHANGED
+  "comment.added: a comment was added to a task, project or decision."
+  COMMENT_ADDED
+}
+
+enum WebhookDeliveryStatus {
+  "Waiting for its first attempt or a retry."
+  PENDING
+  "The receiver answered with a 2xx status."
+  SUCCEEDED
+  "Every attempt failed, or the webhook was disabled."
+  FAILED
+}
+
+"An answer from the change feed (Query.changes)."
+type ChangeFeed {
+  "The events after your cursor that match, oldest first."
+  events: [ChangeEvent!]!
+  """
+  Pass this as after next time. It moves past events your filters skipped, so the next call
+  doesn't read them again.
+  """
+  cursor: String!
+  "More events matched than first allowed. Call again with cursor straight away."
+  hasMore: Boolean!
+  """
+  Events after your cursor were deleted (after a week) before you read them. Read the items
+  you watch again rather than trusting the events alone.
+  """
+  missedEvents: Boolean!
+}
+
+"One change in a workspace's change feed."
+type ChangeEvent {
+  "This event's place in the feed. Passing it as after returns the events after this one."
+  cursor: String!
+  event: WebhookEventType!
+  "When the change was recorded."
+  occurredAt: DateTime!
+  "The task the change is about: a task's own event, or a comment on it."
+  taskId: ID
+  "The project: a project's own event, an event about one of its tasks, or a comment on it."
+  projectId: ID
+  "The decision: a decision's own event, or a comment on it."
+  decisionId: ID
+  """
+  The event's data as JSON: the same ids and state a webhook's data holds (docs/webhooks.md),
+  never titles, descriptions or comment bodies.
+  """
+  data: String!
+}
+
+"""
+An HTTPS endpoint that Orca calls when something changes in a workspace, so an agent doesn't
+have to poll. Requests are signed to the Standard Webhooks spec (docs/webhooks.md).
+"""
+type Webhook {
+  id: ID!
+  workspaceId: ID!
+  url: String!
+  description: String
+  events: [WebhookEventType!]!
+  createdBy: User!
+  "Set when Orca stopped calling the webhook. disabledReason says why."
+  disabledAt: DateTime
+  disabledReason: String
+  "When the receiver last answered with a 2xx status."
+  lastSuccessAt: DateTime
+  "When Orca first gave up on a delivery, after all its retries, with no success since. If it gives up on another 3 days or more later, the webhook is disabled."
+  failingSince: DateTime
+  """
+  The current signing secret (whsec_...). Only the webhook's creator can read it; for anyone
+  else it is null.
+  """
+  signingSecret: String
+  "Recent deliveries, newest first: at most `first` (20 by default, 100 at most), kept 7 days."
+  deliveries(first: Int = 20, status: WebhookDeliveryStatus): [WebhookDelivery!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+"One event sent, or to be sent, to a webhook."
+type WebhookDelivery {
+  "Also the webhook-id header, which stays the same across retries."
+  id: ID!
+  "The event's wire name, such as task.changed or webhook.ping."
+  eventType: String!
+  status: WebhookDeliveryStatus!
+  attempts: Int!
+  "When Orca tries again, while the delivery is pending."
+  nextAttemptAt: DateTime!
+  lastAttemptAt: DateTime
+  "The HTTP status of the last attempt, if the receiver answered."
+  responseStatus: Int
+  "Why the last attempt failed."
+  lastError: String
+  "The exact JSON body Orca sends."
+  payload: String!
+  createdAt: DateTime!
+  deliveredAt: DateTime
+}
+
+input CreateWebhookInput {
+  workspaceId: ID!
+  "An https URL on a public host. Private, internal and reserved addresses are refused."
+  url: String!
+  events: [WebhookEventType!]!
+  "What the webhook is for, up to 200 characters."
+  description: String
+}
+
+input UpdateWebhookInput {
+  url: String
+  events: [WebhookEventType!]
+  description: String
+  "false stops deliveries; true turns the webhook back on and clears its failures."
+  enabled: Boolean
 }

@@ -25,7 +25,12 @@ const config: CodegenConfig = {
           ApiKey: './prisma/client.js#ApiKey as ApiKeyModel',
           TaskAttachment: './prisma/client.js#TaskAttachment as TaskAttachmentModel',
           Decision: './prisma/client.js#Decision as DecisionModel',
+          DecisionAnswer: './prisma/client.js#DecisionAnswer as DecisionAnswerModel',
           Comment: './prisma/client.js#Comment as CommentModel',
+          Webhook: './prisma/client.js#OutgoingWebhook as OutgoingWebhookModel',
+          ChangeEvent: './prisma/client.js#ChangeEvent as ChangeEventModel',
+          WebhookDelivery:
+            './prisma/client.js#OutgoingWebhookDelivery as OutgoingWebhookDeliveryModel',
           TaskRelationship:
             '../schema/task-relationship.js#TaskRelationshipParent as TaskRelationshipParent',
         },
@@ -42,6 +47,8 @@ const config: CodegenConfig = {
           ApiKeyScope: './prisma/client.js#ApiKeyScope',
           DecisionStatus: './prisma/client.js#DecisionStatus',
           DecisionAskerType: './prisma/client.js#DecisionAskerType',
+          WebhookEventType: './prisma/client.js#WebhookEventType',
+          WebhookDeliveryStatus: './prisma/client.js#WebhookDeliveryStatus',
         },
         useIndexSignature: true,
       },

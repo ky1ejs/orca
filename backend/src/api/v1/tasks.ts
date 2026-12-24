@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '../../__generated__/prisma/client.js';
 import type { PubSubLike } from '../../context.js';
+import { writeChange } from '../../changes.js';
 import { recordAuditEvent } from '../../audit/record-event.js';
 import { allocateTaskNumber } from '../../db/task-number.js';
 import { attachmentStorageKey, getAttachmentStorage } from '../../attachments/storage.js';
@@ -234,7 +235,7 @@ async function createTask(
     for (const attachment of stored) {
       await storage!.put(attachment.storageKey, attachment.file, attachment.mimeType);
     }
-    task = await prisma.$transaction(async (tx) => {
+    task = await writeChange({ prisma, pubsub }, 'taskChanged', async (tx) => {
       if (externalUserRef) {
         // Serializes with the purge: either the purge finds this task, or
         // this transaction finds the purge's record and refuses.
@@ -297,7 +298,6 @@ async function createTask(
     throw error;
   }
 
-  pubsub.publish('taskChanged', task);
   await recordAuditEvent(prisma, {
     entityType: 'TASK',
     entityId: task.id,

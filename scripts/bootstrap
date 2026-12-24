@@ -71,6 +71,10 @@ if ! grep -q '^JWT_SECRET=' "$BACKEND_ENV" 2>/dev/null; then
   echo "JWT_SECRET=${JWT_SECRET}" >> "$BACKEND_ENV"
 fi
 
+if ! grep -q '^WEBHOOK_SIGNING_KEY=' "$BACKEND_ENV" 2>/dev/null; then
+  echo "WEBHOOK_SIGNING_KEY=$(openssl rand -base64 32)" >> "$BACKEND_ENV"
+fi
+
 echo "Environment files generated."
 
 # ─── Package-specific bootstrap ──────────────────────────────────────

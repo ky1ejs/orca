@@ -5,6 +5,7 @@ import {
   graphqlRequest,
   resolveToken,
   toolError,
+  toolJson,
   toolSuccess,
   flagExternalTasks,
 } from './helpers.js';
@@ -61,9 +62,7 @@ export function registerRelationshipTools(server: McpServer, deps: McpToolsDeps)
           );
         }
 
-        return toolSuccess(
-          JSON.stringify(flagExternalTasks(json.data.createTaskRelationship), null, 2),
-        );
+        return toolJson(flagExternalTasks(json.data.createTaskRelationship));
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }
@@ -138,7 +137,7 @@ export function registerRelationshipTools(server: McpServer, deps: McpToolsDeps)
           );
         }
 
-        return toolSuccess(JSON.stringify(flagExternalTasks(json.data.task), null, 2));
+        return toolJson(flagExternalTasks(json.data.task));
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }
@@ -184,7 +183,7 @@ export function registerRelationshipTools(server: McpServer, deps: McpToolsDeps)
           return toolError(`Failed to list sub-tasks: ${JSON.stringify(json.errors ?? 'no data')}`);
         }
 
-        return toolSuccess(JSON.stringify(flagExternalTasks(json.data.task), null, 2));
+        return toolJson(flagExternalTasks(json.data.task));
       } catch (err) {
         return toolError(`Failed to reach Orca backend: ${err}`);
       }

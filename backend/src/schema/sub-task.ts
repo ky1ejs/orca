@@ -1,6 +1,7 @@
 import { GraphQLError } from 'graphql';
 import type { Prisma, Task } from '../__generated__/prisma/client.js';
 import type { TaskResolvers } from '../__generated__/graphql.js';
+import { writeChanges, type EmitChange } from '../changes.js';
 import type { ServerContext } from '../context.js';
 import { recordAuditEvent } from '../audit/record-event.js';
 
@@ -111,20 +112,30 @@ export function parentAuditChange(oldParent: Task | null, newParent: Task | null
 }
 
 /**
- * Records a move on the task's old and new parents, and publishes them so
- * clients refresh their sub-task lists. The task's own change goes in the
- * caller's audit event (see parentAuditChange).
+ * Announces a move on the task's old and new parents, inside the move's
+ * writeChanges, so clients refresh their sub-task lists.
+ */
+export function emitMoveOnParents(
+  emit: EmitChange,
+  move: { oldParent: Task | null; newParent: Task | null },
+): void {
+  if (move.oldParent) emit('taskChanged', move.oldParent);
+  if (move.newParent) emit('taskChanged', move.newParent);
+}
+
+/**
+ * Records a move on the task's old and new parents. The task's own change
+ * goes in the caller's audit event (see parentAuditChange).
  */
 export function recordMoveOnParents(
-  context: Pick<ServerContext, 'prisma' | 'pubsub'>,
+  prisma: ServerContext['prisma'],
   move: { task: Task; oldParent: Task | null; newParent: Task | null },
   actor: Actor,
 ): void {
   const { task, oldParent, newParent } = move;
   const base = { entityType: 'TASK' as const, action: 'UPDATED' as const, ...actor };
   if (oldParent) {
-    context.pubsub.publish('taskChanged', oldParent);
-    recordAuditEvent(context.prisma, {
+    recordAuditEvent(prisma, {
       ...base,
       entityId: oldParent.id,
       workspaceId: oldParent.workspaceId,
@@ -132,8 +143,7 @@ export function recordMoveOnParents(
     });
   }
   if (newParent) {
-    context.pubsub.publish('taskChanged', newParent);
-    recordAuditEvent(context.prisma, {
+    recordAuditEvent(prisma, {
       ...base,
       entityId: newParent.id,
       workspaceId: newParent.workspaceId,
@@ -144,14 +154,15 @@ export function recordMoveOnParents(
 
 /**
  * Archives a task and makes its sub-tasks top-level, in one transaction under
- * the workspace lock. Returns the archived task, its parent (whose sub-task
- * list loses it), and the detached sub-tasks.
+ * the workspace lock, and announces the task, its parent (whose sub-task list
+ * loses it) and the detached sub-tasks. Returns the archived task, its parent
+ * and the detached sub-tasks.
  */
 export function archiveTaskDetachingSubTasks(
-  prisma: ServerContext['prisma'],
+  context: Pick<ServerContext, 'prisma' | 'pubsub'>,
   task: Task,
 ): Promise<{ task: Task; parent: Task | null; detached: Task[] }> {
-  return prisma.$transaction(async (tx) => {
+  return writeChanges(context, async (tx, emit) => {
     await lockWorkspaceForParentChange(tx, task.workspaceId);
     const { parent } = await tx.task.findUniqueOrThrow({
       where: { id: task.id },
@@ -165,27 +176,29 @@ export function archiveTaskDetachingSubTasks(
       where: { parentId: task.id },
       data: { parentId: null },
     });
+    emit('taskChanged', archived);
+    emitMoveOnParents(emit, { oldParent: parent, newParent: null });
+    for (const child of detached) emit('taskChanged', child);
     return { task: archived, parent, detached };
   });
 }
 
-/** Publishes and audits the sub-tasks that archiveTaskDetachingSubTasks detached. */
+/** Audits the sub-tasks that archiveTaskDetachingSubTasks detached. */
 export function recordSubTasksDetached(
-  context: Pick<ServerContext, 'prisma' | 'pubsub'>,
+  prisma: ServerContext['prisma'],
   parent: Task,
   detached: Task[],
   actor: Actor,
 ): void {
   const base = { entityType: 'TASK' as const, action: 'UPDATED' as const, ...actor };
   for (const child of detached) {
-    context.pubsub.publish('taskChanged', child);
-    recordAuditEvent(context.prisma, {
+    recordAuditEvent(prisma, {
       ...base,
       entityId: child.id,
       workspaceId: child.workspaceId,
       changes: [parentAuditChange(parent, null)],
     });
-    recordAuditEvent(context.prisma, {
+    recordAuditEvent(prisma, {
       ...base,
       entityId: parent.id,
       workspaceId: parent.workspaceId,

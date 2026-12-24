@@ -30,6 +30,9 @@ import {
   createPublicApiHandler,
 } from './api/v1/handler.js';
 import { sweepStaleIdempotencyKeys } from './api/v1/idempotency-sweep.js';
+import { webhookConfigFromEnv } from './outgoing-webhooks/config.js';
+import { startOutgoingWebhooks } from './outgoing-webhooks/start.js';
+import { pruneChangeEvents } from './change-feed/read.js';
 
 assertPublicUrlConfigured();
 
@@ -234,6 +237,16 @@ function pruneOAuth() {
 pruneOAuth();
 setInterval(pruneOAuth, PRUNE_INTERVAL_MS).unref();
 
+function pruneChangeFeed() {
+  pruneChangeEvents(prisma)
+    .then((count) => {
+      if (count > 0) console.log(`Pruned ${count} change feed events older than a week`);
+    })
+    .catch((err) => console.error('change feed: prune failed', err));
+}
+pruneChangeFeed();
+setInterval(pruneChangeFeed, PRUNE_INTERVAL_MS).unref();
+
 const IDEMPOTENCY_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 function sweepIdempotencyKeys() {
@@ -276,6 +289,18 @@ if (mailer) {
   console.log('Notification emails: on');
 } else {
   console.log('Notification emails are off; set RESEND_API_KEY and EMAIL_FROM to turn them on');
+}
+
+const webhookConfig = webhookConfigFromEnv();
+if (webhookConfig) {
+  startOutgoingWebhooks(prisma, webhookConfig);
+  console.log(
+    webhookConfig.allowPrivateUrls
+      ? 'Outgoing webhooks: on, private URLs allowed (development only)'
+      : 'Outgoing webhooks: on',
+  );
+} else {
+  console.log('Outgoing webhooks are off; set WEBHOOK_SIGNING_KEY to turn them on');
 }
 
 export { server };

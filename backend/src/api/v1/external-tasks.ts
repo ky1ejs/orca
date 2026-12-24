@@ -1,8 +1,12 @@
 import type { PrismaClient } from '../../__generated__/prisma/client.js';
 import type { PubSubLike } from '../../context.js';
+import { writeChanges } from '../../changes.js';
 import { getAttachmentStorage } from '../../attachments/storage.js';
 import { apiError, authenticateApiRequest, jsonResponse } from './http.js';
 import { lockExternalUser } from './external-user-lock.js';
+
+/** Tasks deleted per transaction in a purge. */
+const PURGE_CHUNK = 500;
 
 const EXTERNAL_USER_REF = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -21,7 +25,7 @@ export async function handlePurgeExternalTasks(
   url: URL,
   deps: { prisma: PrismaClient; pubsub: PubSubLike },
 ): Promise<Response> {
-  const { prisma, pubsub } = deps;
+  const { prisma } = deps;
   const caller = await authenticateApiRequest(request, prisma, ['TASKS_DELETE_EXTERNAL']);
   if (caller instanceof Response) return caller;
   const workspaceId = caller.workspace.id;
@@ -54,6 +58,7 @@ export async function handlePurgeExternalTasks(
         sourceRelationships: { select: { targetTaskId: true } },
         targetRelationships: { select: { sourceTaskId: true } },
         parentId: true,
+        projectId: true,
         subTasks: { select: { id: true } },
       },
     });
@@ -72,31 +77,41 @@ export async function handlePurgeExternalTasks(
     await storage.delete(storageKeys);
   }
 
-  const taskIds = tasks.map((task) => task.id);
-  await prisma.$transaction([
-    prisma.auditEvent.deleteMany({ where: { entityType: 'TASK', entityId: { in: taskIds } } }),
-    // Attachments, relationships and pull request links cascade; idempotency
-    // keys stay, without their task, so a retried create gets 410.
-    prisma.task.deleteMany({ where: { id: { in: taskIds } } }),
-  ]);
-
-  // Open apps drop the deleted tasks and refresh tasks that linked to them,
-  // their parents, and their sub-tasks (now top-level through ON DELETE SET NULL).
-  for (const id of taskIds) pubsub.publish('taskDeleted', { id, workspaceId });
-  const purged = new Set(taskIds);
-  const relatedIds = new Set(
-    tasks
-      .flatMap((t) => [
-        ...t.sourceRelationships.map((r) => r.targetTaskId),
-        ...t.targetRelationships.map((r) => r.sourceTaskId),
-        ...t.subTasks.map((s) => s.id),
-        ...(t.parentId ? [t.parentId] : []),
-      ])
-      .filter((id) => !purged.has(id)),
-  );
-  if (relatedIds.size > 0) {
-    const related = await prisma.task.findMany({ where: { id: { in: [...relatedIds] } } });
-    for (const task of related) pubsub.publish('taskChanged', task);
+  const purged = new Set(tasks.map((task) => task.id));
+  // In chunks, so a big purge stays inside one transaction's time limit even
+  // with a webhook row per task per webhook. A purge that stops part way is
+  // finished by a retry, which finds the tasks that are left.
+  for (let i = 0; i < tasks.length; i += PURGE_CHUNK) {
+    const chunk = tasks.slice(i, i + PURGE_CHUNK);
+    const chunkIds = chunk.map((task) => task.id);
+    // Tasks that linked to these, their parents and their sub-tasks (now
+    // top-level through ON DELETE SET NULL), which open apps and webhooks refresh.
+    const relatedIds = [
+      ...new Set(
+        chunk
+          .flatMap((t) => [
+            ...t.sourceRelationships.map((r) => r.targetTaskId),
+            ...t.targetRelationships.map((r) => r.sourceTaskId),
+            ...t.subTasks.map((s) => s.id),
+            ...(t.parentId ? [t.parentId] : []),
+          ])
+          .filter((id) => !purged.has(id)),
+      ),
+    ];
+    await writeChanges(deps, async (tx, emit) => {
+      await tx.auditEvent.deleteMany({
+        where: { entityType: 'TASK', entityId: { in: chunkIds } },
+      });
+      // Attachments, relationships and pull request links cascade; idempotency
+      // keys stay, without their task, so a retried create gets 410.
+      await tx.task.deleteMany({ where: { id: { in: chunkIds } } });
+      for (const { id, projectId } of chunk) emit('taskDeleted', { id, workspaceId, projectId });
+      if (relatedIds.length > 0) {
+        for (const task of await tx.task.findMany({ where: { id: { in: relatedIds } } })) {
+          emit('taskChanged', task);
+        }
+      }
+    });
   }
 
   const displayIds = tasks.map((t) => t.displayId);
@@ -105,5 +120,5 @@ export async function handlePurgeExternalTasks(
   console.log(
     `public api: purge by api key ${caller.apiKey.id} in workspace ${workspaceId} deleted ${displayIds.length} tasks: ${displayIds.join(', ')}`,
   );
-  return jsonResponse(200, { deletedTaskCount: taskIds.length, deletedTaskDisplayIds: displayIds });
+  return jsonResponse(200, { deletedTaskCount: tasks.length, deletedTaskDisplayIds: displayIds });
 }

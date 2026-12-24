@@ -6,6 +6,7 @@ import type {
   ProjectResolvers,
   TaskResolvers,
 } from '../__generated__/graphql.js';
+import { writeChanges, type EmitChange } from '../changes.js';
 import type { ServerContext } from '../context.js';
 import { requireProjectAccess, requireTaskAccess } from '../auth/workspace.js';
 import { invalidInput } from './errors.js';
@@ -35,6 +36,42 @@ function listComments(
   });
 }
 
+/** The task, project or decision a comment is added to, checked for access. */
+async function commentSubject(
+  context: ServerContext,
+  input: { taskId?: string | null; projectId?: string | null; decisionId?: string | null },
+): Promise<{
+  where: Pick<
+    Prisma.CommentUncheckedCreateInput,
+    'workspaceId' | 'taskId' | 'projectId' | 'decisionId'
+  >;
+  changed: (emit: EmitChange) => void;
+}> {
+  if (input.taskId) {
+    const { task } = await requireTaskAccess(context.prisma, input.taskId, context.userId);
+    return {
+      where: { workspaceId: task.workspaceId, taskId: task.id },
+      changed: (emit) => emit('taskChanged', task),
+    };
+  }
+  if (input.projectId) {
+    const { project } = await requireProjectAccess(context.prisma, input.projectId, context.userId);
+    return {
+      where: { workspaceId: project.workspaceId, projectId: project.id },
+      changed: (emit) => emit('projectChanged', project),
+    };
+  }
+  const { decision } = await requireDecisionAccess(
+    context.prisma,
+    input.decisionId ?? '',
+    context.userId,
+  );
+  return {
+    where: { workspaceId: decision.workspaceId, decisionId: decision.id },
+    changed: (emit) => emit('decisionChanged', decision),
+  };
+}
+
 export const commentResolvers = {
   Mutation: {
     addComment: async (_parent, { input }, context) => {
@@ -52,37 +89,16 @@ export const commentResolvers = {
         throw invalidInput(`authorLabel is longer than ${MAX_AUTHOR_LABEL_LENGTH} characters`);
       }
 
-      const data = { body, authorLabel, authorId: context.userId };
-      if (input.taskId) {
-        const { task } = await requireTaskAccess(context.prisma, input.taskId, context.userId);
-        const comment = await context.prisma.comment.create({
-          data: { ...data, workspaceId: task.workspaceId, taskId: task.id },
+      const subject = await commentSubject(context, input);
+      return writeChanges(context, async (tx, emit) => {
+        const comment = await tx.comment.create({
+          data: { body, authorLabel, authorId: context.userId, ...subject.where },
         });
-        context.pubsub.publish('taskChanged', task);
+        // The subject's changed event goes out too, so its subscribers see the comment.
+        subject.changed(emit);
+        emit('commentAdded', comment);
         return comment;
-      }
-      if (input.projectId) {
-        const { project } = await requireProjectAccess(
-          context.prisma,
-          input.projectId,
-          context.userId,
-        );
-        const comment = await context.prisma.comment.create({
-          data: { ...data, workspaceId: project.workspaceId, projectId: project.id },
-        });
-        context.pubsub.publish('projectChanged', project);
-        return comment;
-      }
-      const { decision } = await requireDecisionAccess(
-        context.prisma,
-        input.decisionId ?? '',
-        context.userId,
-      );
-      const comment = await context.prisma.comment.create({
-        data: { ...data, workspaceId: decision.workspaceId, decisionId: decision.id },
       });
-      context.pubsub.publish('decisionChanged', decision);
-      return comment;
     },
   } satisfies Pick<MutationResolvers, 'addComment'>,
   Comment: {

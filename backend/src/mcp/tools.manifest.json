@@ -1,5 +1,20 @@
 [
   {
+    "name": "acknowledge_decision",
+    "description": "Mark an answered decision's answer as read, once you have acted on it. Only the account that filed the decision can, and the decider sees that it was picked up. list_decisions with acknowledged false lists the answers still to act on. Doing it again changes nothing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The decision ID, or its display ID such as ORCA-D3"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "add_comment",
     "description": "Add a comment to one task, project or decision, such as a log line about what you did, without rewriting its description. Comments can't be edited or deleted, and adding one doesn't change the task's updatedAt. Give exactly one of taskId, projectId and decisionId.",
     "inputSchema": {
@@ -32,7 +47,7 @@
   },
   {
     "name": "answer_decision",
-    "description": "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them.",
+    "description": "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them. A decision with options needs chosenOption, or noneOfTheOptions with an answer; ask the decider which it is rather than guess.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -45,8 +60,12 @@
           "type": "string"
         },
         "answer": {
-          "description": "The answer in the decider's words. Required when no option is chosen.",
+          "description": "The answer in the decider's words, or a note on the chosen option. Required when no option is chosen.",
           "type": "string"
+        },
+        "noneOfTheOptions": {
+          "description": "True when the decider said none of the options fits. Needs an answer.",
+          "type": "boolean"
         }
       },
       "required": ["id"],
@@ -228,7 +247,7 @@
   },
   {
     "name": "create_task",
-    "description": "Create a new task in a workspace.",
+    "description": "Create a new task in a workspace. Returns the new task with its updatedAt, and its description as descriptionLength rather than the text sent.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -279,6 +298,45 @@
         }
       },
       "required": ["workspaceId", "title"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "create_webhook",
+    "description": "Register a webhook so Orca POSTs to your https URL when the chosen events happen in a workspace, instead of you polling. Payloads hold ids and state only; fetch details with the other tools. Orca sends a webhook.ping first. signingSecret (whsec_...) verifies each request to the Standard Webhooks spec; see get_docs topic webhooks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "The workspace ID"
+        },
+        "url": {
+          "type": "string",
+          "description": "An https URL on a public host; private and internal addresses are refused"
+        },
+        "events": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "TASK_CHANGED",
+              "TASK_DELETED",
+              "PROJECT_CHANGED",
+              "INITIATIVE_CHANGED",
+              "DECISION_CHANGED",
+              "COMMENT_ADDED"
+            ]
+          },
+          "description": "Events to receive: TASK_CHANGED, TASK_DELETED, PROJECT_CHANGED, INITIATIVE_CHANGED, DECISION_CHANGED, COMMENT_ADDED"
+        },
+        "description": {
+          "description": "What the webhook is for, up to 200 characters",
+          "type": "string"
+        }
+      },
+      "required": ["workspaceId", "url", "events"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -362,6 +420,21 @@
     }
   },
   {
+    "name": "delete_webhook",
+    "description": "Delete a webhook and its delivery records. Its creator or a workspace owner can. This cannot be undone.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "delete_workspace",
     "description": "Delete a workspace for every member. Owners only, and not your only workspace. Its initiatives, projects, tasks and labels become unreachable and cannot be restored through the API. Pass the current slug as confirmSlug to prove you mean this workspace.",
     "inputSchema": {
@@ -382,7 +455,7 @@
   },
   {
     "name": "get_decision",
-    "description": "Get a decision: its question, options, recommendation, decider, status, answer, blocked tasks and its newest 50 comments (list_comments pages further).",
+    "description": "Get a decision: its question, options, recommendation, decider, status, answer, whether its asker has acknowledged the answer, the answers it had before it was reopened, blocked tasks and its newest 50 comments (list_comments pages further).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -423,9 +496,9 @@
       "type": "object",
       "properties": {
         "topic": {
-          "description": "Specific topic to retrieve. \"worktrees\" = lifecycle and idempotency, \"hooks\" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, \"environment\" = env vars for hooks and agent sessions. Omit to get all topics.",
+          "description": "Specific topic to retrieve. \"worktrees\" = lifecycle and idempotency, \"hooks\" = pre-terminal/bootstrap/teardown setup and deterministic resource isolation, \"environment\" = env vars for hooks and agent sessions, \"webhooks\" = registering webhooks and verifying their requests, \"changes\" = the change feed and polling it from a script. Omit to get all topics.",
           "type": "string",
-          "enum": ["worktrees", "hooks", "environment"]
+          "enum": ["worktrees", "hooks", "environment", "webhooks", "changes"]
         }
       },
       "$schema": "http://json-schema.org/draft-07/schema#"
@@ -448,13 +521,23 @@
   },
   {
     "name": "get_project",
-    "description": "Get a single project by ID, including its tasks.",
+    "description": "Get a single project by ID, including its tasks. Each task comes as list_tasks returns it, with changedAt. Use summary or descriptionTail to keep the tasks' descriptions out of the result.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
           "description": "The project ID"
+        },
+        "summary": {
+          "description": "Leave out each task's description, the largest part of a list. Everything else stays: status, labels, parent, metadata, pull request numbers, updatedAt.",
+          "type": "boolean"
+        },
+        "descriptionTail": {
+          "description": "Return only the last N characters of each description, as descriptionTail with descriptionLength, in place of description. For clients that keep state at the end of a description.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
         }
       },
       "required": ["id"],
@@ -463,7 +546,7 @@
   },
   {
     "name": "get_task",
-    "description": "Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first.",
+    "description": "Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first. To keep the result small, pass fields for only the parts you need, summary for everything but the description, or descriptionTail for only the end of the description.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -478,6 +561,40 @@
         "workspaceId": {
           "description": "Workspace ID (required when using displayId)",
           "type": "string"
+        },
+        "fields": {
+          "description": "Return only these parts of the task, such as [\"status\", \"metadata\"]. id, displayId, isExternal and updatedAt always come back. Leave it out for the whole task.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "title",
+              "description",
+              "status",
+              "priority",
+              "project",
+              "assignee",
+              "labels",
+              "pullRequests",
+              "relationships",
+              "blockingDecisions",
+              "parent",
+              "subTasks",
+              "attachments",
+              "metadata",
+              "createdAt"
+            ]
+          }
+        },
+        "summary": {
+          "description": "Return every part but the description. Can't be given with fields.",
+          "type": "boolean"
+        },
+        "descriptionTail": {
+          "description": "Return only the last N characters of the description, as descriptionTail with descriptionLength, in place of description. For clients that keep state at the end of a description.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
         }
       },
       "$schema": "http://json-schema.org/draft-07/schema#"
@@ -507,6 +624,36 @@
         }
       },
       "required": ["attachmentId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "get_webhook",
+    "description": "Get a webhook with its signing secret (yours only) and recent deliveries, newest first, to see what was sent and why an attempt failed. signingSecret (whsec_...) verifies each request to the Standard Webhooks spec; see get_docs topic webhooks.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        },
+        "deliveries": {
+          "description": "How many recent deliveries to return (default 20, up to 100)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "status": {
+          "description": "Only deliveries with this status",
+          "type": "string",
+          "enum": ["PENDING", "SUCCEEDED", "FAILED"]
+        },
+        "payloads": {
+          "description": "Include the JSON body of each delivery (default false)",
+          "type": "boolean"
+        }
+      },
+      "required": ["id"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -559,6 +706,70 @@
     }
   },
   {
+    "name": "list_changes",
+    "description": "Read a workspace's changes after a cursor, oldest first, to learn what changed since you last looked in one call however many items you watch. Call it without after to get the current cursor, then pass the cursor each reply returns; nothing that happens between calls is skipped. To wait for a change, poll the GraphQL query changes from a script rather than calling this in a loop (get_docs topic changes). Events hold ids and state only, the same data as webhooks; fetch details with the other tools. missedEvents means events were deleted (after a week) before you read them: read the items you watch again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "The workspace ID"
+        },
+        "after": {
+          "description": "The cursor from your last call. Leave it out to get the current cursor.",
+          "type": "string"
+        },
+        "events": {
+          "description": "Only these events: TASK_CHANGED, TASK_DELETED, PROJECT_CHANGED, INITIATIVE_CHANGED, DECISION_CHANGED, COMMENT_ADDED",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "TASK_CHANGED",
+              "TASK_DELETED",
+              "PROJECT_CHANGED",
+              "INITIATIVE_CHANGED",
+              "DECISION_CHANGED",
+              "COMMENT_ADDED"
+            ]
+          }
+        },
+        "taskIds": {
+          "description": "Only events about these tasks (IDs or display IDs such as ORCA-42), comments on them included. With projectIds or decisionIds, events about any of them. To keep polling, pass IDs: a deleted task's display ID names nothing and fails the call.",
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "projectIds": {
+          "description": "Only events about these projects, their tasks and comments",
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "decisionIds": {
+          "description": "Only events about these decisions (IDs or display IDs such as ORCA-D3), comments on them included. To keep polling, pass IDs.",
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limit": {
+          "description": "At most this many events (default 50, up to 200); hasMore says when more matched",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": ["workspaceId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "list_comments",
     "description": "List the comments on one task, project or decision, newest first. Give exactly one of taskId, projectId and decisionId.",
     "inputSchema": {
@@ -592,7 +803,7 @@
   },
   {
     "name": "list_decisions",
-    "description": "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince and blockedTaskId; askerName with answeredSince checks for new answers to your own decisions in one small call. To page, pass the last ID of one page as `after` for the next.",
+    "description": "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince, blockedTaskId and acknowledged; askerName with acknowledged false lists the answers to your own decisions that you haven't acted on yet. To page, pass the last ID of one page as `after` for the next.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -601,7 +812,7 @@
           "type": "string"
         },
         "status": {
-          "description": "Which decisions to list (default OPEN, or ANSWERED with answeredSince)",
+          "description": "Which decisions to list (default OPEN, or ANSWERED with answeredSince or acknowledged)",
           "type": "string",
           "enum": ["OPEN", "ANSWERED", "CANCELLED", "ALL"]
         },
@@ -620,6 +831,10 @@
         "blockedTaskId": {
           "description": "Only decisions that block this task, by ID or display ID such as ORCA-12",
           "type": "string"
+        },
+        "acknowledged": {
+          "description": "Only answered decisions whose answer the asker has (true) or has not (false) acknowledged with acknowledge_decision",
+          "type": "boolean"
         },
         "first": {
           "description": "At most this many, newest first (default 50)",
@@ -782,6 +997,21 @@
     }
   },
   {
+    "name": "list_webhooks",
+    "description": "List a workspace's webhooks: your own, or every member's if you own the workspace.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "description": "The workspace ID"
+        }
+      },
+      "required": ["workspaceId"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "list_workspace_invitations",
     "description": "List a workspace's pending invitations. Owners only: other members get an empty list.",
     "inputSchema": {
@@ -825,6 +1055,21 @@
     }
   },
   {
+    "name": "ping_webhook",
+    "description": "Queue a webhook.ping to a webhook you created, to test the receiver. Check the result with get_webhook.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
     "name": "remove_workspace_member",
     "description": "Remove a member from a workspace, or leave it by passing your own user ID. Removing someone else needs owner role. The last owner can't be removed. Tasks assigned to them keep their assignee.",
     "inputSchema": {
@@ -845,7 +1090,7 @@
   },
   {
     "name": "reopen_decision",
-    "description": "Open an answered or cancelled decision again, for example when the answer was unclear. Its answer is cleared; the decision's activity keeps it.",
+    "description": "Open an answered or cancelled decision again, for example to ask a follow-up question: reopen it, then change its question or background with update_decision, or add a comment. Its answer moves to earlierAnswers, so it stays visible, and its acknowledgement is cleared.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -874,6 +1119,21 @@
         }
       },
       "required": ["id", "accept"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "rotate_webhook_secret",
+    "description": "Give a webhook you created a new signing secret. For 24 hours requests carry signatures from both the new and the old secret, so the receiver can switch over.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        }
+      },
+      "required": ["id"],
       "$schema": "http://json-schema.org/draft-07/schema#"
     }
   },
@@ -1053,7 +1313,7 @@
   },
   {
     "name": "update_initiative",
-    "description": "Update an initiative by ID. All fields are optional — only provided fields are changed.",
+    "description": "Update an initiative by ID. All fields are optional; only the ones given change. Returns the initiative's id and new updatedAt, and only the parts the call changed, with a new description as its descriptionLength. Pass full to get the whole initiative back instead.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1068,6 +1328,10 @@
         "description": {
           "description": "New initiative description",
           "type": "string"
+        },
+        "full": {
+          "description": "Return the whole initiative (name and description) rather than only what changed",
+          "type": "boolean"
         }
       },
       "required": ["id"],
@@ -1099,7 +1363,7 @@
   },
   {
     "name": "update_project",
-    "description": "Update a project by ID. All fields are optional — only provided fields are changed.",
+    "description": "Update a project by ID. All fields are optional; only the ones given change. Returns the project's id and new updatedAt, and only the parts the call changed, with a new or appended description as its descriptionLength. Pass full to get the whole project back instead.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1130,6 +1394,10 @@
         "ifUpdatedAt": {
           "description": "The project's updatedAt from when you read it, as returned by get_project. The update fails with a CONFLICT error, changing nothing, if the project has changed since; read it again and retry.",
           "type": "string"
+        },
+        "full": {
+          "description": "Return the whole project (name, description, default directory, initiative) rather than only what changed",
+          "type": "boolean"
         }
       },
       "required": ["id"],
@@ -1138,7 +1406,7 @@
   },
   {
     "name": "update_task",
-    "description": "Update a task by ID. All fields are optional — only provided fields are changed.",
+    "description": "Update a task by ID. All fields are optional; only the ones given change. Returns the task's id, displayId, isExternal and new updatedAt, and only the parts the call changed: a new or appended description as its descriptionLength, and metadata as just the keys the call named (null for a removed key). Pass full to get the whole task back instead.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1200,6 +1468,53 @@
           "additionalProperties": {
             "type": ["string", "number", "null"]
           }
+        },
+        "full": {
+          "description": "Return the whole task (title, description, status, priority, project, parent, assignee, labels, metadata) rather than only what changed",
+          "type": "boolean"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "update_webhook",
+    "description": "Change a webhook you created: its URL (which gets a webhook.ping), events or description. enabled false stops deliveries; enabled true turns a disabled webhook back on.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The webhook ID"
+        },
+        "url": {
+          "description": "New https URL",
+          "type": "string"
+        },
+        "events": {
+          "description": "Events to receive: TASK_CHANGED, TASK_DELETED, PROJECT_CHANGED, INITIATIVE_CHANGED, DECISION_CHANGED, COMMENT_ADDED",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "TASK_CHANGED",
+              "TASK_DELETED",
+              "PROJECT_CHANGED",
+              "INITIATIVE_CHANGED",
+              "DECISION_CHANGED",
+              "COMMENT_ADDED"
+            ]
+          }
+        },
+        "description": {
+          "description": "New description; empty clears it",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Turn the webhook off (false) or on (true)",
+          "type": "boolean"
         }
       },
       "required": ["id"],

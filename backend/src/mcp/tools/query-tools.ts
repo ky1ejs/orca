@@ -10,36 +10,22 @@ import {
   flagExternalTasks,
   toolError,
   textAttachmentPage,
-  toolSuccess,
+  toolJson,
 } from './helpers.js';
+import {
+  TASK_FIELD_NAMES,
+  TASK_SUMMARY_FIELDS,
+  type TaskField,
+  type TaskListItem,
+  changedAt,
+  presentTasks,
+  taskListSelection,
+  taskSelection,
+  withDescriptionTail,
+} from './task-replies.js';
 
 /** A text attachment's type; get_task_attachment returns it as text, in pages. */
 const TEXT_MIME_TYPE = 'text/plain';
-
-const TASK_LIST_FIELDS = `
-  id displayId title description status priority projectId parentId isExternal
-  assignee { id name }
-  labels { id name color }
-  metadata { key value }
-  pullRequests { number }
-  createdAt updatedAt pullRequestsChangedAt
-`;
-
-const TASK_DETAIL_FIELDS = `
-  id displayId title description status priority projectId
-  project { id name defaultDirectory }
-  assignee { id name }
-  labels { id name color }
-  pullRequests { id number title url status reviewStatus repository headBranch draft }
-  relationships { id displayType relatedTask { id displayId title status isExternal } }
-  blockingDecisions { id displayId question status decider { id name } }
-  parent { id displayId title status isExternal }
-  subTasks { id displayId title status isExternal }
-  isExternal
-  attachments { id filename mimeType byteSize }
-  metadata { key value }
-  createdAt updatedAt
-`;
 
 const TASK_STATUS_ENUM = z
   .enum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED'])
@@ -85,17 +71,6 @@ const UPDATED_SINCE = z
     "Only tasks changed after this time (ISO 8601), such as the latest changedAt of your last read. A task's changedAt is its updatedAt or, if later, when a pull request was last linked to or unlinked from it; comments don't count.",
   );
 
-type TaskListItem = {
-  title: string;
-  description: string | null;
-  projectId: string | null;
-  status: string;
-  labels: Array<{ id: string }>;
-  metadata: Array<{ key: string; value: string }>;
-  updatedAt: string;
-  pullRequestsChangedAt: string | null;
-};
-
 /** The time `updatedSince` names, or an error message. */
 function parseSince(updatedSince: string | undefined): number | string | undefined {
   if (updatedSince === undefined) return undefined;
@@ -103,37 +78,8 @@ function parseSince(updatedSince: string | undefined): number | string | undefin
   return Number.isNaN(time) ? `updatedSince is not a time: ${updatedSince}` : time;
 }
 
-/** When the task last changed, counting pull requests linked or unlinked. */
-function changedAt(task: TaskListItem): string {
-  const { updatedAt, pullRequestsChangedAt } = task;
-  return pullRequestsChangedAt && Date.parse(pullRequestsChangedAt) > Date.parse(updatedAt)
-    ? pullRequestsChangedAt
-    : updatedAt;
-}
-
 function changedSince(task: TaskListItem, since: number | undefined): boolean {
   return since === undefined || Date.parse(changedAt(task)) > since;
-}
-
-/** A list's tasks as returned: without descriptions, or with only their ends, when asked. */
-function presentTasks(
-  tasks: TaskListItem[],
-  { summary, descriptionTail }: { summary?: boolean; descriptionTail?: number },
-) {
-  return flagExternalTasks(
-    tasks.map((item) => {
-      const { description, pullRequestsChangedAt: _, ...rest } = item;
-      const task = { ...rest, changedAt: changedAt(item) };
-      if (descriptionTail !== undefined) {
-        return {
-          ...task,
-          descriptionTail: description?.slice(-descriptionTail) ?? null,
-          descriptionLength: description?.length ?? 0,
-        };
-      }
-      return summary ? task : { ...task, description };
-    }),
-  );
 }
 
 function hasLabels(task: TaskListItem, labelIds: string[] | undefined): boolean {
@@ -154,10 +100,11 @@ async function fetchWorkspaceTasks(
   graphql: GraphqlExecutor,
   workspaceSlug: string,
   errorPrefix: string,
+  selection: string,
 ): Promise<TaskListItem[] | ReturnType<typeof toolError>> {
   const gql = `
     query Workspace($slug: String!) {
-      workspace(slug: $slug) { tasks { ${TASK_LIST_FIELDS} } }
+      workspace(slug: $slug) { tasks { ${selection} } }
     }
   `;
   const json = await graphql(gql, { slug: workspaceSlug });
@@ -177,14 +124,27 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'get_task',
     {
       description:
-        'Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first.',
+        'Get a single task by ID or display ID (e.g. ORCA-123). When using displayId, workspaceId is required. blockingDecisions lists the decisions that hold the task up, open ones first. To keep the result small, pass fields for only the parts you need, summary for everything but the description, or descriptionTail for only the end of the description.',
       inputSchema: {
         id: z.string().optional().describe('Task UUID'),
         displayId: z.string().optional().describe('Task display ID (e.g. ORCA-123)'),
         workspaceId: z.string().optional().describe('Workspace ID (required when using displayId)'),
+        fields: z
+          .array(z.enum(TASK_FIELD_NAMES))
+          .optional()
+          .describe(
+            'Return only these parts of the task, such as ["status", "metadata"]. id, displayId, isExternal and updatedAt always come back. Leave it out for the whole task.',
+          ),
+        summary: z
+          .boolean()
+          .optional()
+          .describe("Return every part but the description. Can't be given with fields."),
+        descriptionTail: DESCRIPTION_TAIL.describe(
+          'Return only the last N characters of the description, as descriptionTail with descriptionLength, in place of description. For clients that keep state at the end of a description.',
+        ),
       },
     },
-    async ({ id, displayId, workspaceId }) => {
+    async ({ id, displayId, workspaceId, fields, summary, descriptionTail }) => {
       if (!id && !displayId) {
         return toolError('Provide either id or displayId.');
       }
@@ -197,10 +157,19 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
         return toolError('workspaceId is required when using displayId.');
       }
 
+      if (fields && summary) {
+        return toolError('Give fields or summary, not both.');
+      }
+
+      const wanted: readonly TaskField[] | undefined = summary ? TASK_SUMMARY_FIELDS : fields;
+      const selection = taskSelection(
+        descriptionTail !== undefined && wanted ? [...wanted, 'description'] : wanted,
+      );
+
       const query = id
-        ? `query Task($id: ID!) { task(id: $id) { ${TASK_DETAIL_FIELDS} } }`
+        ? `query Task($id: ID!) { task(id: $id) { ${selection} } }`
         : `query TaskByDisplayId($displayId: String!, $workspaceId: ID!) {
-            taskByDisplayId(displayId: $displayId, workspaceId: $workspaceId) { ${TASK_DETAIL_FIELDS} }
+            taskByDisplayId(displayId: $displayId, workspaceId: $workspaceId) { ${selection} }
           }`;
 
       const variables = id ? { id } : { displayId, workspaceId };
@@ -215,7 +184,9 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           );
         }
 
-        return toolSuccess(JSON.stringify(flagExternalTasks(task), null, 2));
+        return toolJson(
+          flagExternalTasks(withDescriptionTail(task as { description?: string }, descriptionTail)),
+        );
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -319,18 +290,21 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
   server.registerTool(
     'get_project',
     {
-      description: 'Get a single project by ID, including its tasks.',
+      description:
+        "Get a single project by ID, including its tasks. Each task comes as list_tasks returns it, with changedAt. Use summary or descriptionTail to keep the tasks' descriptions out of the result.",
       inputSchema: {
         id: z.string().describe('The project ID'),
+        summary: SUMMARY,
+        descriptionTail: DESCRIPTION_TAIL,
       },
     },
-    async ({ id }) => {
+    async ({ id, summary, descriptionTail }) => {
       const query = `
         query Project($id: ID!) {
           project(id: $id) {
             id name description defaultDirectory workspaceId initiativeId
             initiative { id name }
-            tasks { ${TASK_LIST_FIELDS} }
+            tasks { ${taskListSelection({ summary, descriptionTail })} }
             createdAt updatedAt
           }
         }
@@ -345,7 +319,11 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           );
         }
 
-        return toolSuccess(JSON.stringify(flagExternalTasks(json.data.project), null, 2));
+        const project = json.data.project as { tasks: TaskListItem[] };
+        return toolJson({
+          ...project,
+          tasks: presentTasks(project.tasks, { descriptionTail }),
+        });
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -381,7 +359,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           );
         }
 
-        return toolSuccess(JSON.stringify(json.data.initiative, null, 2));
+        return toolJson(json.data.initiative);
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -428,13 +406,14 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
       const since = parseSince(updatedSince);
       if (typeof since === 'string') return toolError(since);
 
+      const selection = taskListSelection({ summary, descriptionTail });
       let tasks: TaskListItem[];
 
       try {
         if (projectId) {
           const query = `
             query Project($id: ID!) {
-              project(id: $id) { tasks { ${TASK_LIST_FIELDS} } }
+              project(id: $id) { tasks { ${selection} } }
             }
           `;
           const json = await deps.graphql(query, { id: projectId });
@@ -447,7 +426,12 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           }
           tasks = project.tasks;
         } else {
-          const result = await fetchWorkspaceTasks(deps.graphql, workspaceSlug!, 'list tasks');
+          const result = await fetchWorkspaceTasks(
+            deps.graphql,
+            workspaceSlug!,
+            'list tasks',
+            selection,
+          );
           if (!Array.isArray(result)) return result;
           tasks = result;
         }
@@ -460,13 +444,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
             changedSince(t, since),
         );
 
-        return toolSuccess(
-          JSON.stringify(
-            presentTasks(tasks.slice(0, limit ?? 100), { summary, descriptionTail }),
-            null,
-            2,
-          ),
-        );
+        return toolJson(presentTasks(tasks.slice(0, limit ?? 100), { descriptionTail }));
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -508,7 +486,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
         const lowerQuery = searchQuery.toLowerCase();
         const matches = workspace.projects.filter((p) => p.name.toLowerCase().includes(lowerQuery));
 
-        return toolSuccess(JSON.stringify(matches, null, 2));
+        return toolJson(matches);
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -546,8 +524,14 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     }) => {
       const since = parseSince(updatedSince);
       if (typeof since === 'string') return toolError(since);
+      const selection = taskListSelection({ summary, descriptionTail });
       try {
-        const result = await fetchWorkspaceTasks(deps.graphql, workspaceSlug, 'search tasks');
+        const result = await fetchWorkspaceTasks(
+          deps.graphql,
+          workspaceSlug,
+          'search tasks',
+          selection,
+        );
         if (!Array.isArray(result)) return result;
 
         const lowerQuery = searchQuery.toLowerCase();
@@ -560,13 +544,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
             changedSince(t, since),
         );
 
-        return toolSuccess(
-          JSON.stringify(
-            presentTasks(matches.slice(0, limit ?? 100), { summary, descriptionTail }),
-            null,
-            2,
-          ),
-        );
+        return toolJson(presentTasks(matches.slice(0, limit ?? 100), { descriptionTail }));
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -610,7 +588,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           i.name.toLowerCase().includes(lowerQuery),
         );
 
-        return toolSuccess(JSON.stringify(matches, null, 2));
+        return toolJson(matches);
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }
@@ -652,7 +630,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           );
         }
 
-        return toolSuccess(JSON.stringify(workspace.members, null, 2));
+        return toolJson(workspace.members);
       } catch (err) {
         return toolError(`Failed to execute GraphQL operation: ${err}`);
       }

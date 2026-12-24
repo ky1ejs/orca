@@ -1,7 +1,7 @@
 # 0008: Decisions are their own entity, answered only by their decider
 
 - **Date:** 2026-12-12
-- **Status:** accepted
+- **Status:** accepted; its answer-in-words-alone clause and reopening clearing the answer are superseded by 0018
 
 ## Context
 

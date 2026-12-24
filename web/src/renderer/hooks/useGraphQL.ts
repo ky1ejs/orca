@@ -60,6 +60,7 @@ import {
   AnswerDecisionDocument,
   CancelDecisionDocument,
   ReopenDecisionDocument,
+  AcknowledgeDecisionDocument,
   DecisionChangedDocument,
   DecisionStatus,
   TaskCommentsDocument,
@@ -579,6 +580,15 @@ export function useReopenDecision() {
   const [result, executeMutation] = useMutation(ReopenDecisionDocument);
   const reopenDecision = useCallback((id: string) => executeMutation({ id }), [executeMutation]);
   return { ...result, reopenDecision };
+}
+
+export function useAcknowledgeDecision() {
+  const [result, executeMutation] = useMutation(AcknowledgeDecisionDocument);
+  const acknowledgeDecision = useCallback(
+    (id: string) => executeMutation({ id }),
+    [executeMutation],
+  );
+  return { ...result, acknowledgeDecision };
 }
 
 /** What a comment is on: exactly one task, project or decision. */

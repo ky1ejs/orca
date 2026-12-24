@@ -2,10 +2,14 @@ name: Auto-approve admin PRs
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    # `edited` covers a stacked pull request moved onto a new base: GitHub
+    # dismisses the approval then, so it is approved again (decision 0020).
+    types: [opened, synchronize, reopened, edited]
 
 concurrency:
-  group: auto-approve-${{ github.event.pull_request.number }}
+  # Edits that aren't a base change get a group of their own, so their skipped
+  # run can't cancel a push's approval that is still running.
+  group: auto-approve-${{ github.event.pull_request.number }}-${{ github.event.action == 'edited' && github.event.changes.base == null && 'other-edit' || 'approve' }}
   cancel-in-progress: true
 
 permissions:
@@ -13,6 +17,8 @@ permissions:
 
 jobs:
   auto-approve:
+    # Of the edits, only a base change dismisses the approval.
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-26.04
     steps:
       - name: Check if author is repo admin
@@ -25,8 +31,33 @@ jobs:
             --jq '.permission')
           echo "permission=$PERMISSION" >> "$GITHUB_OUTPUT"
 
+      # A base change is approved again only when the old base, as it stood at
+      # the move, is the head of a pull request that merged into the new base:
+      # the move GitHub makes by itself. Moved by hand before that, the pull
+      # request brings the old base's unmerged commits, so it waits for a person.
+      - name: Check the old base merged
+        id: check-base
+        if: github.event.action == 'edited'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          OLD_BASE: ${{ github.event.changes.base.ref.from }}
+          OLD_BASE_SHA: ${{ github.event.changes.base.sha.from }}
+          NEW_BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          MERGED=$(gh api -X GET "repos/$REPO/pulls" \
+            -f state=closed -f head="$OWNER:$OLD_BASE" -f base="$NEW_BASE" -f per_page=100 |
+            jq --arg sha "$OLD_BASE_SHA" '[.[] | select(.merged_at != null and .head.sha == $sha)] | length')
+          if [ -n "$OLD_BASE_SHA" ] && [ "$MERGED" -gt 0 ]; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Approve PR
-        if: steps.check-permission.outputs.permission == 'admin'
+        if: steps.check-permission.outputs.permission == 'admin' && (github.event.action != 'edited' || steps.check-base.outputs.merged == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
