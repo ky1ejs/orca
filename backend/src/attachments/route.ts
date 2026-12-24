@@ -1,6 +1,6 @@
 import type { PrismaClient } from '../__generated__/prisma/client.js';
 import { verifyJwt } from '../auth/jwt.js';
-import { requireTaskAccess } from '../auth/workspace.js';
+import { requireTaskAccess, requireWorkspaceAccess } from '../auth/workspace.js';
 import { ATTACHMENT_MIME_TYPES, getAttachmentStorage } from './storage.js';
 
 export const ATTACHMENT_PATH_PREFIX = '/attachments/';
@@ -58,42 +58,43 @@ export function createAttachmentHandler(prisma: PrismaClient) {
 
     const id = pathname.slice(ATTACHMENT_PATH_PREFIX.length);
     const attachment = id ? await prisma.taskAttachment.findUnique({ where: { id } }) : null;
-    if (!attachment) return textResponse(404, 'Attachment not found');
+    const image =
+      attachment ?? (id ? await prisma.messageImage.findUnique({ where: { id } }) : null);
+    if (!image) return textResponse(404, 'Attachment not found');
     try {
-      await requireTaskAccess(prisma, attachment.taskId, userId);
+      if (attachment) await requireTaskAccess(prisma, attachment.taskId, userId);
+      else await requireWorkspaceAccess(prisma, image.workspaceId, userId);
     } catch {
       return textResponse(404, 'Attachment not found');
     }
 
     const storage = getAttachmentStorage();
     if (!storage) return textResponse(503, 'Attachment storage is not configured');
-    if (attachment.byteSize > MAX_SERVED_ATTACHMENT_BYTES) {
+    if (image.byteSize > MAX_SERVED_ATTACHMENT_BYTES) {
       return textResponse(413, 'Attachment is too large to serve');
     }
     // A storage failure gets a response from here, with the CORS headers, rather
     // than Bun's default 500, which the renderer would see as a network error.
     let data: Uint8Array<ArrayBuffer> | null;
     try {
-      data = await storage.get(attachment.storageKey);
+      data = await storage.get(image.storageKey);
     } catch (error) {
-      console.error(`attachment ${attachment.id}: storage read failed`, error);
+      console.error(`attachment ${image.id}: storage read failed`, error);
       return textResponse(502, 'Attachment storage error');
     }
     if (!data) {
-      console.error(`attachment ${attachment.id}: no object at its storage key`);
+      console.error(`attachment ${image.id}: no object at its storage key`);
       return textResponse(404, 'Attachment not found');
     }
 
     // Serve only the image types Orca accepts; anything else downloads.
-    const isServableImage = (ATTACHMENT_MIME_TYPES as readonly string[]).includes(
-      attachment.mimeType,
-    );
-    const filename = attachment.filename.replace(/[^\w.-]/g, '_');
+    const isServableImage = (ATTACHMENT_MIME_TYPES as readonly string[]).includes(image.mimeType);
+    const filename = image.filename.replace(/[^\w.-]/g, '_');
     return new Response(data, {
       status: 200,
       headers: {
         ...CORS_HEADERS,
-        'Content-Type': isServableImage ? attachment.mimeType : 'application/octet-stream',
+        'Content-Type': isServableImage ? image.mimeType : 'application/octet-stream',
         'Content-Length': String(data.byteLength),
         'Content-Disposition': `${isServableImage ? 'inline' : 'attachment'}; filename="${filename}"`,
         'X-Content-Type-Options': 'nosniff',

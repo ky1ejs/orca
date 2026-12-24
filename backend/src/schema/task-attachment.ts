@@ -1,6 +1,10 @@
+import { withImages } from '../attachments/upload.js';
+import { writeChange } from '../changes.js';
+import { invalidInput } from './errors.js';
 import { GraphQLError } from 'graphql';
 import type { PrismaClient, TaskAttachment } from '../__generated__/prisma/client.js';
 import type {
+  MutationResolvers,
   QueryResolvers,
   TaskAttachmentResolvers,
   TaskResolvers,
@@ -42,6 +46,19 @@ async function requireAttachmentAccess(
 }
 
 export const taskAttachmentResolvers = {
+  Mutation: {
+    attachTaskImages: async (_, { taskId, images }, context) => {
+      const { task } = await requireTaskAccess(context.prisma, taskId, context.userId);
+      if (!images.length) throw invalidInput('Select an image');
+      return withImages(task.workspaceId, images, (rows) =>
+        writeChange(context, 'taskChanged', async (tx) => {
+          await tx.taskAttachment.createMany({ data: rows.map((row) => ({ ...row, taskId })) });
+          context.loaders.attachmentsByTaskId.clear(taskId);
+          return task;
+        }),
+      );
+    },
+  } satisfies Pick<MutationResolvers, 'attachTaskImages'>,
   Query: {
     taskAttachment: (_parent, args, context) =>
       requireAttachmentAccess(context.prisma, args.id, context.userId),

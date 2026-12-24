@@ -594,6 +594,12 @@ export const DecisionDetailFragmentDocument = /* GraphQL */ `
   fragment DecisionDetail on Decision {
     ...DecisionSummary
     number
+    images {
+      id
+      filename
+      mimeType
+      byteSize
+    }
     background
     options {
       key
@@ -623,6 +629,12 @@ export const DecisionDetailFragmentDocument = /* GraphQL */ `
       name
     }
     earlierAnswers {
+      images {
+        id
+        filename
+        mimeType
+        byteSize
+      }
       id
       chosenOption
       chosenOptionTitle
@@ -659,6 +671,12 @@ export const DecisionQueryDocument = /* GraphQL */ `
 
 export const CommentFieldsFragmentDocument = /* GraphQL */ `
   fragment CommentFields on Comment {
+    images {
+      id
+      filename
+      mimeType
+      byteSize
+    }
     id
     body
     authorLabel
@@ -698,6 +716,20 @@ export const DecisionCommentsDocument = /* GraphQL */ `
       id
       comments(first: $first) {
         ...CommentFields
+      }
+    }
+  }
+`;
+
+export const AttachTaskImagesMutationDocument = /* GraphQL */ `
+  mutation AttachTaskImages($taskId: ID!, $images: [ImageUploadInput!]!) {
+    attachTaskImages(taskId: $taskId, images: $images) {
+      id
+      attachments {
+        id
+        filename
+        mimeType
+        byteSize
       }
     }
   }

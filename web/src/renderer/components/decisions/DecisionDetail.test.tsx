@@ -206,6 +206,7 @@ describe('DecisionDetailContent', () => {
         earlierAnswers: [
           {
             __typename: 'DecisionAnswer',
+            images: [],
             id: 'a1',
             chosenOption: 'A',
             chosenOptionTitle: 'Gmail history API, as it was',
@@ -233,5 +234,20 @@ describe('DecisionDetailContent', () => {
     expect(screen.getByTestId('decision-outcome')).toHaveTextContent(
       'No one needs to answer this any more',
     );
+  });
+});
+
+it('attaches an image to the chosen answer', async () => {
+  const { onAnswer } = renderDecision();
+  await userEvent.click(screen.getAllByRole('radio')[1]);
+  await userEvent.upload(
+    screen.getByLabelText('Attach images'),
+    new File(['abc'], 'screen.jpg', { type: 'image/jpeg' }),
+  );
+  await screen.findByRole('button', { name: 'Remove screen.jpg' });
+  await userEvent.click(screen.getByRole('button', { name: 'Choose B' }));
+  expect(onAnswer).toHaveBeenCalledWith({
+    chosenOption: 'B',
+    images: [{ mimeType: 'image/jpeg', contentBase64: 'YWJj' }],
   });
 });

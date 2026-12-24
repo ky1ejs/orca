@@ -17,6 +17,7 @@ const tasks = Array.from({ length: TASK_COUNT }, (_, i) => ({
   id: `t${i}`,
   displayId: `ORCA-${i}`,
   attachments: [],
+  comments: [],
   sourceRelationships: [{ targetTaskId: `outside${i % 3}` }],
   targetRelationships: [],
   parentId: i === 1 ? 't0' : null,

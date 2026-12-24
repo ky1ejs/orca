@@ -1,3 +1,4 @@
+import { withImages } from '../attachments/upload.js';
 import type { Comment, Prisma } from '../__generated__/prisma/client.js';
 import type {
   CommentResolvers,
@@ -90,18 +91,27 @@ export const commentResolvers = {
       }
 
       const subject = await commentSubject(context, input);
-      return writeChanges(context, async (tx, emit) => {
-        const comment = await tx.comment.create({
-          data: { body, authorLabel, authorId: context.userId, ...subject.where },
-        });
-        // The subject's changed event goes out too, so its subscribers see the comment.
-        subject.changed(emit);
-        emit('commentAdded', comment);
-        return comment;
-      });
+      return withImages(subject.where.workspaceId, input.images, (images) =>
+        writeChanges(context, async (tx, emit) => {
+          const comment = await tx.comment.create({
+            data: {
+              body,
+              authorLabel,
+              authorId: context.userId,
+              ...subject.where,
+              ...(images.length && { images: { create: images } }),
+            },
+          });
+          // The subject's changed event goes out too, so its subscribers see the comment.
+          subject.changed(emit);
+          emit('commentAdded', comment);
+          return comment;
+        }),
+      );
     },
   } satisfies Pick<MutationResolvers, 'addComment'>,
   Comment: {
+    images: (parent, _, context) => context.loaders.imagesByComment.load(parent.id),
     author: (parent, _args, context) =>
       parent.authorId ? context.loaders.userById.load(parent.authorId) : null,
   } satisfies CommentResolvers,

@@ -43,3 +43,4 @@ web/wrangler.deploy.json
 # Playwright
 test-results/
 playwright-report/
+backend/.attachments/

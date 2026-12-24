@@ -343,6 +343,7 @@ An append-only note on a task, project or decision, such as a log line an
 agent adds as it works. Comments can't be edited or deleted.
 """
 type Comment {
+  images: [MessageImage!]!
   id: ID!
   body: String!
   "The account it was added through."
@@ -466,6 +467,7 @@ input MetadataEntryInput {
 }
 
 input AddCommentInput {
+  images: [ImageUploadInput!]
   "Exactly one of taskId, projectId and decisionId."
   taskId: ID
   projectId: ID
@@ -684,6 +686,7 @@ type Query {
 }
 
 type Mutation {
+  attachTaskImages(taskId: ID!, images: [ImageUploadInput!]!): Task!
   login(email: String!, password: String!): AuthPayload!
   "Changes the signed-in user's own notification settings."
   updateNotificationSettings(input: UpdateNotificationSettingsInput!): NotificationSettings!
@@ -810,6 +813,7 @@ A question that waits on one person's answer. A person, an agent or a bot asks
 it; the decider answers it. Tasks it holds up are its blocked tasks.
 """
 type Decision {
+  images: [MessageImage!]!
   id: ID!
   "The workspace slug, -D and the decision's number, such as ORCA-D3."
   displayId: String!
@@ -851,6 +855,7 @@ type Decision {
 
 "An answer a decision had before someone reopened it."
 type DecisionAnswer {
+  images: [MessageImage!]!
   id: ID!
   chosenOption: String
   "The chosen option's title when it was answered. A reopened decision's options can change, so its key may now name another option."
@@ -915,6 +920,7 @@ input UpdateDecisionInput {
 }
 
 input AnswerDecisionInput {
+  images: [ImageUploadInput!]
   "The key of the chosen option. A decision with options needs this or `noneOfTheOptions`."
   chosenOption: String
   "The answer in words, or a note on the chosen option. Required when no option is chosen."
@@ -1051,4 +1057,16 @@ input UpdateWebhookInput {
   description: String
   "false stops deliveries; true turns the webhook back on and clears its failures."
   enabled: Boolean
+}
+
+input ImageUploadInput {
+  mimeType: String!
+  contentBase64: String!
+}
+
+type MessageImage {
+  id: ID!
+  filename: String!
+  mimeType: String!
+  byteSize: Int!
 }

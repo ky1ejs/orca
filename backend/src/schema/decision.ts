@@ -1,3 +1,4 @@
+import { withImages } from '../attachments/upload.js';
 import { GraphQLError } from 'graphql';
 import type {
   Decision,
@@ -620,18 +621,33 @@ export const decisionResolvers = {
 
       // Guarded on the decider too, so an answer can't land after the
       // decision was handed to someone else.
-      const decision = await updateIfStatus(
-        context,
-        existing,
-        {
-          status: 'ANSWERED',
-          chosenOption,
-          answer,
-          noneOfTheOptions,
-          answeredById: context.userId,
-          answeredAt: new Date(),
-        },
-        { guard: { deciderId: context.userId } },
+      const answeredAt = new Date();
+      const decision = await withImages(existing.workspaceId, args.input.images, (images) =>
+        updateIfStatus(
+          context,
+          existing,
+          {
+            status: 'ANSWERED',
+            chosenOption,
+            answer,
+            noneOfTheOptions,
+            answeredById: context.userId,
+            answeredAt,
+          },
+          {
+            guard: { deciderId: context.userId },
+            alongside: images.length
+              ? (tx) =>
+                  tx.messageImage.createMany({
+                    data: images.map((image) => ({
+                      ...image,
+                      decisionId: existing.id,
+                      answeredAt,
+                    })),
+                  })
+              : undefined,
+          },
+        ),
       );
       afterChange(context, decision, 'UPDATED', [
         ...change('status', existing.status, decision.status),
@@ -757,6 +773,13 @@ export const decisionResolvers = {
     },
   } satisfies Pick<SubscriptionResolvers, 'decisionChanged'>,
   Decision: {
+    images: (parent, _, context) =>
+      parent.answeredAt
+        ? context.prisma.messageImage.findMany({
+            where: { decisionId: parent.id, answeredAt: parent.answeredAt },
+            orderBy: { filename: 'asc' },
+          })
+        : [],
     displayId: async (parent, _args, context) => {
       const workspace = await context.loaders.workspaceById.load(parent.workspaceId);
       if (!workspace) throw notFound();
@@ -803,6 +826,11 @@ export const decisionResolvers = {
       ),
   } satisfies DecisionResolvers,
   DecisionAnswer: {
+    images: (parent, _, context) =>
+      context.prisma.messageImage.findMany({
+        where: { decisionId: parent.decisionId, answeredAt: parent.answeredAt },
+        orderBy: { filename: 'asc' },
+      }),
     answeredBy: (parent, _args, context) =>
       parent.answeredById ? context.loaders.userById.load(parent.answeredById) : null,
     reopenedBy: (parent, _args, context) =>

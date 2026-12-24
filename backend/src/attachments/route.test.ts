@@ -85,3 +85,15 @@ describe('GET /attachments/:id', () => {
     expect(res.headers.get('content-disposition')).toMatch(/^attachment;/);
   });
 });
+
+it('limits comment and answer images to workspace members', async () => {
+  const prisma = {
+    ...mockPrisma(),
+    messageImage: { findUnique: vi.fn().mockResolvedValue(ATTACHMENT) },
+  };
+  prisma.taskAttachment.findUnique.mockResolvedValue(null);
+  setAttachmentStorage(storageWith(async () => new Uint8Array([1])));
+  expect((await download(prisma)).status).toBe(200);
+  prisma.workspaceMembership.findUnique.mockResolvedValue(null);
+  expect((await download(prisma)).status).toBe(404);
+});

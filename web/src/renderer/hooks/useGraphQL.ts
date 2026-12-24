@@ -2,6 +2,8 @@ import { useQuery, useMutation, useSubscription, useClient } from 'urql';
 import { useCallback, useEffect, useState } from 'react';
 import {
   MeDocument,
+  AttachTaskImagesDocument,
+  type ImageUploadInput,
   NotificationSettingsDocument,
   UpdateNotificationSettingsDocument,
   WorkspaceDocument,
@@ -334,7 +336,8 @@ export function useUpdateTask() {
     (id: string, input: UpdateTaskInput) => executeMutation({ id, input }),
     [executeMutation],
   );
-  return { ...result, updateTask };
+  const [, attachTaskImages] = useMutation(AttachTaskImagesDocument);
+  return { ...result, updateTask, attachTaskImages };
 }
 
 export function useArchiveTask() {
@@ -629,10 +632,11 @@ export function useComments(subject: CommentSubject) {
 export function useAddComment() {
   const [result, executeMutation] = useMutation(AddCommentDocument);
   const addComment = useCallback(
-    (subject: CommentSubject, body: string) =>
+    (subject: CommentSubject, body: string, images?: ImageUploadInput[]) =>
       executeMutation({
         input: {
           body,
+          images,
           taskId: subject.kind === 'task' ? subject.id : undefined,
           projectId: subject.kind === 'project' ? subject.id : undefined,
           decisionId: subject.kind === 'decision' ? subject.id : undefined,

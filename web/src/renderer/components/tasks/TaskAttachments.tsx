@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useId, useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { fetchAttachment } from '../../graphql/client.js';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -115,6 +115,7 @@ function AttachmentViewer({
 
 /** Screenshots and other images attached to a task, opened full size on click. */
 export function TaskAttachments({ attachments }: { attachments: TaskAttachmentItem[] }) {
+  const headingId = useId();
   const { images, retry } = useAttachmentImages(attachments.map((a) => a.id));
   const [openId, setOpenId] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -136,12 +137,8 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
   if (attachments.length === 0) return null;
 
   return (
-    <section aria-labelledby="task-attachments-heading">
-      <TaskSectionHeading
-        id="task-attachments-heading"
-        title="Attachments"
-        count={attachments.length}
-      />
+    <section aria-labelledby={headingId}>
+      <TaskSectionHeading id={headingId} title="Attachments" count={attachments.length} />
       <ul className="flex flex-wrap gap-3">
         {attachments.map((attachment) => {
           const image = images[attachment.id];

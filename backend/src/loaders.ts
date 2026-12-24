@@ -49,6 +49,14 @@ export function createLoaders(prisma: PrismaClient) {
       return taskIds.map((id) => map.get(id) ?? []);
     }),
 
+    imagesByComment: new DataLoader(async (ids: readonly string[]) => {
+      const rows = await prisma.messageImage.findMany({
+        where: { commentId: { in: [...ids] } },
+        orderBy: { filename: 'asc' },
+      });
+      const grouped = groupBy(rows, (row) => row.commentId);
+      return ids.map((id) => grouped.get(id) ?? []);
+    }),
     attachmentsByTaskId: new DataLoader(async (taskIds: readonly string[]) => {
       const attachments = await prisma.taskAttachment.findMany({
         where: { taskId: { in: [...taskIds] } },
