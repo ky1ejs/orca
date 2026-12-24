@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { useId, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ImageIcon, X } from 'lucide-react';
 import { fetchAttachment } from '../../graphql/client.js';
 import { iconSize } from '../../tokens/icon-size.js';
 import { TaskSectionHeading } from './TaskSectionHeading.js';
@@ -59,10 +60,12 @@ function useAttachmentImages(attachmentIds: string[]) {
 function AttachmentViewer({
   attachment,
   url,
+  failed,
   onClose,
 }: {
   attachment: TaskAttachmentItem;
-  url: string;
+  url?: string | null;
+  failed?: boolean;
   onClose: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -86,7 +89,7 @@ function AttachmentViewer({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -95,11 +98,17 @@ function AttachmentViewer({
       onClick={onClose}
       data-testid="attachment-viewer"
     >
-      <img
-        src={url}
-        alt={attachment.filename}
-        className="max-w-full max-h-full object-contain rounded-md"
-      />
+      {url ? (
+        <img
+          src={url}
+          alt={attachment.filename}
+          className="max-w-full max-h-full object-contain rounded-md"
+        />
+      ) : (
+        <p role="status" className="rounded-md bg-surface-raised p-4 text-fg">
+          {failed ? 'Couldn’t load the image. Close and reopen to retry.' : 'Loading image…'}
+        </p>
+      )}
       <button
         ref={closeRef}
         type="button"
@@ -109,13 +118,68 @@ function AttachmentViewer({
       >
         <X className={iconSize.sm} />
       </button>
+    </div>,
+    document.body,
+  );
+}
+
+// A discussion can contain hundreds of full-size originals. Mount the
+// download only while its modal is open so closing also releases the blob.
+function ImageDialog({
+  attachment,
+  onClose,
+}: {
+  attachment: TaskAttachmentItem;
+  onClose: () => void;
+}) {
+  const { images } = useAttachmentImages([attachment.id]);
+  const image = images[attachment.id];
+  return (
+    <AttachmentViewer
+      attachment={attachment}
+      url={image?.url}
+      failed={image?.failed}
+      onClose={onClose}
+    />
+  );
+}
+
+export function ImageLinks({ attachments }: { attachments: TaskAttachmentItem[] }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setOpenId(null);
+    opener.current?.focus();
+  }, []);
+  const selected = attachments.find((item) => item.id === openId);
+  if (!attachments.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {attachments.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className="inline-flex items-center gap-1 rounded-md border border-edge-subtle px-2 py-1 text-body-sm text-fg hover:bg-surface-hover"
+          onClick={(event) => {
+            opener.current = event.currentTarget;
+            setOpenId(item.id);
+          }}
+        >
+          <ImageIcon aria-hidden="true" className={iconSize.sm} />
+          {item.filename}
+          <span className="text-fg-muted">{Math.ceil(item.byteSize / 1024)} KB</span>
+        </button>
+      ))}
+      {selected && <ImageDialog key={selected.id} attachment={selected} onClose={close} />}
     </div>
   );
 }
 
 /** Screenshots and other images attached to a task, opened full size on click. */
 export function TaskAttachments({ attachments }: { attachments: TaskAttachmentItem[] }) {
-  const { images, retry } = useAttachmentImages(attachments.map((a) => a.id));
+  const headingId = useId();
+  const previews = attachments.slice(0, 5);
+  const { images, retry } = useAttachmentImages(previews.map((a) => a.id));
   const [openId, setOpenId] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
@@ -136,14 +200,10 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
   if (attachments.length === 0) return null;
 
   return (
-    <section aria-labelledby="task-attachments-heading">
-      <TaskSectionHeading
-        id="task-attachments-heading"
-        title="Attachments"
-        count={attachments.length}
-      />
+    <section aria-labelledby={headingId}>
+      <TaskSectionHeading id={headingId} title="Attachments" count={attachments.length} />
       <ul className="flex flex-wrap gap-3">
-        {attachments.map((attachment) => {
+        {previews.map((attachment) => {
           const image = images[attachment.id];
           const url = image?.url ?? null;
           const failed = image?.failed ?? false;
@@ -178,6 +238,7 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
           );
         })}
       </ul>
+      <ImageLinks attachments={attachments.slice(previews.length)} />
 
       {openAttachment && openUrl && (
         <AttachmentViewer attachment={openAttachment} url={openUrl} onClose={closeViewer} />

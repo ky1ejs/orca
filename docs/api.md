@@ -83,9 +83,15 @@ From then on, Orca refuses tasks for that `externalUserRef` with 410, including 
 
 Returns 200 with `{ "deletedTaskCount": n, "deletedTaskDisplayIds": [...] }`, including when nothing matched. A 5xx leaves everything it hadn't yet deleted in place, so retrying is safe. Open desktop apps drop the deleted tasks. The server logs which API key deleted which task IDs, without the reference.
 
+## Image uploads in Orca
+
+Use **Attach images** on a task, comment or decision answer. On a task, select **Upload to task**. For comments and answers, submit the message to save the images with it. Reopened decisions keep images under the corresponding earlier answer.
+
+The GraphQL mutation `attachTaskImages(taskId, images)` adds images to an existing task. The inputs to `addComment` and `answerDecision` also accept `images`. Each upload takes up to five PNG or JPEG files, 10 MB per file and 30 MB combined. Send each as `{ mimeType, contentBase64 }` without a data URL prefix. Comments, decisions and earlier answers expose `images { id filename mimeType byteSize }`. Download them through the same authenticated route as task attachments.
+
 ## Task attachments
 
-A task can have image attachments (PNG or JPEG), such as screenshots from a bug report. The task page shows them as thumbnails; clicking one opens it full size.
+A task can have image attachments (PNG or JPEG), such as screenshots from a bug report. The task page shows up to five thumbnails. Additional images, including images in comments and decision answers, appear as buttons with filenames and sizes. Opening a button downloads the original and closing the viewer releases it.
 
 - **Download:** `GET /attachments/:id` with a session JWT returns the file to members of the task's workspace. Anyone else gets 404, the same as for a missing attachment. API keys and OAuth tokens are refused.
 - **GraphQL:** `Task.attachments` lists them and `taskAttachment(id)` fetches one. `taskAttachmentContent(id)` returns one file's bytes, base64-encoded, for PNG or JPEG files up to 5 MB. It is a top-level query, so one request reads at most one file.

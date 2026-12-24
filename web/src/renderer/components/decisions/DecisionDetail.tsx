@@ -1,3 +1,5 @@
+import { ImagePicker, useImagePicker } from '../ImagePicker.js';
+import { ImageLinks } from '../tasks/TaskAttachments.js';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -64,6 +66,7 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
 
   return (
     <DecisionDetailContent
+      key={decision.id}
       decision={decision}
       meId={meData?.me?.id ?? null}
       onAnswer={async (input) => failure(await answerDecision(decision.id, input))}
@@ -203,13 +206,14 @@ export function DecisionDetailContent({
             isDecider={isDecider}
             chosen={chosen}
             busy={busy}
-            onAnswer={async (answer) => {
+            onAnswer={async (answer, images) => {
               const message = await run(() =>
                 actions.onAnswer({
                   ...(chosen === NONE_OF_THESE
                     ? { noneOfTheOptions: true }
                     : chosen && { chosenOption: chosen }),
                   ...(answer && { answer }),
+                  ...(images?.length && { images }),
                 }),
               );
               // An answered decision shows its outcome; a reopened one starts with no pick.
@@ -347,9 +351,10 @@ function OpenDecisionActions({
   isDecider: boolean;
   chosen: string | null;
   busy: boolean;
-  onAnswer: (answer: string) => Promise<void>;
+  onAnswer: (answer: string, images: AnswerDecisionInput['images']) => Promise<void>;
   onCancel: () => void;
 }) {
+  const picker = useImagePicker();
   const [answer, setAnswer] = useState('');
   const hasOptions = decision.options.length > 0;
   const trimmed = answer.trim();
@@ -387,12 +392,13 @@ function OpenDecisionActions({
         rows={3}
         className="w-full px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
       />
+      <ImagePicker picker={picker} disabled={busy} />
       {hint && <p className="mt-1 text-body-sm text-fg-muted">{hint}</p>}
       <div className="mt-3 flex items-center gap-2">
         <button
           type="button"
-          disabled={!ready || busy}
-          onClick={() => void onAnswer(trimmed)}
+          disabled={!ready || busy || picker.reading}
+          onClick={() => void onAnswer(trimmed, picker.images)}
           className={PRIMARY_BUTTON}
         >
           {busy && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
@@ -476,7 +482,7 @@ function AnswerSummary({
   decision: DecisionDetailFragment;
   answer: Pick<
     DecisionDetailFragment,
-    'chosenOption' | 'answer' | 'noneOfTheOptions' | 'answeredBy' | 'answeredAt'
+    'chosenOption' | 'answer' | 'noneOfTheOptions' | 'answeredBy' | 'answeredAt' | 'images'
   > & { chosenOptionTitle?: string | null };
 }) {
   // An earlier answer keeps its option's title, since the options can change after a reopen.
@@ -505,6 +511,7 @@ function AnswerSummary({
         )}
       </p>
       {answer.answer && <MarkdownRenderer content={answer.answer} />}
+      {!!answer.images?.length && <ImageLinks attachments={answer.images} />}
     </>
   );
 }

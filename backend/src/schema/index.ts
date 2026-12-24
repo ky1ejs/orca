@@ -63,6 +63,7 @@ const resolvers: Resolvers = {
     ...initiativeResolvers.Mutation,
     ...projectResolvers.Mutation,
     ...taskResolvers.Mutation,
+    ...taskAttachmentResolvers.Mutation,
     ...labelResolvers.Mutation,
     ...membershipResolvers.Mutation,
     ...workspaceSettingsResolvers.Mutation,

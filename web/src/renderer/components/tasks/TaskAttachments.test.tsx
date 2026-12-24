@@ -118,3 +118,39 @@ describe('TaskAttachments', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/1');
   });
 });
+
+it('loads only the opened discussion image and releases it on close', async () => {
+  const { ImageLinks } = await import('./TaskAttachments.js');
+  render(
+    <>
+      {Array.from({ length: 200 }, (_, i) => (
+        <ImageLinks
+          key={i}
+          attachments={[{ ...ATTACHMENTS[0], id: String(i), filename: `photo-${i}.png` }]}
+        />
+      ))}
+    </>,
+  );
+  expect(mockFetchAttachment).not.toHaveBeenCalled();
+  const button = screen.getByText('photo-100.png');
+  fireEvent.click(button);
+  await screen.findByRole('img', { name: 'photo-100.png' });
+  expect(mockFetchAttachment).toHaveBeenCalledTimes(1);
+  expect(mockFetchAttachment).toHaveBeenCalledWith('100', expect.any(AbortSignal));
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/1');
+  expect(button).toHaveFocus();
+});
+
+it('bounds previews on tasks with repeated uploads', async () => {
+  await importAndRender(
+    Array.from({ length: 12 }, (_, i) => ({
+      ...ATTACHMENTS[0],
+      id: String(i),
+      filename: `file-${i}.png`,
+    })),
+  );
+  await screen.findByRole('img', { name: 'file-0.png' });
+  expect(mockFetchAttachment).toHaveBeenCalledTimes(5);
+  expect(screen.getByText('file-11.png')).toBeVisible();
+});

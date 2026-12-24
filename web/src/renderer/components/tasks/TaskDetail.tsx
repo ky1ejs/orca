@@ -28,6 +28,8 @@ import { CommentsSection } from '../comments/CommentsSection.js';
 import { TaskDetailHeader } from './TaskDetailHeader.js';
 import { TaskDetailDescription } from './TaskDetailDescription.js';
 import { TaskDetailSidebar } from './TaskDetailSidebar.js';
+import { ImagePicker, useImagePicker } from '../ImagePicker.js';
+import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { TaskAttachments } from './TaskAttachments.js';
 import { TaskDecisionList } from '../decisions/TaskDecisionList.js';
 import { StatusChip } from './StatusChip.js';
@@ -54,7 +56,7 @@ interface TaskDetailProps {
 export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProps) {
   const platform = usePlatform();
   const { data, fetching, error, refetch } = useTask(taskId);
-  const { updateTask } = useUpdateTask();
+  const { updateTask, attachTaskImages } = useUpdateTask();
   const { archiveTask } = useArchiveTask();
   const { current, navigate, goToParent } = useNavigation();
   const { currentWorkspace } = useWorkspace();
@@ -315,7 +317,18 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                     projectId={task.projectId ?? null}
                     onMutate={handleMutate}
                   />
-                  <TaskAttachments attachments={task.attachments} />
+                  <div>
+                    <TaskAttachments attachments={task.attachments} />
+                    <TaskImageUpload
+                      key={task.id}
+                      upload={async (images) => {
+                        const result = await attachTaskImages({ taskId: task.id, images });
+                        if (result.error) return graphQLErrorMessage(result.error);
+                        handleMutate();
+                        return null;
+                      }}
+                    />
+                  </div>
                   <PullRequestList
                     pullRequests={pullRequests}
                     taskId={taskId}
@@ -362,5 +375,42 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
         </aside>
       </div>
     </div>
+  );
+}
+
+function TaskImageUpload({
+  upload,
+}: {
+  upload: (images: ReturnType<typeof useImagePicker>['images']) => Promise<string | null>;
+}) {
+  const picker = useImagePicker();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit() {
+    setBusy(true);
+    const message = await upload(picker.images);
+    setBusy(false);
+    setError(message);
+    if (!message) picker.clear();
+  }
+  return (
+    <>
+      <ImagePicker picker={picker} disabled={busy} />
+      {picker.images.length > 0 && (
+        <button
+          type="button"
+          className="rounded-md bg-accent text-on-accent text-label-md px-3 py-1.5"
+          disabled={busy || picker.reading}
+          onClick={() => void submit()}
+        >
+          {busy ? 'Uploading…' : 'Upload to task'}
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="text-error">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
