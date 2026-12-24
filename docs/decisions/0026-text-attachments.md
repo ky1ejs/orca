@@ -1,4 +1,4 @@
-# 0018: Tasks can carry one plain-text attachment, downloaded and never rendered
+# 0026: Tasks can carry one plain-text attachment, downloaded and never rendered
 
 - **Date:** 2026-12-14
 - **Status:** accepted
