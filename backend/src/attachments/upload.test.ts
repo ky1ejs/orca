@@ -41,16 +41,39 @@ it('rejects mismatched signatures and size, duplicates and excessive totals', as
   await expect(submit(ids)).rejects.toThrow('30 MB');
   expect(put).not.toHaveBeenCalled();
 });
-it('sweeps expired stages and unclaimed final keys', async () => {
-  const remove = vi.fn();
+it('retries failed stages and final keys without starving the rest of the queue', async () => {
+  const remove = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('storage failure'))
+    .mockRejectedValueOnce(new Error('storage failure'))
+    .mockResolvedValue(undefined);
   setAttachmentStorage({ kind: 'filesystem', put: vi.fn(), get: vi.fn(), delete: remove });
-  const uploads = { findMany: vi.fn().mockResolvedValue([{ id: 'u' }]), deleteMany: vi.fn() };
+  const uploads = { deleteMany: vi.fn() };
   const garbage = {
-    findMany: vi.fn().mockResolvedValue([{ storageKey: 'final' }]),
+    findMany: vi
+      .fn()
+      .mockResolvedValue(
+        ['pending/u', 'final', 'pending/v', 'other'].map((storageKey) => ({ storageKey })),
+      ),
     deleteMany: vi.fn(),
+    updateMany: vi.fn(),
   };
-  await sweepUploads({ attachmentUpload: uploads, attachmentGarbage: garbage } as never);
-  expect(remove.mock.calls).toEqual([[['pending/u']], [['final']]]);
-  expect(garbage.deleteMany).toHaveBeenCalled();
-  expect(uploads.deleteMany).toHaveBeenCalled();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await sweepUploads({ attachmentUpload: uploads, attachmentGarbage: garbage } as never);
+    expect(remove.mock.calls).toEqual([[['pending/u']], [['final']], [['pending/v']], [['other']]]);
+    expect(garbage.deleteMany.mock.calls).toEqual([
+      [{ where: { storageKey: 'pending/v' } }],
+      [{ where: { storageKey: 'other' } }],
+    ]);
+    expect(garbage.updateMany.mock.calls.map(([args]) => args.where.storageKey)).toEqual([
+      'pending/u',
+      'final',
+    ]);
+    expect(uploads.deleteMany).toHaveBeenCalledWith({
+      where: { expiresAt: { lt: expect.any(Date) } },
+    });
+  } finally {
+    log.mockRestore();
+  }
 });

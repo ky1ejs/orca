@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql';
 import { MAX_INLINE_ATTACHMENT_BYTES } from './task-attachment.js';
 import type { MutationResolvers, QueryResolvers } from '../__generated__/graphql.js';
 import type { ServerContext } from '../context.js';
@@ -74,8 +75,15 @@ async function readable(c: ServerContext, id: string) {
     (await prisma.projectAttachment.findUnique({ where: { id } })) ??
     (await prisma.taskAttachment.findUnique({ where: { id } })) ??
     (await prisma.messageImage.findUnique({ where: { id } }));
-  if (!row) throw invalidInput('Attachment unavailable');
-  await requireWorkspaceAccess(prisma, row.workspaceId, userId);
+  const unavailable = () =>
+    new GraphQLError('Attachment not found', { extensions: { code: 'NOT_FOUND' } });
+  if (!row) throw unavailable();
+  try {
+    await requireWorkspaceAccess(prisma, row.workspaceId, userId);
+  } catch (error) {
+    if (error instanceof GraphQLError && error.extensions.code === 'NOT_FOUND') throw unavailable();
+    throw error;
+  }
   return row;
 }
 

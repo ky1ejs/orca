@@ -358,3 +358,25 @@ test('settings opened from their address show the workspace', async ({ page }) =
   await page.goto(`${PHONE_ORIGIN}/acme/settings/general`);
   await expect(page.locator('main input').first()).toHaveValue('Acme');
 });
+
+test('project attachment selection fits a phone and can be cancelled', async ({
+  page,
+}, testInfo) => {
+  await openCheckout(page);
+  const picker = page.getByRole('main').getByLabel('Attach images').first();
+  await picker.setInputFiles({
+    name: 'checkout-design.png',
+    mimeType: 'image/png',
+    buffer: await page.screenshot(),
+  });
+  const upload = page.getByRole('button', { name: 'Upload to project' });
+  await expect(upload).toBeVisible();
+  await upload.scrollIntoViewIfNeeded();
+  await expectNoSidewaysScroll(page);
+  await testInfo.attach('Project attachment selection', {
+    body: await page.screenshot(),
+    contentType: 'image/png',
+  });
+  await page.getByRole('button', { name: 'Remove checkout-design.png' }).click();
+  await expect(upload).toHaveCount(0);
+});

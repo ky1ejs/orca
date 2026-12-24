@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { TaskAttachments } from '../tasks/TaskAttachments.js';
 import { ImagePicker, useImagePicker } from '../ImagePicker.js';
-import { uploadImages, finalizeImage, removeImage } from '../../graphql/uploads.js';
+import { createProjectUploader, removeImage } from '../../graphql/uploads.js';
 import { fetchAttachment } from '../../graphql/client.js';
 import type { ProjectQuery } from '../../graphql/__generated__/generated.js';
 
@@ -15,6 +15,7 @@ export function ProjectImages({
   refresh: () => void;
 }) {
   const picker = useImagePicker();
+  const [upload] = useState(createProjectUploader);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function run(action: () => Promise<void>) {
@@ -23,7 +24,7 @@ export function ProjectImages({
     try {
       await action();
     } catch {
-      setError('Attachment request failed. Try again.');
+      setError('Attachment request failed. Retry, or remove and reselect an expired upload.');
     } finally {
       setBusy(false);
       refresh();
@@ -33,7 +34,7 @@ export function ProjectImages({
     <section className="my-4 text-body-sm">
       <TaskAttachments attachments={attachments} />
       {attachments.map((a) => (
-        <div className="flex gap-3" key={a.id}>
+        <div className="flex flex-wrap gap-3 break-all" key={a.id}>
           <button
             disabled={busy}
             onClick={() =>
@@ -48,7 +49,10 @@ export function ProjectImages({
           >
             Download {a.filename}
           </button>
-          <button onClick={() => void run(() => navigator.clipboard.writeText(a.reference))}>
+          <button
+            disabled={busy}
+            onClick={() => void run(() => navigator.clipboard.writeText(a.reference))}
+          >
             Copy link
           </button>
           <button
@@ -70,9 +74,8 @@ export function ProjectImages({
           disabled={busy}
           onClick={() =>
             void run(async () => {
-              const ids = await uploadImages('PROJECT', id, picker.files);
-              for (const uploadId of ids) {
-                await finalizeImage(uploadId);
+              for (const file of picker.files) {
+                await upload(id, file);
                 picker.remove(0);
               }
               picker.clear();

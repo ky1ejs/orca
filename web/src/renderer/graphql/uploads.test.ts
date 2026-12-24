@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { uploadImages } from './uploads.js';
+import { uploadImages, createProjectUploader } from './uploads.js';
 
 vi.mock('./client.js', () => ({
   GRAPHQL_URL: 'https://orca.test/graphql',
@@ -63,4 +63,34 @@ it('rejects a failed PUT before publishing IDs', async () => {
   await expect(
     uploadImages('TASK', 'task', [new File(['abc'], 'test.png', { type: 'image/png' })]),
   ).rejects.toThrow('Upload failed');
+});
+
+it('replays the project claim after losing a committed response', async () => {
+  const committed = new Set<string>();
+  let tickets = 0;
+  const request = vi.fn(async (_url: string, options: RequestInit) => {
+    if (options.method === 'PUT') return new Response(null, { status: 200 });
+    const { query, variables } = JSON.parse(String(options.body));
+    if (query.includes('prepareAttachmentUpload'))
+      return Response.json({
+        data: {
+          prepareAttachmentUpload: {
+            uploadId: String(++tickets),
+            uploadUrl: 'https://bucket.test',
+            requiredHeaders: { contentType: 'image/png' },
+          },
+        },
+      });
+    committed.add(variables.uploadId);
+    if (request.mock.calls.length === 3) throw new Error('lost response');
+    return Response.json({ data: { finalizeAttachmentUpload: { id: 'a' } } });
+  });
+  vi.stubGlobal('fetch', request);
+  const upload = createProjectUploader();
+  const file = new File(['abc'], 'design.png', { type: 'image/png' });
+  await expect(upload('project', file)).rejects.toThrow('lost response');
+  await upload('project', file);
+  expect(tickets).toBe(1);
+  expect(committed).toEqual(new Set(['1']));
+  expect(request).toHaveBeenCalledTimes(4);
 });

@@ -60,9 +60,16 @@ export async function prepare(
   const expiresAt = new Date(Date.now() + ttl * 1000);
   const uploadUrl =
     storage.signPut?.(stageKey(id), ttl) ?? (await signedUrl('PUT', id, context.userId));
-  await context.prisma.attachmentUpload.create({
-    data: { ...input, id, userId: context.userId, workspaceId, expiresAt },
-  });
+  // Keep the stage scheduled even on success. The PUT can be replayed
+  // until expiry, and a slow PUT may still be finishing then.
+  await context.prisma.$transaction([
+    context.prisma.attachmentUpload.create({
+      data: { ...input, id, userId: context.userId, workspaceId, expiresAt },
+    }),
+    context.prisma.attachmentGarbage.create({
+      data: { storageKey: stageKey(id), after: new Date(expiresAt.getTime() + cleanupGraceMs) },
+    }),
+  ]);
   return {
     uploadId: id,
     uploadUrl,
@@ -133,20 +140,26 @@ export async function staged<T>(
 export async function sweepUploads(prisma: PrismaClient) {
   const storage = getAttachmentStorage();
   if (!storage) return;
-  const expired = await prisma.attachmentUpload.findMany({
+  await prisma.attachmentUpload.deleteMany({
     where: { expiresAt: { lt: new Date(Date.now() - cleanupGraceMs) } },
-    take: 100,
   });
-  for (const row of expired) {
-    await storage.delete([stageKey(row.id)]);
-    await prisma.attachmentUpload.deleteMany({ where: { id: row.id } });
-  }
   const garbage = await prisma.attachmentGarbage.findMany({
     where: { after: { lt: new Date() } },
+    orderBy: { after: 'asc' },
     take: 100,
   });
-  for (const row of garbage) {
-    await storage.delete([row.storageKey]);
-    await prisma.attachmentGarbage.deleteMany({ where: { storageKey: row.storageKey } });
+  for (const { storageKey } of garbage) {
+    try {
+      await storage.delete([storageKey]);
+      await prisma.attachmentGarbage.deleteMany({ where: { storageKey } });
+    } catch {
+      // Move failed keys behind the rest of the backlog, even when the
+      // first hundred all fail. Never log storage errors containing URLs.
+      await prisma.attachmentGarbage.updateMany({
+        where: { storageKey },
+        data: { after: new Date(Date.now() + 5 * 60 * 1000) },
+      });
+      console.error('Attachment cleanup deferred one object');
+    }
   }
 }
