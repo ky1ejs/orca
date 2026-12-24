@@ -36,6 +36,9 @@ export async function withImages<T>(
       return result;
     }),
   );
+  if (files.reduce((sum, { file }) => sum + file.size, 0) > 30 * 1024 * 1024) {
+    throw invalidInput('Images exceed 30 MB combined');
+  }
   const images: StoredImage[] = [];
   try {
     for (const { file, filename, mimeType } of files) {

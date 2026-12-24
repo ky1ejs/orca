@@ -27,3 +27,17 @@ it('removes stored images when the database write fails', async () => {
   ).rejects.toThrow('conflict');
   expect(remove).toHaveBeenCalledWith([put.mock.calls[0][0]]);
 });
+
+it('checks the decoded 30 MiB boundary before writing any files', async () => {
+  const put = vi.fn();
+  setAttachmentStorage({ kind: 'filesystem', put, get: vi.fn(), delete: vi.fn() });
+  function batch(extra: number) {
+    const bytes = Buffer.alloc((30 * 1024 * 1024) / 4 + extra);
+    Buffer.from(png.contentBase64, 'base64').copy(bytes);
+    return Array(4).fill({ ...png, contentBase64: bytes.toString('base64') });
+  }
+  await expect(withImages('ws', batch(3), vi.fn())).rejects.toThrow('30 MB combined');
+  expect(put).not.toHaveBeenCalled();
+  await withImages('ws', batch(0), vi.fn());
+  expect(put).toHaveBeenCalledTimes(4);
+});
