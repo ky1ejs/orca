@@ -61,8 +61,10 @@ function isUtf8Continuation(byte: number | undefined): boolean {
  * One page of a text attachment, by UTF-8 byte offsets, so an agent reads a
  * long log in parts that fit its context. Without an offset the page is the
  * end of the file, where a log's newest lines are, starting at a whole line
- * where it can. A page never splits a character. `note` says which bytes it
- * holds and how to ask for the text on either side.
+ * where it can. A page never splits a character, and holds at least one
+ * whole character unless it starts at the end of the file, even when that is
+ * more than maxBytes. `note` says which bytes it holds and how to ask for the
+ * text on either side.
  */
 export function textAttachmentPage(
   text: string,
@@ -71,10 +73,20 @@ export function textAttachmentPage(
   const bytes = new TextEncoder().encode(text);
   const total = bytes.length;
   const fromEnd = offset === undefined;
-  let start = fromEnd ? Math.max(0, total - maxBytes) : Math.min(offset, total);
-  let end = fromEnd ? total : Math.min(total, start + maxBytes);
+  const first = fromEnd ? Math.max(0, total - maxBytes) : Math.min(offset, total);
+  let start = first;
+  let end = fromEnd ? total : Math.min(total, first + maxBytes);
   while (start < end && isUtf8Continuation(bytes[start])) start++;
   while (end > start && isUtf8Continuation(bytes[end])) end--;
+  if (start === end && first < total) {
+    // maxBytes is smaller than the character at `first`. Return that whole
+    // character, up to 3 bytes over maxBytes, so the page is never empty
+    // before the end of the file and the offsets in the note always move on.
+    start = first;
+    while (start > 0 && isUtf8Continuation(bytes[start])) start--;
+    end = first + 1;
+    while (end < total && isUtf8Continuation(bytes[end])) end++;
+  }
   if (fromEnd && start > 0 && bytes[start - 1] !== NEWLINE) {
     const lineStart = bytes.indexOf(NEWLINE, start) + 1;
     if (lineStart > 0 && lineStart < end) start = lineStart;

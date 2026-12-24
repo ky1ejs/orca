@@ -55,7 +55,7 @@ Parts:
   Other fields are refused.
 - `attachment` (0–6): files, which Orca names itself by their position (`attachment-1.png`, …, `attachment-6.txt`):
   - Up to 5 PNG or JPEG images, 1 byte to 10 MB each. Orca checks the type against the file's first bytes.
-  - At most 1 plain-text file, such as an app's log: send it as `text/plain` with a filename ending `.txt` or `.log`, which is how Orca recognises it (the server's multipart parser takes a part's type from its filename, not its `Content-Type`). 1 byte to 2 MB of valid UTF-8. It may not contain control characters other than tab, line feed and carriage return (so no NUL, no ESC and no DEL), or the bidirectional formatting characters U+202A to U+202E and U+2066 to U+2069, which could make it mislead whoever views it in a terminal. Replace them (with U+FFFD, say) before sending.
+  - At most 1 plain-text file, such as an app's log: send it as `text/plain` with a filename ending `.txt` or `.log`, which is how Orca recognises it (the server's multipart parser takes a part's type from its filename, not its `Content-Type`). 1 byte to 2 MB of valid UTF-8. It may not contain control characters other than tab, line feed and carriage return (so no NUL, no ESC, no DEL and none of the C1 controls U+0080 to U+009F), or the bidirectional formatting characters U+202A to U+202E and U+2066 to U+2069, which could make it mislead whoever views it in a terminal. Replace them (with U+FFFD, say) before sending.
 
   A 400 names the attachment by its position and says what was wrong: a type Orca doesn't take, too many images or text files (`At most 5 images and 1 text file`), a size, invalid UTF-8, or the first unsafe character and its line.
 

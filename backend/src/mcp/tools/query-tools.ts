@@ -217,7 +217,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           .max(TEXT_PAGE_MAX_BYTES)
           .optional()
           .describe(
-            `For a text file: the most bytes to return, up to ${TEXT_PAGE_MAX_BYTES}. Defaults to ${TEXT_PAGE_DEFAULT_BYTES}.`,
+            `For a text file: the most bytes to return, up to ${TEXT_PAGE_MAX_BYTES}. Defaults to ${TEXT_PAGE_DEFAULT_BYTES}. A page always holds at least one whole character, so it can run up to 3 bytes over a smaller maxBytes.`,
           ),
       },
     },

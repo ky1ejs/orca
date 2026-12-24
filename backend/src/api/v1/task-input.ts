@@ -50,13 +50,15 @@ const TEXT_FILENAME = /\.(txt|log)$/i;
 
 /**
  * Characters a text attachment may not hold: C0 controls other than tab, LF
- * and CR, DEL, and the bidirectional overrides and isolates. Terminal escapes
- * and bidi controls can make a log mislead whoever views it in a terminal,
- * such as a developer's `cat` or an agent's terminal pane.
+ * and CR, DEL, the C1 controls (U+0080 to U+009F) and the bidirectional
+ * overrides and isolates. Terminal escapes and bidi controls can make a log
+ * mislead whoever views it in a terminal, such as a developer's `cat` or an
+ * agent's terminal pane. C1 counts because xterm.js reads U+009B as CSI and
+ * U+009D as OSC, the same escapes as their 7-bit ESC forms.
  */
 const UNSAFE_TEXT_CHARACTER =
   // eslint-disable-next-line no-control-regex -- matching control characters is the point
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/;
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/;
 
 function codePoint(char: string): string {
   return `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
@@ -84,8 +86,9 @@ async function validateTextAttachment(
     const line = text.slice(0, unsafe.index).split('\n').length;
     return (
       `${name} contains ${codePoint(unsafe[0])} on line ${line}. A text file may not hold ` +
-      'control characters other than tab, line feed and carriage return, or bidirectional ' +
-      'formatting characters (U+202A to U+202E, U+2066 to U+2069)'
+      'control characters other than tab, line feed and carriage return (C1 controls, ' +
+      'U+0080 to U+009F, among them) or bidirectional formatting characters (U+202A to ' +
+      'U+202E, U+2066 to U+2069)'
     );
   }
   return { file, mimeType: TEXT_ATTACHMENT_MIME_TYPE, filename: `attachment-${index + 1}.txt` };

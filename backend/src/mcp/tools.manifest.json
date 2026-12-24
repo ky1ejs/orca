@@ -617,7 +617,7 @@
           "maximum": 9007199254740991
         },
         "maxBytes": {
-          "description": "For a text file: the most bytes to return, up to 80000. Defaults to 40000.",
+          "description": "For a text file: the most bytes to return, up to 80000. Defaults to 40000. A page always holds at least one whole character, so it can run up to 3 bytes over a smaller maxBytes.",
           "type": "integer",
           "minimum": 1,
           "maximum": 80000

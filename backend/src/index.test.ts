@@ -1020,6 +1020,16 @@ describe('server integration', () => {
           error: { message: expect.stringContaining('Attachment 1 contains U+001B on line 2') },
         },
       });
+      // So is its C1 form (U+009B is CSI to xterm.js), which decodes from valid UTF-8.
+      const c1 = await postTask(key, `log-3b-${runId}`, { title: 'C1 escape' }, [
+        { ...logFile, bytes: new TextEncoder().encode('ok\n\u009b2Jcleared\n') },
+      ]);
+      expect(c1).toMatchObject({
+        status: 400,
+        body: {
+          error: { message: expect.stringContaining('Attachment 1 contains U+009B on line 2') },
+        },
+      });
       // The type comes from the filename, so a log without .txt or .log is refused, saying so.
       const unnamed = await postTask(key, `log-4-${runId}`, { title: 'No name' }, [
         { ...logFile, filename: 'bugreport' },
@@ -1107,6 +1117,39 @@ describe('server integration', () => {
       expect(tool.result.content[0].text).toContain('This task was created by another service');
       expect(tool.result.content[1]).toEqual({ type: 'text', text: log });
     });
+
+    // Orca knows a text file only by the type Bun's multipart parser gives its
+    // filename, so the pinned Bun must type every documented name as text.
+    it.each(['app.log', 'App.LOG', 'LOGS.TXT'])(
+      'takes a log named %s as text through the real multipart parser',
+      async (filename) => {
+        const { key } = await createKey(['TASKS_CREATE']);
+        const log = `${filename} line\n`;
+        const made = await postTask(key, `log-name-${filename}-${runId}`, { title: filename }, [
+          { bytes: new TextEncoder().encode(log), type: 'text/plain', filename },
+        ]);
+        expect(made.status).toBe(201);
+
+        const listed = await gql(
+          `query T($id: ID!) { task(id: $id) { attachments { id filename mimeType } } }`,
+          authToken,
+          { operationName: 'T', variables: { id: made.body.id } },
+        );
+        const [attachment] = (
+          listed.body.data as {
+            task: { attachments: Array<{ id: string; filename: string; mimeType: string }> };
+          }
+        ).task.attachments;
+        expect(attachment).toMatchObject({ filename: 'attachment-1.txt', mimeType: 'text/plain' });
+
+        const content = await gql(
+          `query C($id: ID!) { taskAttachmentContent(id: $id) { text } }`,
+          authToken,
+          { operationName: 'C', variables: { id: attachment.id } },
+        );
+        expect(content.body.data).toEqual({ taskAttachmentContent: { text: log } });
+      },
+    );
 
     it('purges an external user’s tasks and their files', async () => {
       const creator = await createKey(['TASKS_CREATE']);

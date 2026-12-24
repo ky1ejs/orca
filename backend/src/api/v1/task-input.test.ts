@@ -116,11 +116,19 @@ describe('validateAttachments', () => {
     // An OSC 8 hyperlink, then a screen clear: terminal escapes start with ESC.
     ['a terminal escape', text('ok\n\u001b]8;;https://x.example\u001b\\hi'), 'U+001B on line 2'],
     ['DEL', text('a\u007f'), 'contains U+007F'],
+    // C1 controls: xterm.js reads U+009B as CSI and U+009D as OSC, like ESC [ and ESC ].
+    ['a C1 CSI', text('ok\n\u009b2J'), 'U+009B on line 2'],
+    ['a C1 OSC', text('\u009d8;;https://x.example\u009chi'), 'contains U+009D'],
+    ['a C1 next line', text('a\u0085b'), 'contains U+0085'],
     ['a form feed', text('a\fb'), 'contains U+000C'],
     ['a right-to-left override', text('a\n\nfile\u202Etxt.exe'), 'U+202E on line 3'],
     ['a bidi isolate', text('\u2066x\u2069'), 'contains U+2066'],
   ])('refuses %s', async (_name, file, message) => {
     expect(await validateAttachments([file])).toContain(message);
+  });
+
+  it('accepts text just past the C1 controls', async () => {
+    expect(await validateAttachments([text('caf\u00e9\u00a0\u00ff \u2713')])).toHaveLength(1);
   });
 
   it('accepts text of exactly 2 MB', async () => {
