@@ -459,8 +459,9 @@ export const taskResolvers = {
         );
       },
       // WS DataLoaders persist across subscription events — clear stale entries
-      // for this task so field resolvers fetch fresh PRs/labels from the DB.
+      // for this task so field resolvers fetch fresh data from the DB.
       resolve: (payload: Task, _args: unknown, context: ServerContext) => {
+        context.loaders.attachmentsByTaskId.clear(payload.id);
         context.loaders.pullRequestsByTaskId.clear(payload.id);
         context.loaders.labelsByTaskId.clear(payload.id);
         context.loaders.subTasksByParentId.clear(payload.id);

@@ -57,10 +57,22 @@ for (const theme of ['light', 'dark'] as const) {
     const record = detail.getByRole('button', { name: 'Record answer' });
     await expect(record).toBeDisabled();
 
+    const picker = detail.getByLabel('Attach images').first();
+    await picker.setInputFiles({
+      name: 'queue.png',
+      mimeType: 'image/png',
+      buffer: await page.screenshot(),
+    });
+    const remove = detail.getByRole('button', { name: 'Remove queue.png' });
+    await expect(remove).toBeVisible();
+
     await testInfo.attach(`decision-open-${theme}`, {
       body: await page.screenshot({ fullPage: true }),
       contentType: 'image/png',
     });
+
+    await remove.click();
+    await expect(remove).toHaveCount(0);
 
     // Words alone don't record: the page asks which option they mean.
     await detail.getByLabel('Your answer').fill('Queue every action and replay it in order.');
