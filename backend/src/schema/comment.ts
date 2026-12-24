@@ -1,3 +1,4 @@
+import { lockForUpdate } from './guarded-update.js';
 import { guardTaskUpload, withImages } from '../attachments/upload.js';
 import type { Comment, Prisma } from '../__generated__/prisma/client.js';
 import type {
@@ -47,21 +48,27 @@ async function commentSubject(
     'workspaceId' | 'taskId' | 'projectId' | 'decisionId'
   >;
   externalUserRef?: string | null;
-  changed: (emit: EmitChange) => void;
+  changed: (tx: Prisma.TransactionClient, emit: EmitChange) => Promise<void>;
 }> {
   if (input.taskId) {
     const { task } = await requireTaskAccess(context.prisma, input.taskId, context.userId);
     return {
       where: { workspaceId: task.workspaceId, taskId: task.id },
       externalUserRef: task.externalUserRef,
-      changed: (emit) => emit('taskChanged', task),
+      changed: async (tx, emit) => {
+        await lockForUpdate(tx, 'Task', task.id);
+        emit('taskChanged', await tx.task.findUniqueOrThrow({ where: { id: task.id } }));
+      },
     };
   }
   if (input.projectId) {
     const { project } = await requireProjectAccess(context.prisma, input.projectId, context.userId);
     return {
       where: { workspaceId: project.workspaceId, projectId: project.id },
-      changed: (emit) => emit('projectChanged', project),
+      changed: async (tx, emit) => {
+        await lockForUpdate(tx, 'Project', project.id);
+        emit('projectChanged', await tx.project.findUniqueOrThrow({ where: { id: project.id } }));
+      },
     };
   }
   const { decision } = await requireDecisionAccess(
@@ -71,7 +78,10 @@ async function commentSubject(
   );
   return {
     where: { workspaceId: decision.workspaceId, decisionId: decision.id },
-    changed: (emit) => emit('decisionChanged', decision),
+    changed: async (tx, emit) => {
+      await lockForUpdate(tx, 'Decision', decision.id);
+      emit('decisionChanged', await tx.decision.findUniqueOrThrow({ where: { id: decision.id } }));
+    },
   };
 }
 
@@ -97,6 +107,9 @@ export const commentResolvers = {
         writeChanges(context, async (tx, emit) => {
           if (images.length)
             await guardTaskUpload(tx, subject.where.workspaceId, subject.externalUserRef);
+          // Lock before inserting the comment (which takes a foreign-key lock).
+          // A subject read before staging files may already be stale.
+          await subject.changed(tx, emit);
           const comment = await tx.comment.create({
             data: {
               body,
@@ -106,8 +119,6 @@ export const commentResolvers = {
               ...(images.length && { images: { create: images } }),
             },
           });
-          // The subject's changed event goes out too, so its subscribers see the comment.
-          subject.changed(emit);
           emit('commentAdded', comment);
           return comment;
         }),

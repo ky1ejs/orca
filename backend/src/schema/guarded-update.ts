@@ -11,10 +11,11 @@ import { invalidInput } from './errors.js';
 const MAX_DESCRIPTION_APPEND_LENGTH = 20_000;
 const NEWLINE = '\n';
 
-type Table = 'Task' | 'Project';
+type Table = 'Task' | 'Project' | 'Decision';
 
 /** Table names can't be query parameters; these are the only ones used. */
 const TABLES: Record<Table, Prisma.Sql> = {
+  Decision: Prisma.raw('"Decision"'),
   Task: Prisma.raw('"Task"'),
   Project: Prisma.raw('"Project"'),
 };
@@ -47,7 +48,7 @@ export async function lockForUpdate(
   tx: Prisma.TransactionClient,
   table: Table,
   id: string,
-  ifUpdatedAt: Date | null | undefined,
+  ifUpdatedAt?: Date | null,
 ): Promise<void> {
   const rows = await tx.$queryRaw<Array<{ updatedAt: Date }>>`
     SELECT "updatedAt" FROM ${TABLES[table]} WHERE "id" = ${id} FOR UPDATE`;
@@ -69,7 +70,7 @@ export async function lockForUpdate(
  */
 export async function appendDescription(
   tx: Prisma.TransactionClient,
-  table: Table,
+  table: 'Task' | 'Project',
   id: string,
   text: string,
 ): Promise<void> {

@@ -1,3 +1,4 @@
+import { lockForUpdate } from './guarded-update.js';
 import { guardTaskUpload, withImages } from '../attachments/upload.js';
 import { writeChange } from '../changes.js';
 import { invalidInput } from './errors.js';
@@ -53,9 +54,10 @@ export const taskAttachmentResolvers = {
       return withImages(task.workspaceId, images, (rows) =>
         writeChange(context, 'taskChanged', async (tx) => {
           await guardTaskUpload(tx, task.workspaceId, task.externalUserRef);
+          await lockForUpdate(tx, 'Task', taskId);
           await tx.taskAttachment.createMany({ data: rows.map((row) => ({ ...row, taskId })) });
           context.loaders.attachmentsByTaskId.clear(taskId);
-          return task;
+          return tx.task.findUniqueOrThrow({ where: { id: taskId } });
         }),
       );
     },

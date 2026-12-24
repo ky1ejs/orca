@@ -94,3 +94,65 @@ it('rejects an answer if the question was edited during storage', async () => {
   );
   expect(upload.remove).toHaveBeenCalledWith([upload.put.mock.calls[0][0]]);
 });
+
+it.each(['task', 'comment'])(
+  'publishes current task state after a delayed %s upload',
+  async (kind) => {
+    const upload = pendingUpload();
+    const task = {
+      id: 't',
+      workspaceId: 'ws',
+      status: 'TODO',
+      title: 'Example',
+      updatedAt: new Date(),
+    };
+    const prisma = withTransactions({
+      ...access(),
+      $queryRaw: vi.fn().mockResolvedValue([{ updatedAt: task.updatedAt }]),
+      task: {
+        findUnique: vi.fn().mockResolvedValue({ ...task }),
+        findUniqueOrThrow: vi.fn(async () => ({ ...task })),
+      },
+      taskAttachment: { createMany: vi.fn() },
+      comment: {
+        create: vi
+          .fn()
+          .mockResolvedValue({
+            id: 'c',
+            workspaceId: 'ws',
+            taskId: 't',
+            body: 'test',
+            createdAt: new Date(),
+          }),
+      },
+    });
+    const publish = vi.fn();
+    const ctx = {
+      prisma,
+      userId: 'u',
+      pubsub: { publish },
+      loaders: { attachmentsByTaskId: { clear: vi.fn() } },
+    } as never;
+    const result =
+      kind === 'task'
+        ? taskAttachmentResolvers.Mutation.attachTaskImages(
+            {} as never,
+            { taskId: 't', images },
+            ctx,
+          )
+        : commentResolvers.Mutation.addComment(
+            {} as never,
+            { input: { taskId: 't', body: 'test', images } },
+            ctx,
+          );
+    await upload.started;
+    task.status = 'DONE';
+    upload.finish();
+    await result;
+    expect(prisma.$queryRaw).toHaveBeenCalledBefore(prisma.task.findUniqueOrThrow);
+    expect(publish).toHaveBeenCalledWith(
+      'taskChanged',
+      expect.objectContaining({ status: 'DONE' }),
+    );
+  },
+);

@@ -10,9 +10,19 @@ const DECISION = { id: 'd1', workspaceId: 'ws1', number: 3 };
 function createMockContext() {
   return {
     prisma: withTransactions({
-      task: { findUnique: vi.fn().mockResolvedValue(TASK) },
-      project: { findUnique: vi.fn().mockResolvedValue(PROJECT) },
-      decision: { findUnique: vi.fn().mockResolvedValue(DECISION) },
+      $queryRaw: vi.fn().mockResolvedValue([{ updatedAt: new Date() }]),
+      task: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue(TASK),
+        findUnique: vi.fn().mockResolvedValue(TASK),
+      },
+      project: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue(PROJECT),
+        findUnique: vi.fn().mockResolvedValue(PROJECT),
+      },
+      decision: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue(DECISION),
+        findUnique: vi.fn().mockResolvedValue(DECISION),
+      },
       workspace: { findUnique: vi.fn().mockResolvedValue(WORKSPACE) },
       workspaceMembership: { findUnique: vi.fn().mockResolvedValue({ role: 'MEMBER' }) },
       comment: {
