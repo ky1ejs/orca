@@ -9,22 +9,31 @@ const url = new URL(process.env.PUBLIC_URL!);
 assert.equal(url.hostname, 'localhost');
 assert.equal(new URL(process.env.DATABASE_URL!).hostname, 'localhost');
 const suffix = crypto.randomUUID();
-const users = await Promise.all(
-  ['a', 'b', 'outsider'].map((name) =>
-    prisma.user.create({
-      data: { name, email: name + suffix + '@example.invalid', passwordHash: 'disabled' },
-    }),
-  ),
-);
-const ws = await prisma.workspace.create({
-  data: {
-    name: 'Synthetic',
-    slug: 'test' + suffix.slice(0, 8),
-    createdById: users[0].id,
-    memberships: { create: users.slice(0, 2).map((user) => ({ userId: user.id })) },
-  },
+async function setup() {
+  return prisma.$transaction(async (tx) => {
+    const users = await Promise.all(
+      ['a', 'b', 'outsider'].map((name) =>
+        tx.user.create({
+          data: { name, email: name + suffix + '@example.invalid', passwordHash: 'disabled' },
+        }),
+      ),
+    );
+    const ws = await tx.workspace.create({
+      data: {
+        name: 'Synthetic',
+        slug: 'test' + suffix.slice(0, 8),
+        createdById: users[0].id,
+        memberships: { create: users.slice(0, 2).map((user) => ({ userId: user.id })) },
+      },
+    });
+    const { id } = await tx.project.create({ data: { name: 'Synthetic', workspaceId: ws.id } });
+    return { users, ws, id };
+  });
+}
+const { users, ws, id } = await setup().catch(async (error) => {
+  await prisma.$disconnect();
+  throw error;
 });
-const { id } = await prisma.project.create({ data: { name: 'Synthetic', workspaceId: ws.id } });
 const clients: Client[] = [];
 async function agent(i: number) {
   const user = users[i];
@@ -116,8 +125,9 @@ try {
   ]);
   await a('finalize_attachment_upload', { uploadId: commentIds[0] }, true);
   const comment = { projectId: id, body: 'Example', uploadIds: commentIds };
-  await a('add_comment', comment);
-  await a('add_comment', comment, true);
+  const first = await a('add_comment', comment);
+  assert.equal((await a('add_comment', comment)).id, first.id);
+  await a('add_comment', { ...comment, body: 'Different message' }, true);
   assert.equal(await prisma.messageImage.count({ where: { workspaceId: ws.id } }), 2);
   const decision = await prisma.decision.create({
     data: {
@@ -129,8 +139,14 @@ try {
       askerType: 'PERSON',
     },
   });
+  const { updatedAt } = await a('get_decision', { id: decision.id });
   const answerId = await stage('DECISION_ANSWER', decision.id);
-  await a('answer_decision', { id: decision.id, answer: 'Yes', uploadIds: [answerId] });
+  await a('answer_decision', {
+    id: decision.id,
+    answer: 'Yes',
+    ifUpdatedAt: updatedAt,
+    uploadIds: [answerId],
+  });
   assert.equal(await prisma.messageImage.count({ where: { decisionId: decision.id } }), 1);
   const task = await prisma.task.create({
     data: { title: 'Example', workspaceId: ws.id, sequenceNumber: 1, displayId: ws.slug + '-1' },
@@ -139,8 +155,7 @@ try {
     uploadId: await stage('TASK', task.id),
   });
   assert.equal(taskImage.targetId, task.id);
-  await prisma.task.delete({ where: { id: task.id } });
-  await prisma.decision.delete({ where: { id: decision.id } });
+
   const lost = await b('prepare_attachment_upload', input);
   assert(
     (await fetch(lost.uploadUrl, { method: 'PUT', headers: lost.requiredHeaders, body: bytes })).ok,
@@ -154,7 +169,18 @@ try {
   assert.equal((await fetch(downloadUrl)).status, 404);
   console.log('Verified private attachment round trip', hash(bytes));
 } finally {
-  await Promise.all(clients.map((client) => client.close()));
-  await prisma.project.delete({ where: { id } });
-  await prisma.$disconnect();
+  await Promise.allSettled(clients.map((client) => client.close()));
+  try {
+    const where = { workspaceId: ws.id };
+    await prisma.$transaction([
+      prisma.attachmentUpload.deleteMany({ where }),
+      prisma.task.deleteMany({ where }),
+      prisma.decision.deleteMany({ where }),
+      prisma.project.deleteMany({ where }),
+      prisma.workspace.delete({ where: { id: ws.id } }),
+      prisma.user.deleteMany({ where: { id: { in: users.map((user) => user.id) } } }),
+    ]);
+  } finally {
+    await prisma.$disconnect();
+  }
 }

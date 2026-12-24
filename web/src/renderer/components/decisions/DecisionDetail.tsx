@@ -111,7 +111,9 @@ export function DecisionDetailContent({
     decision.askedBy.type === DecisionAskerType.Person &&
     decision.askedBy.user?.id === meId;
   const isOpen = decision.status === DecisionStatus.Open;
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ key: string | null; version: string } | null>(null);
+  const chosen = selection?.version === decision.updatedAt ? selection.key : null;
+  const setChosen = (key: string | null) => setSelection({ key, version: decision.updatedAt });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -215,6 +217,7 @@ export function DecisionDetailContent({
                     : chosen && { chosenOption: chosen }),
                   ...(answer && { answer }),
                   ...(images?.length && {
+                    ifUpdatedAt: decision.updatedAt,
                     uploadIds: await uploadImages('DECISION_ANSWER', decision.id, images),
                   }),
                 }),

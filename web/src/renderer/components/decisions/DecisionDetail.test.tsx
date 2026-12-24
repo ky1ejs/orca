@@ -249,6 +249,7 @@ it('attaches an image to the chosen answer', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Choose B' }));
   expect(onAnswer).toHaveBeenCalledWith({
     chosenOption: 'B',
+    ifUpdatedAt: expect.any(String),
     uploadIds: ['pending'],
   });
 });

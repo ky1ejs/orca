@@ -130,6 +130,20 @@ export const commentResolvers = {
             emit('commentAdded', comment);
             return comment;
           }),
+        async (attachmentIds) => {
+          const comment = await context.prisma.comment.findFirst({
+            where: {
+              ...subject.where,
+              authorId: context.userId,
+              body,
+              authorLabel,
+              images: { every: { id: { in: attachmentIds } } },
+              AND: attachmentIds.map((id) => ({ images: { some: { id } } })),
+            },
+          });
+          if (!comment) throw invalidInput('Uploads already used for a different comment');
+          return comment;
+        },
       );
     },
   } satisfies Pick<MutationResolvers, 'addComment'>,

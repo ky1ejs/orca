@@ -61,3 +61,27 @@ export function createProjectUploader() {
 export function removeImage(id: string) {
   return mutate(DeleteAttachmentDocument, { id });
 }
+
+// Reuse tickets only for an unchanged submission. Weak keys let removed
+// files and completed submissions be collected with their picker.
+export function createBatchUploader() {
+  const batches = new WeakMap<
+    File,
+    { targetType: string; targetId: string; body: string; files: File[]; ids: string[] }
+  >();
+  return async (targetType: string, targetId: string, files: File[], body = '') => {
+    const batch = batches.get(files[0]);
+    if (
+      batch &&
+      batch.targetType === targetType &&
+      batch.targetId === targetId &&
+      batch.body === body &&
+      batch.files.length === files.length &&
+      batch.files.every((file, i) => file === files[i])
+    )
+      return batch.ids;
+    const ids = await uploadImages(targetType, targetId, files);
+    batches.set(files[0], { targetType, targetId, body, files, ids });
+    return ids;
+  };
+}

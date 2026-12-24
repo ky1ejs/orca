@@ -59,6 +59,10 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "ifUpdatedAt": {
+          "description": "Required with uploadIds. Use updatedAt from get_decision before uploading.",
+          "type": "string"
+        },
         "uploadIds": {
           "description": "Staged upload IDs for this parent from prepare_attachment_upload",
           "maxItems": 5,

@@ -1,4 +1,4 @@
-import { uploadImages } from '../../graphql/uploads.js';
+import { createBatchUploader } from '../../graphql/uploads.js';
 import { ImagePicker, useImagePicker } from '../ImagePicker.js';
 import { ImageLinks } from '../tasks/TaskAttachments.js';
 import { useState } from 'react';
@@ -18,6 +18,7 @@ import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 
 /** Comments on a task, project or decision, with a box to add one. */
 export function CommentsSection({ subject }: { subject: CommentSubject }) {
+  const [uploadImages] = useState(createBatchUploader);
   const { comments, fetching, error } = useComments(subject);
   const { addComment } = useAddComment();
 
@@ -30,7 +31,7 @@ export function CommentsSection({ subject }: { subject: CommentSubject }) {
       onAdd={async (body, images) => {
         try {
           const ids = images?.length
-            ? await uploadImages(subject.kind.toUpperCase() + '_COMMENT', subject.id, images)
+            ? await uploadImages(subject.kind.toUpperCase() + '_COMMENT', subject.id, images, body)
             : undefined;
           const result = await addComment(subject, body, ids);
           return result.error ? graphQLErrorMessage(result.error) : null;

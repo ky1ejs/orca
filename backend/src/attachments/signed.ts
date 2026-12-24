@@ -87,6 +87,7 @@ export async function staged<T>(
   targetId: string,
   ids: readonly string[] | null | undefined,
   save: (rows: StoredImage[], consume: Consume) => Promise<T>,
+  replay?: (attachmentIds: string[]) => Promise<T>,
 ) {
   if (!ids?.length) return save([], async () => {});
   if (ids.length > 5 || new Set(ids).size !== ids.length)
@@ -94,15 +95,26 @@ export async function staged<T>(
   const { prisma, userId } = context;
   const storage = getAttachmentStorage();
   if (!storage) throw invalidInput('Storage unavailable');
-  const where = { userId, workspaceId, targetType, targetId, attachmentId: null };
+  const where = { userId, workspaceId, targetType, targetId };
   const pending = await prisma.attachmentUpload.findMany({
-    where: { ...where, id: { in: [...ids] }, expiresAt: { gt: new Date() } },
+    where: {
+      ...where,
+      id: { in: [...ids] },
+      OR: [{ attachmentId: { not: null } }, { expiresAt: { gt: new Date() } }],
+    },
   });
   if (
     pending.length !== ids.length ||
     pending.reduce((n, p) => n + p.byteSize, 0) > 30 * 1024 * 1024
   )
     throw invalidInput('Invalid uploads or total exceeds 30 MB');
+  // A response can be lost after commit. Never mix claimed and fresh IDs,
+  // or run the original transaction and its notifications twice.
+  const claimed = pending.flatMap((row) => (row.attachmentId ? [row.attachmentId] : []));
+  if (claimed.length) {
+    if (claimed.length !== ids.length || !replay) throw invalidInput('Upload already used');
+    return replay(claimed);
+  }
   const rows: StoredImage[] = [];
   for (const uploadId of ids) {
     const { mimeType, byteSize, filename } = pending.find((p) => p.id === uploadId)!;
@@ -127,7 +139,7 @@ export async function staged<T>(
     });
     for (const [i, id] of ids.entries()) {
       await tx.attachmentUpload.update({
-        where: { ...where, id, expiresAt: { gt: new Date() } },
+        where: { ...where, id, attachmentId: null, expiresAt: { gt: new Date() } },
         data: { attachmentId: rows[i].id },
       });
       await tx.attachmentGarbage.delete({

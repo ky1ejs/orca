@@ -43,30 +43,52 @@ async function attach(c: ServerContext, type: string, id: string, ids: string[])
   const parent = await owner(c, type, id);
   const { workspaceId } = parent;
   if (!ids.length) throw invalidInput('Missing uploads');
-  return staged(c, workspaceId, type, id, ids, async (rows, consume) => {
-    if (type === 'PROJECT') {
-      return writeChange(c, 'projectChanged', async (tx) => {
-        await lockForUpdate(tx, 'Project', id);
-        await consume(tx);
-        await tx.projectAttachment.createMany({
-          data: rows.map((row) => ({ ...row, projectId: id })),
+  return staged(
+    c,
+    workspaceId,
+    type,
+    id,
+    ids,
+    async (rows, consume) => {
+      if (type === 'PROJECT') {
+        return writeChange(c, 'projectChanged', async (tx) => {
+          await lockForUpdate(tx, 'Project', id);
+          await consume(tx);
+          await tx.projectAttachment.createMany({
+            data: rows.map((row) => ({ ...row, projectId: id })),
+          });
+          return tx.project.findUniqueOrThrow({ where: { id } });
         });
-        return tx.project.findUniqueOrThrow({ where: { id } });
+      }
+      return writeChange(c, 'taskChanged', async (tx) => {
+        await guardTaskUpload(
+          tx,
+          workspaceId,
+          'externalUserRef' in parent ? parent.externalUserRef : null,
+        );
+        await lockForUpdate(tx, 'Task', id);
+        await consume(tx);
+        await tx.taskAttachment.createMany({ data: rows.map((row) => ({ ...row, taskId: id })) });
+        c.loaders.attachmentsByTaskId.clear(id);
+        return tx.task.findUniqueOrThrow({ where: { id } });
       });
-    }
-    return writeChange(c, 'taskChanged', async (tx) => {
-      await guardTaskUpload(
-        tx,
-        workspaceId,
-        'externalUserRef' in parent ? parent.externalUserRef : null,
-      );
-      await lockForUpdate(tx, 'Task', id);
-      await consume(tx);
-      await tx.taskAttachment.createMany({ data: rows.map((row) => ({ ...row, taskId: id })) });
-      c.loaders.attachmentsByTaskId.clear(id);
-      return tx.task.findUniqueOrThrow({ where: { id } });
-    });
-  });
+    },
+    type === 'TASK'
+      ? async (attachmentIds) => {
+          const task = await c.prisma.task.findFirst({
+            where: {
+              id,
+              workspaceId,
+              AND: attachmentIds.map((attachmentId) => ({
+                attachments: { some: { id: attachmentId } },
+              })),
+            },
+          });
+          if (!task) throw invalidInput('Task attachments no longer available');
+          return task;
+        }
+      : undefined,
+  );
 }
 
 async function readable(c: ServerContext, id: string) {

@@ -607,6 +607,11 @@ export const decisionResolvers = {
         context.userId,
       );
       requireOpen(existing, 'answered');
+      const version = args.input.ifUpdatedAt;
+      if (args.input.uploadIds?.length && !version)
+        throw invalidInput('Provide the decision ifUpdatedAt with uploads');
+      if (version && version.getTime() !== existing.updatedAt.getTime())
+        throw invalidInput('The decision changed while you were acting on it');
       if (existing.deciderId !== context.userId) {
         throw new GraphQLError('Only the decider can answer this decision', {
           extensions: { code: 'FORBIDDEN' },
@@ -642,7 +647,7 @@ export const decisionResolvers = {
               answeredAt,
             },
             {
-              guard: { deciderId: context.userId, updatedAt: existing.updatedAt },
+              guard: { deciderId: context.userId, updatedAt: version ?? existing.updatedAt },
               alongside: images.length
                 ? async (tx) => {
                     await consume(tx);

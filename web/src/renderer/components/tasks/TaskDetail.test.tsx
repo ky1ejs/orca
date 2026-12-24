@@ -1,4 +1,4 @@
-vi.mock('../../graphql/uploads.js', () => ({ uploadImages: async () => ['pending'] }));
+vi.mock('../../graphql/uploads.js', () => ({ createBatchUploader: () => async () => ['pending'] }));
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';

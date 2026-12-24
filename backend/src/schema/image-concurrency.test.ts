@@ -102,7 +102,7 @@ it('rejects an answer if the question was edited during storage', async () => {
   });
   const result = decisionResolvers.Mutation.answerDecision(
     {} as never,
-    { id: 'd', input: { answer: 'Yes', uploadIds } },
+    { id: 'd', input: { answer: 'Yes', ifUpdatedAt: updatedAt, uploadIds } },
     { prisma, userId: 'u' } as never,
   );
   await upload.started;

@@ -1445,26 +1445,46 @@ describe('server integration', () => {
         ).toBe(true);
         return [uploadId];
       };
-      const uploaded = await run(
-        authToken,
-        `mutation Op($taskId:ID!,$task:[ID!]!,$comment:[ID!]!){
-       attachUploadedImages(taskId:$taskId,uploadIds:$task){attachments{byteSize}}
-       addComment(input:{taskId:$taskId,body:"See screenshot",uploadIds:$comment}){images{byteSize}}
+      const batch = {
+        taskId: task.id,
+        task: await stage(authToken, 'TASK', task.id),
+        comment: await stage(authToken, 'TASK_COMMENT', task.id),
+      };
+      const submit = () =>
+        run(
+          authToken,
+          `mutation Op($taskId:ID!,$task:[ID!]!,$comment:[ID!]!){
+       attachUploadedImages(taskId:$taskId,uploadIds:$task){attachments{id byteSize}}
+       addComment(input:{taskId:$taskId,body:"See screenshot",uploadIds:$comment}){id images{id byteSize}}
       }`,
-        {
-          taskId: task.id,
-          task: await stage(authToken, 'TASK', task.id),
-          comment: await stage(authToken, 'TASK_COMMENT', task.id),
-        },
-      );
+          batch,
+        );
+      const uploaded = await submit();
       expect(uploaded.data).toMatchObject({
         attachUploadedImages: { attachments: [{ byteSize: 8 }] },
         addComment: { images: [{ byteSize: 8 }] },
       });
+      expect((await submit()).data).toEqual(uploaded.data);
+      const version = async () =>
+        (
+          await run<{ decision: { updatedAt: string } }>(
+            otherToken,
+            `query Op($id:ID!){decision(id:$id){updatedAt}}`,
+            { id: decision.id },
+          )
+        ).data!.decision.updatedAt;
+      const ifUpdatedAt = await version();
+      const uploadIds = await stage(otherToken, 'DECISION_ANSWER', decision.id);
+      expect((await update({ background: 'Changed during upload' })).errors).toBeUndefined();
+      expect(
+        (await answer(otherToken, { chosenOption: 'a', uploadIds, ifUpdatedAt })).errors?.[0]
+          ?.message,
+      ).toContain('decision changed');
       const answered = await answer(otherToken, {
         chosenOption: 'a',
         answer: 'Ship it',
-        uploadIds: await stage(otherToken, 'DECISION_ANSWER', decision.id),
+        ifUpdatedAt: await version(),
+        uploadIds,
       });
       expect(answered.data!.answerDecision).toMatchObject({
         status: 'ANSWERED',

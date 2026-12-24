@@ -932,6 +932,8 @@ input UpdateDecisionInput {
 }
 
 input AnswerDecisionInput {
+  "Required with uploadIds. The updatedAt the decider saw before uploading."
+  ifUpdatedAt: DateTime
   uploadIds: [ID!]
   "The key of the chosen option. A decision with options needs this or `noneOfTheOptions`."
   chosenOption: String

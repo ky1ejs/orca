@@ -262,6 +262,10 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
       description:
         "Record the decider's answer. Only the decider's account can answer. Record only an answer the decider gave you; never choose for them. A decision with options needs chosenOption, or noneOfTheOptions with an answer; ask the decider which it is rather than guess.",
       inputSchema: {
+        ifUpdatedAt: z
+          .string()
+          .optional()
+          .describe('Required with uploadIds. Use updatedAt from get_decision before uploading.'),
         uploadIds: z
           .array(z.string())
           .max(5)
@@ -281,12 +285,12 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .describe('True when the decider said none of the options fits. Needs an answer.'),
       },
     },
-    async ({ id, chosenOption, answer, noneOfTheOptions, uploadIds }) =>
+    async ({ id, chosenOption, answer, noneOfTheOptions, ifUpdatedAt, uploadIds }) =>
       runGraphqlTool(
         deps,
         'answer decision',
         `mutation AnswerDecision($id: ID!, $input: AnswerDecisionInput!) { answerDecision(id: $id, input: $input) { ${DECISION_FIELDS} } }`,
-        { id, input: { chosenOption, answer, noneOfTheOptions, uploadIds } },
+        { id, input: { chosenOption, answer, noneOfTheOptions, ifUpdatedAt, uploadIds } },
         'answerDecision',
         presentDecision,
       ),

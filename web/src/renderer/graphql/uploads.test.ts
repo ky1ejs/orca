@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { uploadImages, createProjectUploader } from './uploads.js';
+import { createBatchUploader, uploadImages, createProjectUploader } from './uploads.js';
 
 vi.mock('./client.js', () => ({
   GRAPHQL_URL: 'https://orca.test/graphql',
@@ -94,3 +94,35 @@ it('replays the project claim after losing a committed response', async () => {
   expect(committed).toEqual(new Set(['1']));
   expect(request).toHaveBeenCalledTimes(4);
 });
+
+it.each(['TASK', 'PROJECT_COMMENT'])(
+  'keeps the same %s batch on a lost submission response',
+  async (type) => {
+    let tickets = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, options: RequestInit) =>
+        options.method === 'PUT'
+          ? new Response(null, { status: 200 })
+          : Response.json({
+              data: {
+                prepareAttachmentUpload: {
+                  uploadId: String(++tickets),
+                  uploadUrl: 'https://bucket.test',
+                  requiredHeaders: { contentType: 'image/png' },
+                },
+              },
+            }),
+      ),
+    );
+    const files = ['a', 'b'].map((name) => new File(['abc'], name, { type: 'image/png' }));
+    const upload = createBatchUploader();
+    const submit = async (body: string) => upload(type, 'parent', [...files], body);
+    const body = type === 'TASK' ? '' : 'comment';
+    const ids = await submit(body);
+    expect(await submit(body)).toEqual(ids);
+    expect(tickets).toBe(2);
+    if (body) expect(await submit('edited')).not.toEqual(ids);
+    expect(await upload(type, 'parent', [files[0]], body)).not.toEqual(ids);
+  },
+);

@@ -27,7 +27,7 @@ Use the returned uploadUrl privately as UPLOAD_URL and follow requiredHeaders. O
 curl --fail-with-body --request PUT --header "Content-Type: image/png" --upload-file ./design.png "$UPLOAD_URL"
 ```
 
-Call `finalize_attachment_upload({uploadId})` after success. Use `update_project` with descriptionAppend containing, for example, `Primary design [Focus composer](REFERENCE)`. Substitute the stable reference. Never paste signed URLs into descriptions or logs. Use TASK for task files. For comments and answers supply uploadIds directly to add_comment or answer_decision as described in the [API guide](api.md#image-uploads-in-orca).
+Call `finalize_attachment_upload({uploadId})` after success. Use `update_project` with descriptionAppend containing, for example, `Primary design [Focus composer](REFERENCE)`. Substitute the stable reference. Never paste signed URLs into descriptions or logs. Use TASK for task files. Before staging a DECISION_ANSWER, call `get_decision` and keep its `updatedAt` for `answer_decision.ifUpdatedAt`. For comments and answers supply uploadIds directly to add_comment or answer_decision as described in the [API guide](api.md#image-uploads-in-orca).
 
 Agent B calls `get_project({id})`, matches the reference in the description to an attachment ID and calls `get_project_attachment({attachmentId})` for native image content. Task images use get_task_attachment. Both inline tools accept up to 5 MiB. For larger files or original bytes call `get_attachment_download_url({attachmentId})` and use its downloadUrl within ten minutes. The GET goes to Orca.
 
@@ -36,7 +36,7 @@ curl --fail --output received.png "$DOWNLOAD_URL"
 sha256sum received.png
 ```
 
-Use `delete_attachment({attachmentId})` only for intentional removal. To verify the workflow, run `bun src/scripts/check-attachments.ts` from backend against a disposable local filesystem instance with matching localhost DATABASE_URL, PUBLIC_URL and JWT_SECRET. It creates synthetic accounts and a workspace in the test database and checks native content, SHA-256 equality, concurrent finalization, access revocation, comments, answers and deletion.
+Use `delete_attachment({attachmentId})` only for intentional removal. To verify the workflow, run `bun src/scripts/check-attachments.ts` from backend against a disposable local filesystem instance with matching localhost DATABASE_URL, PUBLIC_URL and JWT_SECRET. It creates temporary synthetic accounts and a workspace in the test database, removes them on exit and checks native content, SHA-256 equality, concurrent finalization, access revocation, comments, answers and deletion.
 
 ## Tools
 

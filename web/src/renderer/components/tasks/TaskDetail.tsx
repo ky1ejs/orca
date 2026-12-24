@@ -1,4 +1,4 @@
-import { uploadImages } from '../../graphql/uploads.js';
+import { createBatchUploader } from '../../graphql/uploads.js';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { X } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -55,6 +55,7 @@ interface TaskDetailProps {
 }
 
 export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProps) {
+  const [uploadImages] = useState(createBatchUploader);
   const platform = usePlatform();
   const { data, fetching, error, refetch } = useTask(taskId);
   const { updateTask, attachTaskImages } = useUpdateTask();
