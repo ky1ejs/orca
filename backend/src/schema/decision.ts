@@ -775,9 +775,9 @@ export const decisionResolvers = {
   Decision: {
     images: (parent, _, context) =>
       parent.answeredAt
-        ? context.prisma.messageImage.findMany({
-            where: { decisionId: parent.id, answeredAt: parent.answeredAt },
-            orderBy: { filename: 'asc' },
+        ? context.loaders.imagesByAnswer.load({
+            decisionId: parent.id,
+            answeredAt: parent.answeredAt,
           })
         : [],
     displayId: async (parent, _args, context) => {
@@ -827,9 +827,9 @@ export const decisionResolvers = {
   } satisfies DecisionResolvers,
   DecisionAnswer: {
     images: (parent, _, context) =>
-      context.prisma.messageImage.findMany({
-        where: { decisionId: parent.decisionId, answeredAt: parent.answeredAt },
-        orderBy: { filename: 'asc' },
+      context.loaders.imagesByAnswer.load({
+        decisionId: parent.decisionId,
+        answeredAt: parent.answeredAt,
       }),
     answeredBy: (parent, _args, context) =>
       parent.answeredById ? context.loaders.userById.load(parent.answeredById) : null,
