@@ -699,6 +699,20 @@ describe('MCP tools', () => {
         expect(sentVars.input.initiativeId).toBeNull();
       });
     });
+
+    it.each([true, false])('sends done: %s and returns completedAt', async (done) => {
+      const completedAt = done ? '2026-12-25T00:00:00.000Z' : null;
+      const updated = { id: 'proj-1', updatedAt: '2026-12-25T00:00:00.000Z', completedAt };
+
+      await withMockBackend({ updateProject: updated }, async (received) => {
+        const result = await callTool('update_project', { id: 'proj-1', done });
+        expect(JSON.parse(result.content[0].text)).toEqual(updated);
+
+        const sent = JSON.parse(received.body());
+        expect(sent.variables.input).toEqual({ done });
+        expect(sent.query).toContain('completedAt');
+      });
+    });
   });
 
   describe('update_initiative', () => {

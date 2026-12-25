@@ -142,7 +142,7 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
     'delete_project',
     {
       description:
-        'Delete (archive) a project by ID. To finish a project, mark it done with update_project instead. It drops out of project lists, and nothing restores it through the API. Its tasks are kept and stay in workspace task lists.',
+        'Delete (archive) a project by ID. It drops out of project lists, and nothing restores it through the API. Its tasks are kept and stay in workspace task lists. To finish a project and keep it, use update_project with done instead.',
       inputSchema: {
         id: z.string().describe('The project ID to delete'),
       },
