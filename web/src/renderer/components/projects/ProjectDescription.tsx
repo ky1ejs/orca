@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { ImageDialog, downloadAttachment } from '../tasks/TaskAttachments.js';
 import { AttachmentKind, type ProjectQuery } from '../../graphql/__generated__/generated.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
+import { CollapsibleContent } from '../shared/CollapsibleContent.js';
 
 /**
  * A project's description. A link to one of its files opens an image in the
  * viewer and downloads any other file, so no other file is ever rendered. A
- * failed download says so, as a file row's does.
+ * long description collapses; a failed download says so below the collapsed
+ * frame, so the message shows however long the description is.
  */
 export function ProjectDescription({
   description,
@@ -24,20 +26,22 @@ export function ProjectDescription({
 
   return (
     <>
-      <div
-        onClickCapture={(event) => {
-          const link = event.target instanceof Element ? event.target.closest('a') : null;
-          const linked = link && attachments.find((a) => a.reference === link.href);
-          if (!linked) return;
-          event.preventDefault();
-          event.stopPropagation();
-          setFailedDownload(null);
-          if (linked.kind === AttachmentKind.Image) setOpenReference(linked.reference);
-          else void downloadAttachment(linked).catch(() => setFailedDownload(linked.filename));
-        }}
-      >
-        <MarkdownRenderer content={description} />
-      </div>
+      <CollapsibleContent className="mt-4" toggleClassName="mt-1">
+        <div
+          onClickCapture={(event) => {
+            const link = event.target instanceof Element ? event.target.closest('a') : null;
+            const linked = link && attachments.find((a) => a.reference === link.href);
+            if (!linked) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setFailedDownload(null);
+            if (linked.kind === AttachmentKind.Image) setOpenReference(linked.reference);
+            else void downloadAttachment(linked).catch(() => setFailedDownload(linked.filename));
+          }}
+        >
+          <MarkdownRenderer content={description} />
+        </div>
+      </CollapsibleContent>
       {failedDownload && (
         <p role="alert" className="mt-2 text-label-sm text-error">
           Couldn't download {failedDownload}. Try again, or use its Download button below.

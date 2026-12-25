@@ -46,3 +46,19 @@ it('says so when a description link fails to download its file', async () => {
   fireEvent.click(link);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
+
+it('shows the failure outside a long, collapsed description', async () => {
+  // jsdom has no layout: report a height that makes the description collapse.
+  const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(2000);
+  try {
+    mockFetchAttachment.mockRejectedValue(new Error('Attachment download failed (404)'));
+    const link = renderDescription();
+    const frame = screen.getByTestId('collapsible-content');
+    expect(frame.dataset.collapsed).toBe('true');
+    fireEvent.click(link);
+    const alert = await screen.findByRole('alert');
+    expect(frame).not.toContainElement(alert);
+  } finally {
+    height.mockRestore();
+  }
+});

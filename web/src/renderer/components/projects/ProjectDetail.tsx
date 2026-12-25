@@ -9,7 +9,6 @@ import { ProjectDetailSkeleton } from '../layout/Skeleton.js';
 import { ProjectActivityFeed } from '../activity/ProjectActivityFeed.js';
 import { CommentsSection } from '../comments/CommentsSection.js';
 import { DetailHeader } from '../layout/DetailHeader.js';
-import { CollapsibleContent } from '../shared/CollapsibleContent.js';
 
 interface ProjectDetailProps {
   projectId: string;
@@ -145,12 +144,11 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
           onDelete={handleArchive}
         >
           {project.description && (
-            <CollapsibleContent key={projectId} className="mt-4" toggleClassName="mt-1">
-              <ProjectDescription
-                description={project.description}
-                attachments={project.attachments}
-              />
-            </CollapsibleContent>
+            <ProjectDescription
+              key={projectId}
+              description={project.description}
+              attachments={project.attachments}
+            />
           )}
           {project.defaultDirectory && (
             <p className="text-fg-faint text-body-sm font-mono mt-2 break-all">
