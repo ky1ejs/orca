@@ -47,7 +47,7 @@ webhook-signature: v1,K5o...=
 The body holds the event's `type`, when it was queued, and `data`. Data holds ids and state, never titles, descriptions, answers or comment bodies: fetch those with `get_task`, `get_decision` or `list_comments`, which check your access as usual.
 
 - **Task:** `id`, `displayId`, `workspaceId`, `projectId`, `parentId`, `status`, `priority`, `assigneeId`, `isExternal`, `archivedAt`, `updatedAt`. `task.deleted` has `id` and `workspaceId` only.
-- **Project:** `id`, `workspaceId`, `initiativeId`, `archivedAt`, `updatedAt`.
+- **Project:** `id`, `workspaceId`, `initiativeId`, `completedAt` (when it was marked done, else null), `archivedAt`, `updatedAt`.
 - **Initiative:** `id`, `workspaceId`, `archivedAt`, `updatedAt`.
 - **Decision:** `id`, `displayId`, `workspaceId`, `status`, `deciderId`, `createdById`, `askerType`, `chosenOption`, `answeredAt`, `acknowledgedAt`, `updatedAt`.
 - **Comment:** `id`, `workspaceId`, `taskId`, `projectId`, `decisionId` (one of the three is set), `authorId`, `authorLabel`, `createdAt`.

@@ -213,6 +213,8 @@ model Project {
   initiative       Initiative?         @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
   tasks            Task[]
   comments         Comment[]
+  /// When it was marked done. Null while it's active.
+  completedAt      DateTime?
   archivedAt       DateTime?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt

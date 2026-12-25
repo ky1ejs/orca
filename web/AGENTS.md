@@ -148,6 +148,10 @@ A decision is a question that waits on one member, its decider (see docs/mcp.md)
 
 The browser test `e2e/navigation.e2e.ts` checks this in Chromium: following pages, the browser's back and forward, reload, opening an address directly, links to a spot on the page, and the desktop app's `#` addresses. `vite.e2e.config.ts` serves its page at `/orca/...` addresses, as the Worker does.
 
+### Done projects
+
+A project with `completedAt` set is done. `utils/done-projects.ts` splits a list into active and done, and `components/projects/DoneProjectsToggle.tsx` is the "2 done" row that opens the done ones. The sidebar (`SidebarProjects`) and every list of project cards (`components/projects/ProjectCards.tsx`) use both. Split the list only where it's drawn: `useWorkspaceData` keeps every project, because active terminals, search and the project pickers need the done ones too ([decision 0027](../docs/decisions/0027-done-projects.md)). `e2e/done-projects.e2e.ts` checks the sidebar and home page in a browser.
+
 ### Task links
 
 A PR's task link opens the backend's `/tasks/:displayId` page, which hands the ID to the desktop app as `orca://task/ID` or to the web app as `?task=ID`. IDs are checked with `shared/task-links.ts`, shared by main and renderer. In the desktop app, `main/index.ts` keeps the ID in `main/task-links.ts` (so a link that launches the app still works), shows the window and signals the renderer. `hooks/useTaskLinks.ts`, mounted in `AuthenticatedApp`, takes the ID (from `window.orca.taskLinks` or the address, which it then strips), switches to the workspace whose slug starts the ID, looks the task up and opens it with `hooks/useOpenTask.ts`, which `TaskIdLink` uses too. A task outside the user's workspaces, or not found, gets a toast. `orca://` links handle `open-url`, so they work on macOS only.

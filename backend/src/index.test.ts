@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
@@ -444,6 +444,63 @@ describe('server integration', () => {
       operationName: 'DeleteProject',
       variables: { id: data.createProject.id },
     });
+  });
+
+  it('marks a project done and reopens it through MCP, keeping it in lists', async () => {
+    const call = async (name: string, args: object) => {
+      const res = await fetch(`http://127.0.0.1:${TEST_PORT}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name, arguments: args },
+        }),
+      });
+      const json = (await res.json()) as { result: { content: Array<{ text: string }> } };
+      return JSON.parse(json.result.content[0].text);
+    };
+    const { id } = await call('create_project', { workspaceId, name: 'Finished project' });
+
+    const marked = await call('update_project', { id, done: true });
+    expect(marked).toEqual({
+      id,
+      updatedAt: expect.any(String),
+      completedAt: expect.any(String),
+    });
+    // Marking it done again keeps the date it was first done.
+    const again = await call('update_project', { id, done: true });
+    expect(again.completedAt).toBe(marked.completedAt);
+    // Another edit leaves it done.
+    const renamed = await call('update_project', { id, name: 'Finished', full: true });
+    expect(renamed.completedAt).toBe(marked.completedAt);
+    expect(await call('list_projects', { workspaceSlug })).toContainEqual(
+      expect.objectContaining({ id, completedAt: marked.completedAt }),
+    );
+
+    expect((await call('update_project', { id, done: false })).completedAt).toBeNull();
+
+    // Each real change is in the project's activity; the repeat isn't.
+    const activity = await vi.waitFor(async () => {
+      const { body } = await gql(
+        `query { project(id: "${id}") { activity { edges { node { changes { field newValue } } } } } }`,
+        authToken,
+      );
+      const { project } = body.data as {
+        project: { activity: { edges: { node: { changes: { field: string }[] } }[] } };
+      };
+      const changes = project.activity.edges.flatMap(({ node }) => node.changes);
+      expect(changes.filter((change) => change.field === 'done')).toHaveLength(2);
+      return changes;
+    });
+    expect(activity).toContainEqual(expect.objectContaining({ field: 'done', newValue: 'false' }));
+
+    await call('delete_project', { id });
   });
 
   it('creates and deletes a workspace', async () => {

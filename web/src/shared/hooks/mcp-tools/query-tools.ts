@@ -419,7 +419,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
       const query = `
         query Project($id: ID!) {
           project(id: $id) {
-            id name description defaultDirectory workspaceId initiativeId
+            id name description defaultDirectory workspaceId initiativeId completedAt
             attachments { id filename mimeType kind byteSize createdAt reference }
             initiative { id name }
             tasks { ${taskListSelection({ summary, descriptionTail })} }
@@ -465,7 +465,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
         query Initiative($id: ID!) {
           initiative(id: $id) {
             id name description workspaceId
-            projects { id name description defaultDirectory createdAt }
+            projects { id name description defaultDirectory completedAt createdAt }
             createdAt updatedAt
           }
         }
@@ -594,7 +594,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
       const gql = `
         query Workspace($slug: String!) {
           workspace(slug: $slug) {
-            projects { id name description defaultDirectory initiativeId createdAt }
+            projects { id name description defaultDirectory initiativeId completedAt createdAt }
           }
         }
       `;

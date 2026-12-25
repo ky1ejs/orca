@@ -46,9 +46,13 @@ function fixtureKey(body: { operationName?: string; variables?: unknown }): stri
 
 /**
  * Signs the page in and routes its backend calls. Returns the operations the
- * recording had no answer for, which a test should expect to be empty.
+ * recording had no answer for, which a test should expect to be empty. `edit`
+ * changes a recorded answer for one test; it gets a copy and returns it.
  */
-export async function useFakeBackend(page: Page): Promise<string[]> {
+export async function useFakeBackend(
+  page: Page,
+  edit?: (operationName: string, answer: unknown) => unknown,
+): Promise<string[]> {
   if (!sessionToken) throw new Error('Set ORCA_E2E_RECORD_TOKEN to the token seed.ts printed.');
   const answers = recordBackend ? new Map() : loadFixtures();
   const missing: string[] = [];
@@ -81,7 +85,11 @@ export async function useFakeBackend(page: Page): Promise<string[]> {
       missing.push(key);
       return route.fulfill({ status: 500, json: { errors: [{ message: `No fixture: ${key}` }] } });
     }
-    return route.fulfill({ json: answers.get(key) });
+    const answer = answers.get(key);
+    const operationName = (request.postDataJSON() as { operationName?: string }).operationName;
+    return route.fulfill({
+      json: edit ? edit(operationName ?? '', structuredClone(answer)) : answer,
+    });
   });
 
   // Subscriptions connect and then stay quiet.

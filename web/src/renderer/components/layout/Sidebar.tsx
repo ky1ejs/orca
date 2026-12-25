@@ -18,6 +18,8 @@ import { useWorkspace } from '../../workspace/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { useMyTasks } from '../../hooks/useMyTasks.js';
 import { useMyOpenDecisions } from '../../hooks/useGraphQL.js';
+import { splitDoneProjects } from '../../utils/done-projects.js';
+import { DoneProjectsToggle } from '../projects/DoneProjectsToggle.js';
 import { StatusIcon } from '../shared/StatusIcon.js';
 import { SidebarSkeleton } from './Skeleton.js';
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher.js';
@@ -139,7 +141,7 @@ function SidebarProjectItem({
     <li>
       <button
         onClick={onNavigate}
-        className={`w-full flex items-center px-2 py-1.5 touch:py-3 text-body-sm rounded transition-colors text-left ${indent ? 'ml-4' : ''} ${
+        className={`w-full flex items-center pr-2 py-1.5 touch:py-3 text-body-sm rounded transition-colors text-left ${indent ? 'pl-6' : 'pl-2'} ${
           isActive
             ? 'bg-surface-inset text-fg'
             : isAncestor
@@ -163,6 +165,65 @@ function SidebarProjectItem({
         </ul>
       )}
     </li>
+  );
+}
+
+interface SidebarProjectsProps {
+  projects: (SidebarProjectItemProps['project'] & { completedAt?: string | null })[];
+  expandedProjects: Set<string>;
+  onToggleProject: (id: string) => void;
+  indent?: boolean;
+}
+
+/** A list's active projects, with its done ones tucked behind a "2 done" row. */
+function SidebarProjects({
+  projects,
+  expandedProjects,
+  onToggleProject,
+  indent,
+}: SidebarProjectsProps) {
+  const { navigate, current } = useNavigation();
+  const [showDone, setShowDone] = useState(false);
+  const { active, done } = splitDoneProjects(projects);
+
+  const renderProject = (project: (typeof projects)[number]) => (
+    <SidebarProjectItem
+      key={project.id}
+      project={project}
+      isExpanded={expandedProjects.has(project.id)}
+      isActive={current.view === 'project' && current.id === project.id}
+      isAncestor={current.view === 'task' && current.projectId === project.id}
+      onToggle={() => onToggleProject(project.id)}
+      onNavigate={() => navigate({ view: 'project', id: project.id, projectName: project.name })}
+      onTaskClick={(task) =>
+        navigate({
+          view: 'task',
+          id: task.id,
+          projectId: project.id,
+          projectName: project.name,
+          taskName: task.title,
+        })
+      }
+      activeTaskId={current.view === 'task' ? current.id : undefined}
+      indent={indent}
+    />
+  );
+
+  return (
+    <ul className="mt-0.5 space-y-0.5">
+      {active.map(renderProject)}
+      {done.length > 0 && (
+        <li>
+          <DoneProjectsToggle
+            count={done.length}
+            isOpen={showDone}
+            onToggle={() => setShowDone((shown) => !shown)}
+            className={`w-full py-1 touch:py-3.5 pr-2 ${indent ? 'pl-6' : 'pl-2'}`}
+          />
+        </li>
+      )}
+      {showDone && done.map(renderProject)}
+    </ul>
   );
 }
 
@@ -194,7 +255,6 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
   const toggleProject = (id: string) => setExpandedProjects((prev) => toggleSetItem(prev, id));
 
   const standaloneProjects = allProjects.filter((p) => !p.initiativeId);
-  const activeTaskId = current.view === 'task' ? current.id : undefined;
   const { count: myTaskCount } = useMyTasks();
   const myDecisionCount = useMyOpenDecisions().data?.myDecisions.length ?? 0;
 
@@ -437,38 +497,12 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
                         />
                       </button>
                       {isExpanded && initiative.projects.length > 0 && (
-                        <ul className="mt-0.5 space-y-0.5">
-                          {initiative.projects.map((project) => (
-                            <SidebarProjectItem
-                              key={project.id}
-                              project={project}
-                              isExpanded={expandedProjects.has(project.id)}
-                              isActive={current.view === 'project' && current.id === project.id}
-                              isAncestor={
-                                current.view === 'task' && current.projectId === project.id
-                              }
-                              onToggle={() => toggleProject(project.id)}
-                              onNavigate={() =>
-                                navigate({
-                                  view: 'project',
-                                  id: project.id,
-                                  projectName: project.name,
-                                })
-                              }
-                              onTaskClick={(task) =>
-                                navigate({
-                                  view: 'task',
-                                  id: task.id,
-                                  projectId: project.id,
-                                  projectName: project.name,
-                                  taskName: task.title,
-                                })
-                              }
-                              activeTaskId={activeTaskId}
-                              indent
-                            />
-                          ))}
-                        </ul>
+                        <SidebarProjects
+                          projects={initiative.projects}
+                          expandedProjects={expandedProjects}
+                          onToggleProject={toggleProject}
+                          indent
+                        />
                       )}
                     </li>
                   );
@@ -491,36 +525,11 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
         ) : standaloneProjects.length === 0 ? (
           <div className="px-3 py-2 text-body-sm text-fg-faint">No standalone projects</div>
         ) : (
-          <ul className="space-y-0.5">
-            {standaloneProjects.map((project) => (
-              <SidebarProjectItem
-                key={project.id}
-                project={project}
-                isExpanded={expandedProjects.has(project.id)}
-                isActive={current.view === 'project' && current.id === project.id}
-                isAncestor={current.view === 'task' && current.projectId === project.id}
-                onToggle={() => toggleProject(project.id)}
-                onNavigate={() =>
-                  navigate({
-                    view: 'project',
-                    id: project.id,
-                    projectName: project.name,
-                  })
-                }
-                onTaskClick={(task) =>
-                  navigate({
-                    view: 'task',
-                    id: task.id,
-                    projectId: project.id,
-                    projectName: project.name,
-                    taskName: task.title,
-                  })
-                }
-                currentView={current.view}
-                currentId={current.id}
-              />
-            ))}
-          </ul>
+          <SidebarProjects
+            projects={standaloneProjects}
+            expandedProjects={expandedProjects}
+            onToggleProject={toggleProject}
+          />
         )}
       </nav>
       <div className="border-t border-edge">

@@ -108,10 +108,11 @@ const UPDATE_PROJECT_PARTS: ReplyParts = {
   descriptionAppend: 'description',
   defaultDirectory: 'defaultDirectory',
   initiativeId: 'initiativeId',
+  done: 'completedAt',
 };
 
 export const FULL_UPDATE_PROJECT_SELECTION =
-  'id name description defaultDirectory initiativeId updatedAt';
+  'id name description defaultDirectory initiativeId completedAt updatedAt';
 
 const UPDATE_INITIATIVE_PARTS: ReplyParts = {
   name: 'name',

@@ -2,18 +2,16 @@ import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { useCreateProject } from '../../hooks/useGraphQL.js';
-import { useNavigation } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { ProjectListSkeleton } from '../layout/Skeleton.js';
 import { EmptyProjectList } from '../layout/EmptyState.js';
-import { markdownPreview } from '../../utils/markdownPreview.js';
+import { ProjectCards } from './ProjectCards.js';
 
 export function ProjectList() {
   const { currentWorkspace } = useWorkspace();
   const { projects, fetching, error } = useWorkspaceData();
   const { createProject } = useCreateProject();
-  const { navigate } = useNavigation();
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -96,27 +94,7 @@ export function ProjectList() {
       {projects.length === 0 && !showCreate ? (
         <EmptyProjectList onCreateProject={() => setShowCreate(true)} />
       ) : projects.length === 0 ? null : (
-        <div className="space-y-2">
-          {projects.map((project) => (
-            <button
-              key={project.id}
-              onClick={() =>
-                navigate({ view: 'project', id: project.id, projectName: project.name })
-              }
-              className="w-full text-left p-4 bg-surface-raised hover:bg-surface-hover rounded-lg border border-edge transition-colors"
-            >
-              <h3 className="text-fg font-medium">{project.name}</h3>
-              {project.description && (
-                <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
-                  {markdownPreview(project.description)}
-                </p>
-              )}
-              <p className="text-fg-faint text-label-sm mt-2">
-                {project.tasks.length} {project.tasks.length === 1 ? 'task' : 'tasks'}
-              </p>
-            </button>
-          ))}
-        </div>
+        <ProjectCards projects={projects} />
       )}
     </div>
   );
