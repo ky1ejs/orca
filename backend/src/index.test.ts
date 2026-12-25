@@ -805,6 +805,225 @@ describe('server integration', () => {
     }
   });
 
+  it('takes every accepted type through signed uploads for tasks, comments, answers and projects', async () => {
+    type Result<T> = { data?: T; errors?: Array<{ message: string }> };
+    const run = async <T>(query: string, variables: Record<string, unknown> = {}) =>
+      (await gql(query, authToken, { operationName: 'Op', variables })).body as Result<T>;
+    const encode = (text: string) => new TextEncoder().encode(text);
+    const FILES: Array<[string, Uint8Array<ArrayBuffer>, string, string]> = [
+      [
+        'shot.png',
+        new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        'image/png',
+        'IMAGE',
+      ],
+      ['photo.JPG', new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), 'image/jpeg', 'IMAGE'],
+      ['anim.gif', encode('GIF87a\x01\x00'), 'image/gif', 'IMAGE'],
+      ['shot.webp', encode('RIFF\x10\x00\x00\x00WEBPVP8 '), 'image/webp', 'IMAGE'],
+      ['app.log', encode('line ✓\n'), 'text/plain', 'TEXT'],
+      ['notes.md', encode('# Notes\n'), 'text/markdown', 'TEXT'],
+      ['rows.csv', encode('a,b\n'), 'text/csv', 'TEXT'],
+      ['state.json', encode('{}'), 'application/json', 'TEXT'],
+      ['spec.pdf', encode('%PDF-1.4\n'), 'application/pdf', 'PDF'],
+    ];
+    const prepare = (targetType: string, targetId: string, filename: string, byteSize: number) =>
+      run<{
+        prepareAttachmentUpload: {
+          uploadId: string;
+          uploadUrl: string;
+          requiredHeaders: { contentType: string };
+        };
+      }>(
+        `mutation Op($targetType:String!,$targetId:ID!,$filename:String!,$byteSize:Int!){prepareAttachmentUpload(targetType:$targetType,targetId:$targetId,filename:$filename,mimeType:"image/png",byteSize:$byteSize){uploadId uploadUrl requiredHeaders{contentType}}}`,
+        { targetType, targetId, filename, byteSize },
+      );
+    // Stages one file: the declared mimeType above is wrong for most and ignored.
+    const stage = async (
+      targetType: string,
+      targetId: string,
+      filename: string,
+      bytes: Uint8Array<ArrayBuffer>,
+    ) => {
+      const ticket = (await prepare(targetType, targetId, filename, bytes.length)).data!
+        .prepareAttachmentUpload;
+      const put = await fetch(ticket.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': ticket.requiredHeaders.contentType },
+        body: bytes,
+      });
+      expect(put.ok).toBe(true);
+      return ticket;
+    };
+    const me = (await run<{ me: { id: string } }>('query Op { me { id } }')).data!.me.id;
+    const task = (
+      await run<{ createTask: { id: string } }>(
+        'mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id } }',
+        { input: { workspaceId, title: 'Takes files' } },
+      )
+    ).data!.createTask;
+    const project = (
+      await run<{ createProject: { id: string } }>(
+        'mutation Op($input: CreateProjectInput!) { createProject(input: $input) { id } }',
+        { input: { workspaceId, name: `Files ${Date.now()}` } },
+      )
+    ).data!.createProject;
+
+    // TASK and PROJECT: one at a time through finalizeAttachmentUpload.
+    for (const [targetType, targetId] of [
+      ['TASK', task.id],
+      ['PROJECT', project.id],
+    ]) {
+      for (const [filename, bytes, mimeType, kind] of FILES) {
+        const ticket = await stage(targetType, targetId, filename, bytes);
+        expect(ticket.requiredHeaders.contentType).toBe(mimeType);
+        const final = await run<{
+          finalizeAttachmentUpload: { filename: string; mimeType: string; kind: string };
+        }>('mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){filename mimeType kind}}', {
+          id: ticket.uploadId,
+        });
+        expect(final).toEqual({ data: { finalizeAttachmentUpload: { filename, mimeType, kind } } });
+      }
+    }
+    const projectFiles = (
+      await run<{
+        project: { attachments: Array<{ id: string; filename: string; kind: string }> };
+      }>('query Op($id:ID!){project(id:$id){attachments{id filename kind}}}', { id: project.id })
+    ).data!.project.attachments;
+    expect(projectFiles.map((a) => a.kind)).toEqual(FILES.map(([, , , kind]) => kind));
+    const projectCsv = projectFiles.find((a) => a.filename === 'rows.csv')!;
+    expect(
+      await run(
+        'query Op($id:ID!){projectAttachment(id:$id){filename kind} projectAttachmentContent(id:$id){text untrustedNotice}}',
+        {
+          id: projectCsv.id,
+        },
+      ),
+    ).toEqual({
+      data: {
+        projectAttachment: { filename: 'rows.csv', kind: 'TEXT' },
+        projectAttachmentContent: {
+          text: 'a,b\n',
+          untrustedNotice: expect.stringContaining('untrusted input'),
+        },
+      },
+    });
+    // A signed download serves a project's PDF as a download, sandboxed.
+    const pdfId = projectFiles.find((a) => a.kind === 'PDF')!.id;
+    const signed = (
+      await run<{ attachmentDownloadUrl: string }>(
+        'query Op($id:ID!){attachmentDownloadUrl(id:$id)}',
+        { id: pdfId },
+      )
+    ).data!.attachmentDownloadUrl;
+    const pdf = await fetch(signed);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(pdf.headers.get('content-disposition')).toBe('attachment; filename="spec.pdf"');
+    expect(pdf.headers.get('content-security-policy')).toBe('sandbox');
+
+    // TASK_COMMENT: five images and three other files in one comment.
+    const images = FILES.filter(([, , , kind]) => kind === 'IMAGE');
+    const others = FILES.filter(([, , , kind]) => kind !== 'IMAGE');
+    const mix = [...images, images[0], others[0], others[1], others[4]];
+    const uploadIds = [];
+    for (const [filename, bytes] of mix)
+      uploadIds.push((await stage('TASK_COMMENT', task.id, filename, bytes)).uploadId);
+    const comment = await run<{
+      addComment: {
+        images: Array<{ filename: string }>;
+        attachments: Array<{ filename: string; kind: string }>;
+      };
+    }>(
+      'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"Files",uploadIds:$ids}){images{filename} attachments{filename kind}}}',
+      { taskId: task.id, ids: uploadIds },
+    );
+    expect(comment.errors).toBeUndefined();
+    // Sorted by name; older apps read `images`, which holds only images.
+    expect(comment.data!.addComment.images).toHaveLength(5);
+    expect(comment.data!.addComment.attachments.map((a) => a.kind).sort()).toEqual([
+      'IMAGE',
+      'IMAGE',
+      'IMAGE',
+      'IMAGE',
+      'IMAGE',
+      'PDF',
+      'TEXT',
+      'TEXT',
+    ]);
+    // A fourth file that isn't an image is refused before any bytes are read.
+    const tooMany = [];
+    for (const [filename, bytes] of others.slice(0, 4))
+      tooMany.push((await stage('TASK_COMMENT', task.id, filename, bytes)).uploadId);
+    expect(
+      (
+        await run(
+          'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"More",uploadIds:$ids}){id}}',
+          {
+            taskId: task.id,
+            ids: tooMany,
+          },
+        )
+      ).errors?.[0]?.message,
+    ).toBe("At most 3 files that aren't images");
+
+    // Bytes that don't match the name are refused when the upload is claimed.
+    const fake = await stage('TASK', task.id, 'fake.pdf', encode('not a pdf'));
+    expect(
+      (
+        await run('mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){id}}', {
+          id: fake.uploadId,
+        })
+      ).errors?.[0]?.message,
+    ).toBe('"fake.pdf" is not a valid PDF file');
+    const escaped = await stage('TASK', task.id, 'notes.md', encode('ok\n\u001b]8;;x\u001b\\'));
+    expect(
+      (
+        await run('mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){id}}', {
+          id: escaped.uploadId,
+        })
+      ).errors?.[0]?.message,
+    ).toContain('"notes.md" contains U+001B on line 2');
+    // And names Orca doesn't take, or sizes over a type's limit, at prepare.
+    expect((await prepare('TASK', task.id, 'logo.svg', 10)).errors?.[0]?.message).toContain(
+      "isn't a type Orca accepts",
+    );
+    expect(
+      (await prepare('TASK', task.id, 'big.json', 2 * 1024 * 1024 + 1)).errors?.[0]?.message,
+    ).toBe('"big.json" must be 1 byte to 2 MiB, the limit for application/json');
+
+    // DECISION_ANSWER: a PDF and a text file with the answer.
+    const decision = (
+      await run<{ createDecision: { id: string; updatedAt: string } }>(
+        'mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { id updatedAt } }',
+        { input: { workspaceId, question: 'Which file?', deciderId: me } },
+      )
+    ).data!.createDecision;
+    const answerIds = [
+      (await stage('DECISION_ANSWER', decision.id, 'spec.pdf', encode('%PDF-1.4\n'))).uploadId,
+      (await stage('DECISION_ANSWER', decision.id, 'why.md', encode('Because\n'))).uploadId,
+    ];
+    const answered = await run<{
+      answerDecision: { images: unknown[]; attachments: Array<{ filename: string; kind: string }> };
+    }>(
+      'mutation Op($id:ID!,$input:AnswerDecisionInput!){answerDecision(id:$id,input:$input){images{id} attachments{filename kind}}}',
+      {
+        id: decision.id,
+        input: { answer: 'See files', ifUpdatedAt: decision.updatedAt, uploadIds: answerIds },
+      },
+    );
+    expect(answered).toEqual({
+      data: {
+        answerDecision: {
+          images: [],
+          attachments: [
+            { filename: 'spec.pdf', kind: 'PDF' },
+            { filename: 'why.md', kind: 'TEXT' },
+          ],
+        },
+      },
+    });
+  });
+
   describe('public API', () => {
     // The test database persists between local runs, so keys differ per run.
     const runId = Date.now();
@@ -842,7 +1061,7 @@ describe('server integration', () => {
         'task.json',
       );
       files.forEach((f, i) =>
-        form.append('attachment', new Blob([f.bytes], { type: f.type }), f.filename ?? `f${i}`),
+        form.append('attachment', new Blob([f.bytes], { type: f.type }), f.filename ?? `f${i}.png`),
       );
       for (const [name, value] of extraParts) form.append(name, value);
       const encoded = new Request('http://x', { method: 'POST', body: form });
@@ -988,170 +1207,266 @@ describe('server integration', () => {
       expect((await postTask(key, 'k7', task, [], [['note', 'unexpected']])).status).toBe(400);
     });
 
-    it('takes one plain-text log beside screenshots, downloads it and returns it as text', async () => {
-      const { key } = await createKey(['TASKS_CREATE']);
-      const log = 'launch ok\nfeed: 0 items ✓\n';
-      // Named as Cut names it: Bun takes a part's type from its filename.
-      const logFile = {
-        bytes: new TextEncoder().encode(log),
-        type: 'text/plain; charset=utf-8',
-        filename: 'logs.txt',
-      };
-      const screenshots = Array.from({ length: 5 }, () => ({ bytes: PNG, type: 'image/png' }));
-
-      const made = await postTask(key, `log-1-${runId}`, { title: 'With a log' }, [
-        ...screenshots,
-        logFile,
-      ]);
-      expect(made.status).toBe(201);
-      const secondLog = await postTask(key, `log-2-${runId}`, { title: 'Two logs' }, [
-        logFile,
-        logFile,
-      ]);
-      expect(secondLog).toMatchObject({
-        status: 400,
-        body: { error: { message: 'At most 1 text file (.txt or .log)' } },
-      });
-      // A terminal escape (ESC) in a log is refused, so it never reaches a terminal.
-      const escaped = await postTask(key, `log-3-${runId}`, { title: 'Escape' }, [
-        { ...logFile, bytes: new TextEncoder().encode('ok\n\u001b[2Jcleared\n') },
-      ]);
-      expect(escaped).toMatchObject({
-        status: 400,
-        body: {
-          error: { message: expect.stringContaining('Attachment 1 contains U+001B on line 2') },
-        },
-      });
-      // So is its C1 form (U+009B is CSI to xterm.js), which decodes from valid UTF-8.
-      const c1 = await postTask(key, `log-3b-${runId}`, { title: 'C1 escape' }, [
-        { ...logFile, bytes: new TextEncoder().encode('ok\n\u009b2Jcleared\n') },
-      ]);
-      expect(c1).toMatchObject({
-        status: 400,
-        body: {
-          error: { message: expect.stringContaining('Attachment 1 contains U+009B on line 2') },
-        },
-      });
-      // The type comes from the filename, so a log without .txt or .log is refused, saying so.
-      const unnamed = await postTask(key, `log-4-${runId}`, { title: 'No name' }, [
-        { ...logFile, filename: 'bugreport' },
-      ]);
-      expect(unnamed).toMatchObject({
-        status: 400,
-        body: {
-          error: {
-            message: expect.stringContaining("Orca takes each file's type from its filename"),
-          },
-        },
-      });
-      const tooMany = await postTask(
-        key,
-        `log-5-${runId}`,
-        { title: 'Too many' },
-        Array.from({ length: 7 }, () => ({ bytes: PNG, type: 'image/png' })),
-      );
-      expect(tooMany).toMatchObject({
-        status: 400,
-        body: { error: { message: 'At most 5 images and 1 text file' } },
-      });
-
-      const listed = await gql(
-        `query T($id: ID!) { task(id: $id) { attachments { id filename mimeType } } }`,
-        authToken,
-        { operationName: 'T', variables: { id: made.body.id } },
-      );
-      const attachments = (
-        listed.body.data as {
-          task: { attachments: Array<{ id: string; filename: string; mimeType: string }> };
-        }
+    const MiB = 1024 * 1024;
+    const encode = (text: string) => new TextEncoder().encode(text);
+    // One file of each accepted type, named as a sender would name it.
+    const SAMPLES = {
+      'shot.png': PNG,
+      'photo.jpg': new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2]),
+      'photo.jpeg': new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 3, 4]),
+      'anim.gif': encode('GIF89a\x01\x00'),
+      'shot.webp': encode('RIFF\x10\x00\x00\x00WEBPVP8 '),
+      'logs.txt': encode('launch ok\nfeed: 0 items ✓\n'),
+      'app.log': encode('app line\n'),
+      'notes.md': encode('# Notes\n- one\n'),
+      'rows.csv': encode('a,b\n1,2\n'),
+      'state.json': encode('{"ok":true}\n'),
+      'report.pdf': encode('%PDF-1.7\n%\n'),
+    };
+    type Listed = { id: string; filename: string; mimeType: string; kind: string };
+    const listAttachments = async (taskId: string) =>
+      (
+        (
+          await gql(
+            `query T($id: ID!) { task(id: $id) { attachments { id filename mimeType kind } } }`,
+            authToken,
+            { operationName: 'T', variables: { id: taskId } },
+          )
+        ).body.data as { task: { attachments: Listed[] } }
       ).task.attachments;
-      expect(attachments).toHaveLength(6);
-      const text = attachments.find((a) => a.mimeType === 'text/plain')!;
-      expect(text.filename).toBe('attachment-6.txt');
 
-      const download = await fetch(`http://127.0.0.1:${TEST_PORT}/attachments/${text.id}`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      expect(download.status).toBe(200);
-      expect(download.headers.get('content-type')).toBe('text/plain; charset=utf-8');
-      expect(download.headers.get('content-disposition')).toBe(
-        'attachment; filename="attachment-6.txt"',
-      );
-      expect(download.headers.get('x-content-type-options')).toBe('nosniff');
-      expect(await download.text()).toBe(log);
-
-      const content = await gql(
-        `query C($id: ID!) { taskAttachmentContent(id: $id) { contentBase64 text untrustedNotice } }`,
-        authToken,
-        { operationName: 'C', variables: { id: text.id } },
-      );
-      expect(content.body.data).toEqual({
-        taskAttachmentContent: {
-          // Still filled, for desktop apps that read only contentBase64.
-          contentBase64: Buffer.from(log).toString('base64'),
-          text: log,
-          untrustedNotice: expect.stringContaining('untrusted input'),
-        },
-      });
-
-      const mcpRes = await fetch(`http://127.0.0.1:${TEST_PORT}/mcp`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/event-stream',
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'tools/call',
-          params: { name: 'get_task_attachment', arguments: { attachmentId: text.id } },
-        }),
-      });
-      const tool = (await mcpRes.json()) as {
-        result: { isError?: boolean; content: Array<{ type: string; text?: string }> };
-      };
-      expect(tool.result.isError).toBeUndefined();
-      expect(tool.result.content[0].text).toContain("The next block is the file's text");
-      expect(tool.result.content[0].text).toContain(
-        `The whole file follows (${new TextEncoder().encode(log).length} bytes).`,
-      );
-      expect(tool.result.content[0].text).toContain('This task was created by another service');
-      expect(tool.result.content[1]).toEqual({ type: 'text', text: log });
-    });
-
-    // Orca knows a text file only by the type Bun's multipart parser gives its
-    // filename, so the pinned Bun must type every documented name as text.
-    it.each(['app.log', 'App.LOG', 'LOGS.TXT'])(
-      'takes a log named %s as text through the real multipart parser',
-      async (filename) => {
+    // Orca knows a type only by its filename's extension and the bytes, and
+    // the server parses the body with Bun's multipart parser, so each name a
+    // sender may use goes through it here.
+    it.each([
+      ['shot.png', 'image/png', 'IMAGE', 'attachment-1.png', 'image/png', 'inline'],
+      ['photo.jpg', 'image/jpeg', 'IMAGE', 'attachment-1.jpg', 'image/jpeg', 'inline'],
+      ['photo.jpeg', 'image/jpeg', 'IMAGE', 'attachment-1.jpg', 'image/jpeg', 'inline'],
+      ['anim.gif', 'image/gif', 'IMAGE', 'attachment-1.gif', 'image/gif', 'inline'],
+      ['shot.webp', 'image/webp', 'IMAGE', 'attachment-1.webp', 'image/webp', 'inline'],
+      [
+        'logs.txt',
+        'text/plain',
+        'TEXT',
+        'attachment-1.txt',
+        'text/plain; charset=utf-8',
+        'attachment',
+      ],
+      [
+        'app.log',
+        'text/plain',
+        'TEXT',
+        'attachment-1.txt',
+        'text/plain; charset=utf-8',
+        'attachment',
+      ],
+      [
+        'notes.md',
+        'text/markdown',
+        'TEXT',
+        'attachment-1.md',
+        'text/markdown; charset=utf-8',
+        'attachment',
+      ],
+      ['rows.csv', 'text/csv', 'TEXT', 'attachment-1.csv', 'text/csv; charset=utf-8', 'attachment'],
+      [
+        'state.json',
+        'application/json',
+        'TEXT',
+        'attachment-1.json',
+        'application/json; charset=utf-8',
+        'attachment',
+      ],
+      ['report.pdf', 'application/pdf', 'PDF', 'attachment-1.pdf', 'application/pdf', 'attachment'],
+    ] as const)(
+      'takes %s through the real multipart parser as %s and serves it',
+      async (name, mimeType, kind, filename, servedType, disposition) => {
         const { key } = await createKey(['TASKS_CREATE']);
-        const log = `${filename} line\n`;
-        const made = await postTask(key, `log-name-${filename}-${runId}`, { title: filename }, [
-          { bytes: new TextEncoder().encode(log), type: 'text/plain', filename },
+        const bytes = SAMPLES[name];
+        // The declared type is wrong on purpose: Orca never reads it.
+        const made = await postTask(key, `type-${name}-${runId}`, { title: name }, [
+          { bytes, type: 'application/octet-stream', filename: name },
         ]);
         expect(made.status).toBe(201);
+        const [attachment] = await listAttachments(made.body.id as string);
+        expect(attachment).toMatchObject({ filename, mimeType, kind });
 
-        const listed = await gql(
-          `query T($id: ID!) { task(id: $id) { attachments { id filename mimeType } } }`,
-          authToken,
-          { operationName: 'T', variables: { id: made.body.id } },
+        const download = await fetch(`http://127.0.0.1:${TEST_PORT}/attachments/${attachment.id}`, {
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        expect(download.status).toBe(200);
+        expect(download.headers.get('content-type')).toBe(servedType);
+        expect(download.headers.get('content-disposition')).toBe(
+          `${disposition}; filename="${filename}"`,
         );
-        const [attachment] = (
-          listed.body.data as {
-            task: { attachments: Array<{ id: string; filename: string; mimeType: string }> };
-          }
-        ).task.attachments;
-        expect(attachment).toMatchObject({ filename: 'attachment-1.txt', mimeType: 'text/plain' });
+        expect(download.headers.get('content-security-policy')).toBe(
+          kind === 'IMAGE' ? null : 'sandbox',
+        );
+        expect(download.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
 
         const content = await gql(
-          `query C($id: ID!) { taskAttachmentContent(id: $id) { text } }`,
+          `query C($id: ID!) { taskAttachmentContent(id: $id) { contentBase64 text untrustedNotice } }`,
           authToken,
           { operationName: 'C', variables: { id: attachment.id } },
         );
-        expect(content.body.data).toEqual({ taskAttachmentContent: { text: log } });
+        expect(content.body.data).toEqual({
+          taskAttachmentContent: {
+            // Filled for every kind, for desktop apps that read only contentBase64.
+            contentBase64: Buffer.from(bytes).toString('base64'),
+            text: kind === 'TEXT' ? new TextDecoder().decode(bytes) : null,
+            untrustedNotice: kind === 'IMAGE' ? null : expect.stringContaining('untrusted input'),
+          },
+        });
       },
     );
+
+    it('takes five images and three other files, and refuses more, mismatches and unsafe text', async () => {
+      const { key } = await createKey(['TASKS_CREATE']);
+      const file = (name: keyof typeof SAMPLES, filename: string = name) => ({
+        bytes: SAMPLES[name],
+        type: 'text/plain',
+        filename,
+      });
+      const images = Array.from({ length: 5 }, () => file('shot.png'));
+      const others = [file('logs.txt'), file('report.pdf'), file('state.json')];
+      const made = await postTask(key, `mix-1-${runId}`, { title: 'Mix' }, [...images, ...others]);
+      expect(made.status).toBe(201);
+      expect((await listAttachments(made.body.id as string)).map((a) => a.filename)).toEqual([
+        'attachment-1.png',
+        'attachment-2.png',
+        'attachment-3.png',
+        'attachment-4.png',
+        'attachment-5.png',
+        'attachment-6.txt',
+        'attachment-7.pdf',
+        'attachment-8.json',
+      ]);
+
+      const refused = async (suffix: string, files: ReturnType<typeof file>[]) => {
+        const res = await postTask(key, `mix-${suffix}-${runId}`, { title: suffix }, files);
+        expect(res.status).toBe(400);
+        return (res.body as { error: { message: string } }).error.message;
+      };
+      expect(await refused('4-files', [...others, file('notes.md')])).toBe(
+        "At most 3 files that aren't images",
+      );
+      expect(await refused('6-images', [...images, file('shot.png')])).toBe('At most 5 images');
+      expect(await refused('9', [...images, ...others, file('notes.md')])).toBe(
+        'At most 5 images and 3 other files',
+      );
+      // The type comes from the name, and the bytes must match it.
+      expect(await refused('png-as-pdf', [file('shot.png', 'shot.pdf')])).toBe(
+        'Attachment 1 is not a valid PDF file',
+      );
+      expect(await refused('pdf-as-png', [file('report.pdf', 'report.png')])).toBe(
+        'Attachment 1 is not a valid PNG file',
+      );
+      expect(await refused('png-as-json', [file('shot.png', 'r.json')])).toBe(
+        'Attachment 1 is not valid UTF-8',
+      );
+      expect(await refused('no-name', [file('logs.txt', 'bugreport')])).toContain(
+        "Orca takes each file's type from its filename's extension",
+      );
+      expect(
+        await refused('svg', [
+          { bytes: encode('<svg/>'), type: 'image/svg+xml', filename: 'a.svg' },
+        ]),
+      ).toContain("isn't a type Orca accepts");
+      // A terminal escape (ESC), or its C1 form (U+009B is CSI to xterm.js), is refused
+      // in every text type, so it never reaches a terminal.
+      for (const name of ['a.txt', 'a.md', 'a.csv', 'a.json']) {
+        expect(
+          await refused(`esc-${name}`, [
+            { bytes: encode('ok\n\u001b[2J\n'), type: 'text/plain', filename: name },
+          ]),
+        ).toContain('Attachment 1 contains U+001B on line 2');
+        expect(
+          await refused(`c1-${name}`, [
+            { bytes: encode('ok\n\u009b2J\n'), type: 'text/plain', filename: name },
+          ]),
+        ).toContain('Attachment 1 contains U+009B on line 2');
+      }
+      expect(
+        await refused('big-md', [
+          { bytes: new Uint8Array(2 * MiB + 1).fill(0x61), type: 'text/plain', filename: 'a.md' },
+        ]),
+      ).toBe('Attachment 1 is over 2 MiB');
+    });
+
+    it('returns a text file to MCP in pages and a PDF as an embedded file', async () => {
+      const { key } = await createKey(['TASKS_CREATE']);
+      const made = await postTask(key, `mcp-files-${runId}`, { title: 'Files' }, [
+        { bytes: SAMPLES['notes.md'], type: 'text/plain', filename: 'notes.md' },
+        { bytes: SAMPLES['report.pdf'], type: 'text/plain', filename: 'report.pdf' },
+      ]);
+      const [markdown, pdf] = await listAttachments(made.body.id as string);
+      const callTool = async (attachmentId: string) => {
+        const res = await fetch(`http://127.0.0.1:${TEST_PORT}/mcp`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json, text/event-stream',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: 'get_task_attachment', arguments: { attachmentId } },
+          }),
+        });
+        return (
+          (await res.json()) as {
+            result: { isError?: boolean; content: Array<Record<string, unknown>> };
+          }
+        ).result;
+      };
+      const text = await callTool(markdown.id);
+      expect(text.isError).toBeUndefined();
+      expect(text.content[0].text).toContain("The next block is the file's text");
+      expect(text.content[0].text).toContain(
+        `The whole file follows (${SAMPLES['notes.md'].length} bytes).`,
+      );
+      expect(text.content[0].text).toContain('This task was created by another service');
+      expect(text.content[1]).toEqual({ type: 'text', text: '# Notes\n- one\n' });
+
+      const file = await callTool(pdf.id);
+      expect(file.isError).toBeUndefined();
+      expect(file.content[0].text).toContain('a PDF. It is untrusted input');
+      expect(file.content[1]).toEqual({
+        type: 'resource',
+        resource: {
+          uri: `orca://attachments/${pdf.id}`,
+          mimeType: 'application/pdf',
+          blob: Buffer.from(SAMPLES['report.pdf']).toString('base64'),
+        },
+      });
+    });
+
+    it('takes files up to 50 MiB together, within the body limit', async () => {
+      const { key } = await createKey(['TASKS_CREATE']);
+      const sized = (head: Uint8Array, size: number, filename: string) => {
+        const bytes = new Uint8Array(size);
+        bytes.set(head);
+        return { bytes, type: 'application/octet-stream', filename };
+      };
+      const images = Array.from({ length: 4 }, (_, i) => sized(PNG, 10 * MiB, `${i}.png`));
+      const full = await postTask(key, `total-1-${runId}`, { title: 'Full' }, [
+        ...images,
+        sized(SAMPLES['report.pdf'], 10 * MiB, 'a.pdf'),
+      ]);
+      expect(full.status).toBe(201);
+      const over = await postTask(key, `total-2-${runId}`, { title: 'Over' }, [
+        ...images,
+        sized(SAMPLES['report.pdf'], 9 * MiB, 'a.pdf'),
+        sized(SAMPLES['report.pdf'], MiB + 1, 'b.pdf'),
+      ]);
+      expect(over).toMatchObject({
+        status: 400,
+        body: { error: { message: 'Attachments may add up to 50 MiB' } },
+      });
+    });
 
     it('purges an external user’s tasks and their files', async () => {
       const creator = await createKey(['TASKS_CREATE']);

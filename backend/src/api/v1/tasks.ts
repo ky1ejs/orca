@@ -9,8 +9,11 @@ import { apiError, authenticateApiRequest, jsonResponse } from './http.js';
 import { acquireIntakeSlot } from './limits.js';
 import { lockExternalUser } from './external-user-lock.js';
 import {
-  MAX_ATTACHMENTS_PER_TASK,
-  TOO_MANY_ATTACHMENTS_MESSAGE,
+  MAX_ATTACHMENTS_PER_UPLOAD,
+  MAX_FILES_PER_UPLOAD,
+  MAX_IMAGES_PER_UPLOAD,
+} from '../../attachments/file-types.js';
+import {
   isValidIdempotencyKey,
   requestFingerprint,
   taskInputSchema,
@@ -78,8 +81,8 @@ async function existingKeyResponse(
 }
 
 /**
- * POST /api/v1/tasks: creates an external task, with optional image and
- * plain-text attachments, for the API key's workspace. See docs/api.md.
+ * POST /api/v1/tasks: creates an external task, with optional attachments of
+ * the types in attachment-types.json, for the API key's workspace. See docs/api.md.
  */
 export async function handleCreateTask(request: Request, deps: Deps): Promise<Response> {
   const caller = await authenticateApiRequest(request, deps.prisma, ['TASKS_CREATE']);
@@ -132,9 +135,13 @@ async function createTask(
   }
   const taskJson = typeof taskParts[0] === 'string' ? taskParts[0] : await taskParts[0].text();
   const fileParts = form.getAll('attachment');
-  // A cheap first check; validateAttachments counts images and text apart.
-  if (fileParts.length > MAX_ATTACHMENTS_PER_TASK) {
-    return apiError(400, 'invalid_request', TOO_MANY_ATTACHMENTS_MESSAGE);
+  // A cheap first check; validateAttachments counts images and other files apart.
+  if (fileParts.length > MAX_ATTACHMENTS_PER_UPLOAD) {
+    return apiError(
+      400,
+      'invalid_request',
+      `At most ${MAX_IMAGES_PER_UPLOAD} images and ${MAX_FILES_PER_UPLOAD} other files`,
+    );
   }
   const files: File[] = [];
   for (const [index, part] of fileParts.entries()) {

@@ -2,10 +2,17 @@ import { SignJWT, jwtVerify } from 'jose';
 import { getSecret } from '../auth/jwt.js';
 import type { AttachmentUpload, Prisma, PrismaClient } from '../__generated__/prisma/client.js';
 import type { ServerContext } from '../context.js';
-import { MAX_IMAGE_ATTACHMENTS, validateImageAttachment } from '../api/v1/task-input.js';
 import { invalidInput } from '../schema/errors.js';
-import { getAttachmentStorage, attachmentStorageKey, isImageAttachment } from './storage.js';
-import type { StoredImage } from './upload.js';
+import {
+  MAX_ATTACHMENTS_PER_UPLOAD,
+  attachmentTypeForFilename,
+  checkAttachmentContent,
+  checkUploadCounts,
+  formatMiB,
+  unacceptedTypeMessage,
+} from './file-types.js';
+import { getAttachmentStorage, attachmentStorageKey } from './storage.js';
+import type { StoredFile } from './upload.js';
 
 const ttl = 600;
 const cleanupGraceMs = 60 * 60 * 1000;
@@ -39,23 +46,28 @@ export async function verifyUrl(request: Request, id: string) {
   }
 }
 
+/**
+ * Stages one upload. Its type comes from the filename's extension, never from
+ * the type the client declares, and its bytes are checked against that type
+ * when the upload is claimed.
+ */
 export async function prepare(
   context: ServerContext,
-  input: Pick<AttachmentUpload, 'targetType' | 'targetId' | 'filename' | 'byteSize' | 'mimeType'>,
+  input: Pick<AttachmentUpload, 'targetType' | 'targetId' | 'filename' | 'byteSize'>,
   workspaceId: string,
 ) {
   const storage = getAttachmentStorage();
   if (!storage) throw invalidInput('Storage unavailable');
-  const { mimeType, filename, byteSize } = input;
-  if (
-    !isImageAttachment(mimeType) ||
-    byteSize < 1 ||
-    byteSize > 10 * 1024 * 1024 ||
-    !filename.trim() ||
-    filename.length > 255 ||
-    /[\\/\p{Cc}]/u.test(filename)
-  )
-    throw invalidInput('Invalid image metadata');
+  const { filename, byteSize } = input;
+  if (!filename.trim() || filename.length > 255 || /[\\/\p{Cc}]/u.test(filename))
+    throw invalidInput('Give the file a name of up to 255 characters, with no path');
+  const type = attachmentTypeForFilename(filename);
+  if (!type) throw invalidInput(unacceptedTypeMessage(`"${filename}"`));
+  if (byteSize < 1 || byteSize > type.maxBytes)
+    throw invalidInput(
+      `"${filename}" must be 1 byte to ${formatMiB(type.maxBytes)}, the limit for ${type.mimeType}`,
+    );
+  const { mimeType } = type;
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ttl * 1000);
   const uploadUrl =
@@ -64,7 +76,7 @@ export async function prepare(
   // until expiry, and a slow PUT may still be finishing then.
   await context.prisma.$transaction([
     context.prisma.attachmentUpload.create({
-      data: { ...input, id, userId: context.userId, workspaceId, expiresAt },
+      data: { ...input, mimeType, id, userId: context.userId, workspaceId, expiresAt },
     }),
     context.prisma.attachmentGarbage.create({
       data: { storageKey: stageKey(id), after: new Date(expiresAt.getTime() + cleanupGraceMs) },
@@ -86,12 +98,12 @@ export async function staged<T>(
   targetType: string,
   targetId: string,
   ids: readonly string[] | null | undefined,
-  save: (rows: StoredImage[], consume: Consume) => Promise<T>,
+  save: (rows: StoredFile[], consume: Consume) => Promise<T>,
   replay?: (attachmentIds: string[]) => Promise<T>,
 ) {
   if (!ids?.length) return save([], async () => {});
-  if (ids.length > MAX_IMAGE_ATTACHMENTS || new Set(ids).size !== ids.length)
-    throw invalidInput('Select up to five unique uploads');
+  if (ids.length > MAX_ATTACHMENTS_PER_UPLOAD || new Set(ids).size !== ids.length)
+    throw invalidInput(`Select up to ${MAX_ATTACHMENTS_PER_UPLOAD} unique uploads`);
   const { prisma, userId } = context;
   const storage = getAttachmentStorage();
   if (!storage) throw invalidInput('Storage unavailable');
@@ -103,11 +115,10 @@ export async function staged<T>(
       OR: [{ attachmentId: { not: null } }, { expiresAt: { gt: new Date() } }],
     },
   });
-  if (
-    pending.length !== ids.length ||
-    pending.reduce((n, p) => n + p.byteSize, 0) > 30 * 1024 * 1024
-  )
-    throw invalidInput('Invalid uploads or total exceeds 30 MB');
+  if (pending.length !== ids.length) throw invalidInput('Uploads not found or expired');
+  // Counts and the total come from the staged records, before any bytes are read.
+  const tooMany = checkUploadCounts(pending);
+  if (tooMany) throw invalidInput(tooMany);
   // A response can be lost after commit. Never mix claimed and fresh IDs,
   // or run the original transaction and its notifications twice.
   const claimed = pending.flatMap((row) => (row.attachmentId ? [row.attachmentId] : []));
@@ -115,16 +126,19 @@ export async function staged<T>(
     if (claimed.length !== ids.length || !replay) throw invalidInput('Upload already used');
     return replay(claimed);
   }
-  const rows: StoredImage[] = [];
+  const rows: StoredFile[] = [];
   for (const uploadId of ids) {
     const { mimeType, byteSize, filename } = pending.find((p) => p.id === uploadId)!;
     const key = stageKey(uploadId);
     const data = await (storage.readPending?.(key, byteSize, mimeType) ?? storage.get(key));
     if (!data || data.length !== byteSize) throw invalidInput('Missing or incorrect upload size');
     const file = new File([data], filename, { type: mimeType });
-    // Image uploads only: a text file is refused here, as it is at prepare.
-    const result = await validateImageAttachment(file, rows.length);
-    if (typeof result === 'string') throw invalidInput(result);
+    // Checked again by content, against the type the name gave it at prepare.
+    // A record staged before these rules may name a type Orca no longer takes.
+    const type = attachmentTypeForFilename(filename);
+    if (type?.mimeType !== mimeType) throw invalidInput(unacceptedTypeMessage(`"${filename}"`));
+    const error = await checkAttachmentContent(file, type, `"${filename}"`);
+    if (error) throw invalidInput(error);
     const id = crypto.randomUUID();
     const storageKey = attachmentStorageKey(workspaceId, id);
     // Reserve cleanup before writing. Only the winning transaction cancels it.

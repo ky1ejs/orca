@@ -1,5 +1,5 @@
 /**
- * Limits on task intake, which buffers up to 54 MiB per request in a process
+ * Limits on task intake, which buffers up to 52 MiB per request in a process
  * that also serves the app. They are per process: Orca runs one machine.
  */
 

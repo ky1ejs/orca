@@ -1,8 +1,10 @@
 import { staged } from '../attachments/signed.js';
+import { onlyImages, withKind } from './task-attachment.js';
 
 import { GraphQLError } from 'graphql';
 import type {
   Decision,
+  DecisionAnswer,
   DecisionStatus,
   Prisma,
   PrismaClient,
@@ -382,6 +384,24 @@ async function listDecisions(
 
 function optionSummary(options: DecisionOption[]): string | null {
   return options.length ? options.map((o) => `${o.key}: ${o.title}`).join('; ') : null;
+}
+
+/** The files on a decision's current answer, if it has one. */
+function currentAnswerFiles(decision: Decision, context: ServerContext) {
+  return decision.answeredAt
+    ? context.loaders.imagesByAnswer.load({
+        decisionId: decision.id,
+        answeredAt: decision.answeredAt,
+      })
+    : Promise.resolve([]);
+}
+
+/** The files on an answer the decision had before it was reopened. */
+function earlierAnswerFiles(answer: DecisionAnswer, context: ServerContext) {
+  return context.loaders.imagesByAnswer.load({
+    decisionId: answer.decisionId,
+    answeredAt: answer.answeredAt,
+  });
 }
 
 export const decisionResolvers = {
@@ -787,13 +807,9 @@ export const decisionResolvers = {
     },
   } satisfies Pick<SubscriptionResolvers, 'decisionChanged'>,
   Decision: {
-    images: (parent, _, context) =>
-      parent.answeredAt
-        ? context.loaders.imagesByAnswer.load({
-            decisionId: parent.id,
-            answeredAt: parent.answeredAt,
-          })
-        : [],
+    images: async (parent, _, context) => onlyImages(await currentAnswerFiles(parent, context)),
+    attachments: async (parent, _, context) =>
+      (await currentAnswerFiles(parent, context)).map(withKind),
     displayId: async (parent, _args, context) => {
       const workspace = await context.loaders.workspaceById.load(parent.workspaceId);
       if (!workspace) throw notFound();
@@ -840,11 +856,9 @@ export const decisionResolvers = {
       ),
   } satisfies DecisionResolvers,
   DecisionAnswer: {
-    images: (parent, _, context) =>
-      context.loaders.imagesByAnswer.load({
-        decisionId: parent.decisionId,
-        answeredAt: parent.answeredAt,
-      }),
+    images: async (parent, _, context) => onlyImages(await earlierAnswerFiles(parent, context)),
+    attachments: async (parent, _, context) =>
+      (await earlierAnswerFiles(parent, context)).map(withKind),
     answeredBy: (parent, _args, context) =>
       parent.answeredById ? context.loaders.userById.load(parent.answeredById) : null,
     reopenedBy: (parent, _args, context) =>

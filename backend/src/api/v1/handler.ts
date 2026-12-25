@@ -1,5 +1,6 @@
 import type { PrismaClient } from '../../__generated__/prisma/client.js';
 import type { PubSubLike } from '../../context.js';
+import { MAX_UPLOAD_TOTAL_BYTES } from '../../attachments/file-types.js';
 import { apiError } from './http.js';
 import { handleCreateTask } from './tasks.js';
 import { handlePurgeExternalTasks } from './external-tasks.js';
@@ -7,10 +8,10 @@ import { handlePurgeExternalTasks } from './external-tasks.js';
 export const PUBLIC_API_PREFIX = '/api/v1/';
 
 /**
- * Largest request the public API accepts: 5 images of 10 MB, a 2 MB text file,
- * the JSON and the multipart framing.
+ * Largest request the public API accepts: attachments up to their 50 MiB total
+ * (MAX_UPLOAD_TOTAL_BYTES), plus 2 MiB for the JSON and the multipart framing.
  */
-export const MAX_PUBLIC_API_BODY_BYTES = 54 * 1024 * 1024;
+export const MAX_PUBLIC_API_BODY_BYTES = MAX_UPLOAD_TOTAL_BYTES + 2 * 1024 * 1024;
 
 /**
  * The public API, for other services authenticated with an API key. It sends

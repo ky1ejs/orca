@@ -1,0 +1,21 @@
+{
+  "maxImages": 5,
+  "maxFiles": 3,
+  "maxTotalBytes": 52428800,
+  "types": [
+    { "mimeType": "image/png", "kind": "IMAGE", "extensions": ["png"], "maxBytes": 10485760 },
+    {
+      "mimeType": "image/jpeg",
+      "kind": "IMAGE",
+      "extensions": ["jpg", "jpeg"],
+      "maxBytes": 10485760
+    },
+    { "mimeType": "image/gif", "kind": "IMAGE", "extensions": ["gif"], "maxBytes": 10485760 },
+    { "mimeType": "image/webp", "kind": "IMAGE", "extensions": ["webp"], "maxBytes": 10485760 },
+    { "mimeType": "text/plain", "kind": "TEXT", "extensions": ["txt", "log"], "maxBytes": 2097152 },
+    { "mimeType": "text/markdown", "kind": "TEXT", "extensions": ["md"], "maxBytes": 2097152 },
+    { "mimeType": "text/csv", "kind": "TEXT", "extensions": ["csv"], "maxBytes": 2097152 },
+    { "mimeType": "application/json", "kind": "TEXT", "extensions": ["json"], "maxBytes": 2097152 },
+    { "mimeType": "application/pdf", "kind": "PDF", "extensions": ["pdf"], "maxBytes": 10485760 }
+  ]
+}

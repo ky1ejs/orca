@@ -2,7 +2,8 @@ import { verifyUrl, stageKey } from './signed.js';
 import type { PrismaClient } from '../__generated__/prisma/client.js';
 import { verifyJwt } from '../auth/jwt.js';
 import { requireTaskAccess, requireWorkspaceAccess } from '../auth/workspace.js';
-import { TEXT_ATTACHMENT_MIME_TYPE, getAttachmentStorage, isImageAttachment } from './storage.js';
+import { MAX_ATTACHMENT_BYTES, attachmentKind } from './file-types.js';
+import { getAttachmentStorage } from './storage.js';
 
 export const ATTACHMENT_PATH_PREFIX = '/attachments/';
 
@@ -10,7 +11,7 @@ export const ATTACHMENT_PATH_PREFIX = '/attachments/';
  * Largest file this route reads. Uploads are capped below this, so only a bad
  * record reaches it; the cap keeps one request from buffering an unbounded file.
  */
-const MAX_SERVED_ATTACHMENT_BYTES = 12 * 1024 * 1024;
+const MAX_SERVED_ATTACHMENT_BYTES = MAX_ATTACHMENT_BYTES + 2 * 1024 * 1024;
 
 // The desktop app's renderer calls this from another origin with a bearer
 // token. No cookies are involved, so any origin may call it: the token is the
@@ -28,11 +29,30 @@ function textResponse(status: number, body: string): Response {
   });
 }
 
-/** Stored text is checked as UTF-8 on upload, so it's served as such. */
-function servedContentType(mimeType: string): string {
-  if (isImageAttachment(mimeType)) return mimeType;
-  if (mimeType === TEXT_ATTACHMENT_MIME_TYPE) return 'text/plain; charset=utf-8';
-  return 'application/octet-stream';
+/**
+ * The headers that say how a browser may treat a file. Only the image types
+ * Orca accepts are shown inline. Everything else downloads, so a browser never
+ * renders a file someone attached, and a sandbox policy keeps it from running
+ * script or reaching the origin even if it were opened. Stored text is checked
+ * as UTF-8 on upload, so it's served as such.
+ */
+function servedHeaders(mimeType: string, filename: string): Record<string, string> {
+  const kind = attachmentKind(mimeType);
+  const disposition = (inline: boolean) =>
+    `${inline ? 'inline' : 'attachment'}; filename="${filename.replace(/[^\w.-]/g, '_')}"`;
+  if (kind === 'IMAGE')
+    return { 'Content-Type': mimeType, 'Content-Disposition': disposition(true) };
+  const contentType =
+    kind === 'TEXT'
+      ? `${mimeType}; charset=utf-8`
+      : kind === 'PDF'
+        ? mimeType
+        : 'application/octet-stream';
+  return {
+    'Content-Type': contentType,
+    'Content-Disposition': disposition(false),
+    'Content-Security-Policy': 'sandbox',
+  };
 }
 
 async function authenticatedUserId(request: Request, prisma: PrismaClient): Promise<string | null> {
@@ -84,8 +104,8 @@ export function createAttachmentHandler(prisma: PrismaClient) {
     if (!userId) return textResponse(401, 'Missing or invalid authentication');
 
     const attachment = id ? await prisma.taskAttachment.findUnique({ where: { id } }) : null;
-    // A task attachment, an image on a comment or decision answer, or a
-    // project's image.
+    // A task attachment, a file on a comment or decision answer, or a
+    // project's file.
     const file =
       attachment ??
       (id
@@ -119,18 +139,12 @@ export function createAttachmentHandler(prisma: PrismaClient) {
       return textResponse(404, 'Attachment not found');
     }
 
-    // Only the image types Orca accepts are shown inline. Everything else,
-    // text included, downloads, so a browser never renders a file that came
-    // from outside the team.
-    const inline = isImageAttachment(file.mimeType);
-    const filename = file.filename.replace(/[^\w.-]/g, '_');
     return new Response(data, {
       status: 200,
       headers: {
         ...CORS_HEADERS,
-        'Content-Type': servedContentType(file.mimeType),
+        ...servedHeaders(file.mimeType, file.filename),
         'Content-Length': String(data.byteLength),
-        'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${filename}"`,
         'X-Content-Type-Options': 'nosniff',
         // Never cached: access can be revoked, and these may hold personal data.
         'Cache-Control': 'private, no-store',
