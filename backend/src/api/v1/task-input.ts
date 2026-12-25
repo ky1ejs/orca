@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   attachmentTypeForFilename,
   checkAttachmentContent,
+  MAX_PUBLIC_API_TOTAL_BYTES,
   checkUploadCounts,
   unacceptedTypeMessage,
 } from '../../attachments/file-types.js';
@@ -53,8 +54,10 @@ export async function validateAttachments(files: File[]): Promise<ValidatedAttac
     });
   }
   return (
-    checkUploadCounts(attachments.map((a) => ({ mimeType: a.mimeType, byteSize: a.file.size }))) ??
-    attachments
+    checkUploadCounts(
+      attachments.map((a) => ({ mimeType: a.mimeType, byteSize: a.file.size })),
+      MAX_PUBLIC_API_TOTAL_BYTES,
+    ) ?? attachments
   );
 }
 

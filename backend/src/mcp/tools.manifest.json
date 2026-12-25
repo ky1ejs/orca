@@ -21,7 +21,7 @@
       "type": "object",
       "properties": {
         "uploadIds": {
-          "description": "Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 50 MiB in all",
+          "description": "Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 30 MiB in all",
           "maxItems": 8,
           "type": "array",
           "items": {
@@ -64,7 +64,7 @@
           "type": "string"
         },
         "uploadIds": {
-          "description": "Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 50 MiB in all",
+          "description": "Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 30 MiB in all",
           "maxItems": 8,
           "type": "array",
           "items": {

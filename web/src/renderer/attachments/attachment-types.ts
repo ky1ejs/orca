@@ -3,12 +3,16 @@
  * of backend/src/attachments/attachment-types.json, which is the one list.
  * attachment-types.test.ts fails when they differ, so change both together.
  * The server checks every file again by its name and content; this copy only
- * lets the pickers refuse a file before it is uploaded.
+ * lets the pickers refuse a file before it is uploaded. The app uploads only
+ * through signed uploads, so its pickers hold a selection to
+ * maxSignedUploadTotalBytes (30 MiB); maxPublicApiTotalBytes is the public
+ * API's and is kept here only so the copy matches.
  */
 export const ATTACHMENT_RULES = {
   maxImages: 5,
   maxFiles: 3,
-  maxTotalBytes: 52428800,
+  maxSignedUploadTotalBytes: 31457280,
+  maxPublicApiTotalBytes: 52428800,
   types: [
     { mimeType: 'image/png', kind: 'IMAGE', extensions: ['png'], maxBytes: 10485760 },
     { mimeType: 'image/jpeg', kind: 'IMAGE', extensions: ['jpg', 'jpeg'], maxBytes: 10485760 },
@@ -55,12 +59,12 @@ export function checkAttachmentSelection(files: File[]): string | null {
     }
     if (type.kind === 'IMAGE') images++;
   }
-  const { maxImages, maxFiles, maxTotalBytes } = ATTACHMENT_RULES;
+  const { maxImages, maxFiles, maxSignedUploadTotalBytes } = ATTACHMENT_RULES;
   if (images > maxImages || files.length - images > maxFiles) {
     return `Choose up to ${maxImages} images and ${maxFiles} other files at a time.`;
   }
-  if (files.reduce((sum, file) => sum + file.size, 0) > maxTotalBytes) {
-    return `Choose files totaling ${maxTotalBytes / MiB} MB or less.`;
+  if (files.reduce((sum, file) => sum + file.size, 0) > maxSignedUploadTotalBytes) {
+    return `Choose files totaling ${maxSignedUploadTotalBytes / MiB} MB or less.`;
   }
   return null;
 }

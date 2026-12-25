@@ -271,7 +271,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .max(8)
           .optional()
           .describe(
-            'Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 50 MiB in all',
+            'Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 30 MiB in all',
           ),
         id: DECISION_ID,
         chosenOption: z.string().optional().describe('The key of the chosen option, such as A'),

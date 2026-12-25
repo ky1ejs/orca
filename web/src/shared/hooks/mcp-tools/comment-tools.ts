@@ -42,7 +42,7 @@ export function registerCommentTools(server: McpServer, deps: McpToolsDeps): voi
           .max(8)
           .optional()
           .describe(
-            'Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 50 MiB in all',
+            'Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 30 MiB in all',
           ),
         ...SUBJECT,
         body: z.string().describe('The comment, in Markdown. Up to 20,000 characters.'),

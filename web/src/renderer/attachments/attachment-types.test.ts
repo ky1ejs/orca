@@ -54,11 +54,17 @@ describe('checkAttachmentSelection', () => {
     ['a sixth image', Array.from({ length: 6 }, () => file('a.png')), 'up to 5 images and 3'],
     ['a fourth file', ['a.txt', 'b.md', 'c.csv', 'd.json'].map((n) => file(n)), 'up to 5 images'],
     [
-      'more than 50 MB',
-      [...Array.from({ length: 5 }, () => file('a.png', 10 * MiB)), file('b.txt')],
-      'totaling 50 MB or less',
+      'more than 30 MB',
+      [...Array.from({ length: 3 }, () => file('a.pdf', 10 * MiB)), file('b.png')],
+      'totaling 30 MB or less',
     ],
   ])('refuses %s', (_name, files, message) => {
     expect(checkAttachmentSelection(files)).toContain(message);
+  });
+
+  it('takes exactly 30 MB, the signed-upload total', () => {
+    const files = Array.from({ length: 3 }, () => file('a.pdf', 10 * MiB));
+    expect(ATTACHMENT_RULES.maxSignedUploadTotalBytes).toBe(30 * MiB);
+    expect(checkAttachmentSelection(files)).toBeNull();
   });
 });

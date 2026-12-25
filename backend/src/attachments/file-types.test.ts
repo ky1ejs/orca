@@ -3,6 +3,8 @@ import config from './attachment-types.json' with { type: 'json' };
 import {
   type AttachmentType,
   MAX_ATTACHMENT_BYTES,
+  MAX_PUBLIC_API_TOTAL_BYTES,
+  MAX_SIGNED_UPLOAD_TOTAL_BYTES,
   attachmentKind,
   attachmentTypeForFilename,
   checkAttachmentContent,
@@ -26,7 +28,11 @@ describe('the accepted types', () => {
       ['application/json', 'TEXT', 'json', 2],
       ['application/pdf', 'PDF', 'pdf', 10],
     ]);
-    expect([config.maxImages, config.maxFiles, config.maxTotalBytes / MiB]).toEqual([5, 3, 50]);
+    expect([config.maxImages, config.maxFiles]).toEqual([5, 3]);
+    // Signed uploads (comments, answers, task batches, projects) keep main's
+    // 30 MiB; only the public API takes 50 MiB, within its 52 MiB body.
+    expect(MAX_SIGNED_UPLOAD_TOTAL_BYTES).toBe(30 * MiB);
+    expect(MAX_PUBLIC_API_TOTAL_BYTES).toBe(50 * MiB);
     expect(MAX_ATTACHMENT_BYTES).toBe(10 * MiB);
   });
 
@@ -79,23 +85,32 @@ describe('the accepted types', () => {
 describe('checkUploadCounts', () => {
   const image = { mimeType: 'image/png', byteSize: 1 };
   const pdf = { mimeType: 'application/pdf', byteSize: 1 };
+  const signed = (files: Array<{ mimeType: string; byteSize: number }>) =>
+    checkUploadCounts(files, MAX_SIGNED_UPLOAD_TOTAL_BYTES);
 
   it('takes five images and three other files', () => {
-    expect(checkUploadCounts([...Array(5).fill(image), ...Array(3).fill(pdf)])).toBeNull();
+    expect(signed([...Array(5).fill(image), ...Array(3).fill(pdf)])).toBeNull();
   });
 
   it('counts a type Orca no longer takes as a file, not an image', () => {
-    expect(checkUploadCounts(Array(4).fill({ mimeType: 'image/svg+xml', byteSize: 1 }))).toBe(
+    expect(signed(Array(4).fill({ mimeType: 'image/svg+xml', byteSize: 1 }))).toBe(
       "At most 3 files that aren't images",
     );
   });
 
-  it('refuses a sixth image, a fourth file and more than 50 MiB', () => {
-    expect(checkUploadCounts(Array(6).fill(image))).toBe('At most 5 images');
-    expect(checkUploadCounts(Array(4).fill(pdf))).toBe("At most 3 files that aren't images");
-    expect(checkUploadCounts([{ ...image, byteSize: 50 * MiB }, pdf])).toBe(
+  it('refuses a sixth image and a fourth file', () => {
+    expect(signed(Array(6).fill(image))).toBe('At most 5 images');
+    expect(signed(Array(4).fill(pdf))).toBe("At most 3 files that aren't images");
+  });
+
+  it('takes exactly the total it is given and refuses one byte more', () => {
+    const tenMiB = { ...pdf, byteSize: 10 * MiB };
+    expect(signed([tenMiB, tenMiB, tenMiB])).toBeNull();
+    expect(signed([tenMiB, tenMiB, tenMiB, image])).toBe('Attachments may add up to 30 MiB');
+    const fifty = [{ ...image, byteSize: 50 * MiB }];
+    expect(checkUploadCounts(fifty, MAX_PUBLIC_API_TOTAL_BYTES)).toBeNull();
+    expect(checkUploadCounts([...fifty, pdf], MAX_PUBLIC_API_TOTAL_BYTES)).toBe(
       'Attachments may add up to 50 MiB',
     );
-    expect(checkUploadCounts([{ ...image, byteSize: 50 * MiB }])).toBeNull();
   });
 });

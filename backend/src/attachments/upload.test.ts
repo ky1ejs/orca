@@ -55,10 +55,10 @@ it('rejects mismatched signatures and size, duplicates, counts and excessive tot
   findMany.mockResolvedValueOnce(four.map((id) => row(id, id + '.pdf', 'application/pdf')));
   await expect(submit(four)).rejects.toThrow("At most 3 files that aren't images");
   findMany.mockResolvedValueOnce([
-    ...six.slice(0, 5).map((id) => row(id, id + '.png', 'image/png', 10 * MiB)),
-    row('f', 'f.pdf', 'application/pdf', 1),
+    ...six.slice(0, 3).map((id) => row(id, id + '.png', 'image/png', 10 * MiB)),
+    row('d', 'd.pdf', 'application/pdf', 1),
   ]);
-  await expect(submit(six)).rejects.toThrow('Attachments may add up to 50 MiB');
+  await expect(submit(four)).rejects.toThrow('Attachments may add up to 30 MiB');
   expect(put).not.toHaveBeenCalled();
 });
 it('retries failed stages and final keys without starving the rest of the queue', async () => {
@@ -98,9 +98,9 @@ it('retries failed stages and final keys without starving the rest of the queue'
   }
 });
 
-it('accepts exactly 50 MiB and rejects one extra byte before reading', async () => {
-  const ids = ['a', 'b', 'c', 'd', 'e'];
-  const size = (50 * MiB) / ids.length;
+it('accepts exactly 30 MiB, the signed-upload total, and rejects one extra byte before reading', async () => {
+  const ids = ['a', 'b', 'c'];
+  const size = (30 * MiB) / ids.length;
   // Pad a one-pixel PNG with a private ancillary chunk just before IEND.
   const pixel = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -125,12 +125,12 @@ it('accepts exactly 50 MiB and rejects one extra byte before reading', async () 
   const context = { prisma } as unknown as ServerContext;
   const submit = () => staged(context, 'ws', 'TASK', 't', ids, async (rows) => rows.length);
   batch[0].byteSize++;
-  await expect(submit()).rejects.toThrow('50 MiB');
+  await expect(submit()).rejects.toThrow('Attachments may add up to 30 MiB');
   expect(get).not.toHaveBeenCalled();
   expect(put).not.toHaveBeenCalled();
   batch[0].byteSize--;
-  await expect(submit()).resolves.toBe(5);
-  expect(put).toHaveBeenCalledTimes(5);
+  await expect(submit()).resolves.toBe(3);
+  expect(put).toHaveBeenCalledTimes(3);
 });
 
 describe('prepare', () => {

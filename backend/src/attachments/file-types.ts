@@ -31,8 +31,17 @@ export const MAX_IMAGES_PER_UPLOAD = config.maxImages;
 /** Files that aren't images one upload may carry. */
 export const MAX_FILES_PER_UPLOAD = config.maxFiles;
 export const MAX_ATTACHMENTS_PER_UPLOAD = MAX_IMAGES_PER_UPLOAD + MAX_FILES_PER_UPLOAD;
-/** The most bytes one upload's files may add up to. */
-export const MAX_UPLOAD_TOTAL_BYTES = config.maxTotalBytes;
+/**
+ * The most bytes one signed upload's files may add up to: a comment, a
+ * decision answer, a task batch (attachUploadedImages) or a project's files,
+ * and so the desktop app's pickers. 30 MiB, as before file types (decision 0026).
+ */
+export const MAX_SIGNED_UPLOAD_TOTAL_BYTES = config.maxSignedUploadTotalBytes;
+/**
+ * The most bytes one public API request's files may add up to. 50 MiB, so
+ * its 52 MiB body limit stays where it was (decision 0026).
+ */
+export const MAX_PUBLIC_API_TOTAL_BYTES = config.maxPublicApiTotalBytes;
 /** The largest single file of any type. */
 export const MAX_ATTACHMENT_BYTES = Math.max(...ATTACHMENT_TYPES.map((t) => t.maxBytes));
 
@@ -56,7 +65,7 @@ function listed(items: string[]): string {
   return items.length > 1 ? `${items.slice(0, -1).join(', ')} or ${items.at(-1)}` : items[0];
 }
 
-/** "10 MiB", "2 MiB" or "50 MiB": every limit here is whole MiB. */
+/** "10 MiB", "2 MiB" or "30 MiB": every limit here is whole MiB. */
 export function formatMiB(bytes: number): string {
   return `${bytes / 1024 / 1024} MiB`;
 }
@@ -139,15 +148,22 @@ export async function checkAttachmentContent(
   return matches ? null : `${label} is not a valid ${type.extensions[0].toUpperCase()} file`;
 }
 
-/** Counts files by kind, for the per-upload limits. Returns an error message, or null. */
-export function checkUploadCounts(files: Array<{ mimeType: string; byteSize: number }>) {
+/**
+ * Counts files by kind, for the per-upload limits, and checks their total
+ * against `maxTotalBytes`: MAX_SIGNED_UPLOAD_TOTAL_BYTES or
+ * MAX_PUBLIC_API_TOTAL_BYTES. Returns an error message, or null.
+ */
+export function checkUploadCounts(
+  files: Array<{ mimeType: string; byteSize: number }>,
+  maxTotalBytes: number,
+) {
   const images = files.filter((f) => isImageAttachment(f.mimeType)).length;
   if (images > MAX_IMAGES_PER_UPLOAD) return `At most ${MAX_IMAGES_PER_UPLOAD} images`;
   if (files.length - images > MAX_FILES_PER_UPLOAD) {
     return `At most ${MAX_FILES_PER_UPLOAD} files that aren't images`;
   }
-  if (files.reduce((sum, f) => sum + f.byteSize, 0) > MAX_UPLOAD_TOTAL_BYTES) {
-    return `Attachments may add up to ${formatMiB(MAX_UPLOAD_TOTAL_BYTES)}`;
+  if (files.reduce((sum, f) => sum + f.byteSize, 0) > maxTotalBytes) {
+    return `Attachments may add up to ${formatMiB(maxTotalBytes)}`;
   }
   return null;
 }

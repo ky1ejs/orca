@@ -966,6 +966,52 @@ describe('server integration', () => {
       ).errors?.[0]?.message,
     ).toBe("At most 3 files that aren't images");
 
+    // Signed uploads add up to 30 MiB, as on main: exactly that is taken.
+    const tenMiB = new Uint8Array(10 * 1024 * 1024);
+    tenMiB.set(encode('%PDF-1.4\n'));
+    const fullIds = [];
+    for (const name of ['a.pdf', 'b.pdf', 'c.pdf'])
+      fullIds.push((await stage('TASK_COMMENT', task.id, name, tenMiB)).uploadId);
+    const full = await run<{ addComment: { attachments: Array<{ byteSize: number }> } }>(
+      'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"30 MiB",uploadIds:$ids}){attachments{byteSize}}}',
+      { taskId: task.id, ids: fullIds },
+    );
+    expect(full.errors).toBeUndefined();
+    expect(full.data!.addComment.attachments.reduce((n, a) => n + a.byteSize, 0)).toBe(
+      30 * 1024 * 1024,
+    );
+    // One byte more is refused from the sizes staged at prepare, before any
+    // bytes are read, so these are never PUT.
+    const overIds = async (targetType: string) => {
+      const ids = [];
+      for (const [name, size] of [
+        ['a.pdf', tenMiB.length],
+        ['b.pdf', tenMiB.length],
+        ['c.pdf', tenMiB.length],
+        ['d.png', 1],
+      ] as const)
+        ids.push(
+          (await prepare(targetType, task.id, name, size)).data!.prepareAttachmentUpload.uploadId,
+        );
+      return ids;
+    };
+    expect(
+      (
+        await run(
+          'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"Over",uploadIds:$ids}){id}}',
+          { taskId: task.id, ids: await overIds('TASK_COMMENT') },
+        )
+      ).errors?.[0]?.message,
+    ).toBe('Attachments may add up to 30 MiB');
+    expect(
+      (
+        await run(
+          'mutation Op($taskId:ID!,$ids:[ID!]!){attachUploadedImages(taskId:$taskId,uploadIds:$ids){id}}',
+          { taskId: task.id, ids: await overIds('TASK') },
+        )
+      ).errors?.[0]?.message,
+    ).toBe('Attachments may add up to 30 MiB');
+
     // Bytes that don't match the name are refused when the upload is claimed.
     const fake = await stage('TASK', task.id, 'fake.pdf', encode('not a pdf'));
     expect(

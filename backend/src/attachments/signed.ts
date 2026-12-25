@@ -5,6 +5,7 @@ import type { ServerContext } from '../context.js';
 import { invalidInput } from '../schema/errors.js';
 import {
   MAX_ATTACHMENTS_PER_UPLOAD,
+  MAX_SIGNED_UPLOAD_TOTAL_BYTES,
   attachmentTypeForFilename,
   checkAttachmentContent,
   checkUploadCounts,
@@ -117,7 +118,7 @@ export async function staged<T>(
   });
   if (pending.length !== ids.length) throw invalidInput('Uploads not found or expired');
   // Counts and the total come from the staged records, before any bytes are read.
-  const tooMany = checkUploadCounts(pending);
+  const tooMany = checkUploadCounts(pending, MAX_SIGNED_UPLOAD_TOTAL_BYTES);
   if (tooMany) throw invalidInput(tooMany);
   // A response can be lost after commit. Never mix claimed and fresh IDs,
   // or run the original transaction and its notifications twice.

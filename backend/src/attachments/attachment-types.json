@@ -1,7 +1,8 @@
 {
   "maxImages": 5,
   "maxFiles": 3,
-  "maxTotalBytes": 52428800,
+  "maxSignedUploadTotalBytes": 31457280,
+  "maxPublicApiTotalBytes": 52428800,
   "types": [
     { "mimeType": "image/png", "kind": "IMAGE", "extensions": ["png"], "maxBytes": 10485760 },
     {

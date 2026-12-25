@@ -50,3 +50,15 @@ it.each([
   expect(screen.getByRole('alert')).toHaveTextContent(message);
   expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
 });
+
+it('refuses a selection over 30 MB in all, though each file is within its limit', async () => {
+  render(<Picker />);
+  const tenMiB = 10 * 1024 * 1024;
+  const pdfs = ['a.pdf', 'b.pdf', 'c.pdf'].map((n) => file(n, tenMiB));
+  await userEvent.upload(screen.getByLabelText('Attach files'), pdfs);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^Remove/ })).toHaveLength(3);
+  await userEvent.upload(screen.getByLabelText('Attach files'), file('d.png', 1));
+  expect(screen.getByRole('alert')).toHaveTextContent('Choose files totaling 30 MB or less.');
+  expect(screen.queryByRole('button', { name: 'Remove d.png' })).not.toBeInTheDocument();
+});
