@@ -49,6 +49,7 @@ const config: CodegenConfig = {
           DecisionAskerType: './prisma/client.js#DecisionAskerType',
           WebhookEventType: './prisma/client.js#WebhookEventType',
           WebhookDeliveryStatus: './prisma/client.js#WebhookDeliveryStatus',
+          AttachmentKind: '../attachments/file-types.js#AttachmentKind',
         },
         useIndexSignature: true,
       },

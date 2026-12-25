@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { TaskAttachments } from '../tasks/TaskAttachments.js';
-import { ImagePicker, useImagePicker } from '../ImagePicker.js';
-import { createProjectUploader, removeImage } from '../../graphql/uploads.js';
-import { fetchAttachment } from '../../graphql/client.js';
+import { TaskAttachments, downloadAttachment } from '../tasks/TaskAttachments.js';
+import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
+import { createProjectUploader, removeAttachment } from '../../graphql/uploads.js';
 import type { ProjectQuery } from '../../graphql/__generated__/generated.js';
 
-export function ProjectImages({
+/**
+ * A project's files: the attachments list, a row per file to download it,
+ * copy its reference for a description or remove it, and the upload picker.
+ */
+export function ProjectAttachments({
   id,
   attachments,
   refresh,
@@ -14,7 +17,7 @@ export function ProjectImages({
   attachments: NonNullable<ProjectQuery['project']>['attachments'];
   refresh: () => void;
 }) {
-  const picker = useImagePicker();
+  const picker = useAttachmentPicker();
   const [upload] = useState(createProjectUploader);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -35,18 +38,7 @@ export function ProjectImages({
       <TaskAttachments attachments={attachments} />
       {attachments.map((a) => (
         <div className="flex flex-wrap gap-3 break-all" key={a.id}>
-          <button
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                const link = document.createElement('a');
-                link.href = URL.createObjectURL(await fetchAttachment(a.id));
-                link.download = a.filename;
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-              })
-            }
-          >
+          <button disabled={busy} onClick={() => void run(() => downloadAttachment(a))}>
             Download {a.filename}
           </button>
           <button
@@ -60,7 +52,7 @@ export function ProjectImages({
             onClick={() => {
               if (window.confirm('Remove ' + a.filename + '?'))
                 void run(async () => {
-                  await removeImage(a.id);
+                  await removeAttachment(a.id);
                 });
             }}
           >
@@ -68,7 +60,7 @@ export function ProjectImages({
           </button>
         </div>
       ))}
-      <ImagePicker picker={picker} disabled={busy} />
+      <AttachmentPicker picker={picker} disabled={busy} />
       {!!picker.files.length && (
         <button
           disabled={busy}

@@ -1,5 +1,5 @@
-import { ImageDialog } from '../tasks/TaskAttachments.js';
-import { ProjectImages } from './ProjectImages.js';
+import { ProjectAttachments } from './ProjectAttachments.js';
+import { ProjectDescription } from './ProjectDescription.js';
 import { useMemo, useState } from 'react';
 import { useProject, useUpdateProject, useArchiveProject } from '../../hooks/useGraphQL.js';
 import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
@@ -9,8 +9,6 @@ import { ProjectDetailSkeleton } from '../layout/Skeleton.js';
 import { ProjectActivityFeed } from '../activity/ProjectActivityFeed.js';
 import { CommentsSection } from '../comments/CommentsSection.js';
 import { DetailHeader } from '../layout/DetailHeader.js';
-import { CollapsibleContent } from '../shared/CollapsibleContent.js';
-import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 
 interface ProjectDetailProps {
   projectId: string;
@@ -22,7 +20,6 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
   const { archiveProject } = useArchiveProject();
   const { navigate, goToParent } = useNavigation();
   const { workspace: workspaceData } = useWorkspaceData();
-  const [openReference, setOpenReference] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -48,7 +45,6 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
   }
 
   const project = data?.project;
-  const selected = project?.attachments.find((a) => a.reference === openReference);
 
   if (!project) {
     if (fetching) {
@@ -148,23 +144,11 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
           onDelete={handleArchive}
         >
           {project.description && (
-            <CollapsibleContent key={projectId} className="mt-4" toggleClassName="mt-1">
-              <div
-                onClickCapture={(event) => {
-                  const link = event.target instanceof Element ? event.target.closest('a') : null;
-                  if (link && project.attachments.some((a) => a.reference === link.href)) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setOpenReference(link.href);
-                  }
-                }}
-              >
-                <MarkdownRenderer content={project.description} />
-              </div>
-              {selected && (
-                <ImageDialog attachment={selected} onClose={() => setOpenReference(null)} />
-              )}
-            </CollapsibleContent>
+            <ProjectDescription
+              key={projectId}
+              description={project.description}
+              attachments={project.attachments}
+            />
           )}
           {project.defaultDirectory && (
             <p className="text-fg-faint text-body-sm font-mono mt-2 break-all">
@@ -177,7 +161,7 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
         </DetailHeader>
       )}
 
-      <ProjectImages
+      <ProjectAttachments
         key={projectId}
         id={projectId}
         attachments={project.attachments}

@@ -31,3 +31,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0023](0023-lean-mcp-replies.md)                | MCP updates return what changed; `get_task` takes fields; tool replies are compact JSON         |
 | [0024](0024-change-feed.md)                     | A change feed read after a cursor, numbered per workspace through a locked head row             |
 | [0025](0025-task-link-choice.md)                | PR task links open the app or the web app by the reader's choice, remembered per browser        |
+| [0026](0026-attachment-file-types.md)           | Attachments take images, text, Markdown, CSV, JSON and PDF everywhere; only images are rendered |

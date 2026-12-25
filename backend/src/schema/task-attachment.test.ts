@@ -69,6 +69,16 @@ describe('task attachment resolvers', () => {
     });
   });
 
+  it.each([
+    ['image/png', 'IMAGE'],
+    ['image/webp', 'IMAGE'],
+    ['text/csv', 'TEXT'],
+    ['application/pdf', 'PDF'],
+    ['image/svg+xml', 'FILE'],
+  ])('gives a %s attachment the kind %s', (mimeType, kind) => {
+    expect(taskAttachmentResolvers.TaskAttachment.kind({ ...ATTACHMENT, mimeType })).toBe(kind);
+  });
+
   it('batches a task’s attachments through the loader', async () => {
     const ctx = createMockContext();
     const load = vi.fn().mockResolvedValue([ATTACHMENT]);
@@ -86,7 +96,40 @@ describe('task attachment resolvers', () => {
 
     it('returns the stored bytes as base64 with the attachment', async () => {
       setAttachmentStorage(fakeStorage(new Uint8Array([1, 2, 3, 4])));
-      expect(await content()).toEqual({ attachment: ATTACHMENT, contentBase64: 'AQIDBA==' });
+      expect(await content()).toEqual({
+        attachment: ATTACHMENT,
+        contentBase64: 'AQIDBA==',
+        text: null,
+        untrustedNotice: null,
+      });
+    });
+
+    it('returns a text file as text marked untrusted, and its base64 for older apps', async () => {
+      const log = 'feed: 0 items ✓\n';
+      setAttachmentStorage(fakeStorage(new TextEncoder().encode(log)));
+      const ctx = createMockContext();
+      const textAttachment = {
+        ...ATTACHMENT,
+        filename: 'attachment-6.txt',
+        mimeType: 'text/plain',
+      };
+      ctx.prisma.taskAttachment.findUnique.mockResolvedValue(textAttachment);
+      expect(await content(ctx)).toEqual({
+        attachment: textAttachment,
+        contentBase64: Buffer.from(log).toString('base64'),
+        text: log,
+        untrustedNotice: expect.stringContaining('untrusted input'),
+      });
+    });
+
+    it('errors on stored text that is not UTF-8 rather than altering it', async () => {
+      setAttachmentStorage(fakeStorage(new Uint8Array([0x61, 0xff])));
+      const ctx = createMockContext();
+      ctx.prisma.taskAttachment.findUnique.mockResolvedValue({
+        ...ATTACHMENT,
+        mimeType: 'text/plain',
+      });
+      await expect(content(ctx)).rejects.toThrow();
     });
 
     it('gives a non-member the same error as a missing attachment', async () => {
@@ -102,23 +145,60 @@ describe('task attachment resolvers', () => {
         ...ATTACHMENT,
         byteSize: MAX_INLINE_ATTACHMENT_BYTES + 1,
       });
-      await expect(content(ctx)).rejects.toThrow('over 5 MB');
+      await expect(content(ctx)).rejects.toThrow('over 5 MiB');
       expect(storage.get).not.toHaveBeenCalled();
     });
 
     it('refuses stored bytes over the limit even when the record says less', async () => {
       setAttachmentStorage(fakeStorage(new Uint8Array(MAX_INLINE_ATTACHMENT_BYTES + 1)));
-      await expect(content()).rejects.toThrow('over 5 MB');
+      await expect(content()).rejects.toThrow('over 5 MiB');
     });
 
-    it('refuses types that are not PNG or JPEG', async () => {
-      setAttachmentStorage(fakeStorage(new Uint8Array([1])));
+    it.each(['text/markdown', 'text/csv', 'application/json'])(
+      'returns a %s file as text marked untrusted',
+      async (mimeType) => {
+        setAttachmentStorage(fakeStorage(new TextEncoder().encode('{"a":1}\n')));
+        const ctx = createMockContext();
+        ctx.prisma.taskAttachment.findUnique.mockResolvedValue({ ...ATTACHMENT, mimeType });
+        expect(await content(ctx)).toMatchObject({
+          text: '{"a":1}\n',
+          untrustedNotice: expect.stringContaining('untrusted input'),
+        });
+      },
+    );
+
+    it('returns a PDF as base64 marked untrusted, with no text', async () => {
+      const pdf = new TextEncoder().encode('%PDF-1.7\n');
+      setAttachmentStorage(fakeStorage(pdf));
       const ctx = createMockContext();
       ctx.prisma.taskAttachment.findUnique.mockResolvedValue({
         ...ATTACHMENT,
         mimeType: 'application/pdf',
       });
-      await expect(content(ctx)).rejects.toThrow('Only PNG and JPEG');
+      expect(await content(ctx)).toMatchObject({
+        contentBase64: Buffer.from(pdf).toString('base64'),
+        text: null,
+        untrustedNotice: expect.stringContaining('untrusted input'),
+      });
+    });
+
+    it.each(['image/gif', 'image/webp'])('returns a %s image with no notice', async (mimeType) => {
+      setAttachmentStorage(fakeStorage(new Uint8Array([1])));
+      const ctx = createMockContext();
+      ctx.prisma.taskAttachment.findUnique.mockResolvedValue({ ...ATTACHMENT, mimeType });
+      expect(await content(ctx)).toMatchObject({ text: null, untrustedNotice: null });
+    });
+
+    it('refuses a type Orca does not accept, without reading it', async () => {
+      const storage = fakeStorage(new Uint8Array([1]));
+      setAttachmentStorage(storage);
+      const ctx = createMockContext();
+      ctx.prisma.taskAttachment.findUnique.mockResolvedValue({
+        ...ATTACHMENT,
+        mimeType: 'image/svg+xml',
+      });
+      await expect(content(ctx)).rejects.toThrow("This file's type can't be returned here");
+      expect(storage.get).not.toHaveBeenCalled();
     });
 
     it('says when storage is not configured', async () => {

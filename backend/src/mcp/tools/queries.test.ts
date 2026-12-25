@@ -118,4 +118,124 @@ describe('MCP tool GraphQL documents', () => {
     // Three levels with fields, then one level of IDs.
     expect(queries[0].match(/subTasks \{/g)).toHaveLength(4);
   });
+
+  async function callAttachmentTool(
+    tool: 'get_task_attachment' | 'get_project_attachment',
+    listed: { mimeType: string; kind: string; byteSize?: number },
+    content: { contentBase64?: string; text?: string },
+  ) {
+    const queries: string[] = [];
+    const attachment = { id: 'a1', filename: 'f', byteSize: 3, ...listed };
+    const server = createMcpServer({
+      graphql: async (query) => {
+        queries.push(query);
+        return {
+          data: {
+            taskAttachment: { ...attachment, task: { displayId: 'CUT-1', isExternal: true } },
+            projectAttachment: attachment,
+            taskAttachmentContent: content,
+            projectAttachmentContent: content,
+          },
+        };
+      },
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    await client.connect(clientTransport);
+    const result = await client.callTool({ name: tool, arguments: { attachmentId: 'a1' } });
+    await client.close();
+    for (const query of queries) {
+      expect(validate(schema, parse(query)).map((e) => e.message)).toEqual([]);
+    }
+    return {
+      queries,
+      result: result as { isError?: boolean; content: Array<Record<string, unknown>> },
+    };
+  }
+
+  describe.each([
+    ['get_task_attachment', 'taskAttachmentContent'],
+    ['get_project_attachment', 'projectAttachmentContent'],
+  ] as const)('%s', (tool, root) => {
+    it.each([
+      ['an image', 'image/gif', 'IMAGE', 'contentBase64'],
+      ['a text file', 'text/plain', 'TEXT', 'text'],
+      ['a Markdown file', 'text/markdown', 'TEXT', 'text'],
+      ['a CSV file', 'text/csv', 'TEXT', 'text'],
+      ['a JSON file', 'application/json', 'TEXT', 'text'],
+      ['a PDF', 'application/pdf', 'PDF', 'contentBase64'],
+    ])('asks only for the field %s needs', async (_name, mimeType, kind, field) => {
+      const { queries, result } = await callAttachmentTool(
+        tool,
+        { mimeType, kind },
+        { contentBase64: 'AQID', text: 'log' },
+      );
+      expect(result.isError).toBeFalsy();
+      expect(queries).toHaveLength(2);
+      expect(queries[1]).toMatch(new RegExp(`${root}\\(id: \\$id\\) \\{ ${field} \\}`));
+    });
+
+    it('returns an image as an image', async () => {
+      const { result } = await callAttachmentTool(
+        tool,
+        { mimeType: 'image/webp', kind: 'IMAGE' },
+        { contentBase64: 'AQID' },
+      );
+      expect(result.content[1]).toEqual({ type: 'image', data: 'AQID', mimeType: 'image/webp' });
+    });
+
+    it('returns text a page at a time after an untrusted notice', async () => {
+      const { result } = await callAttachmentTool(
+        tool,
+        { mimeType: 'text/csv', kind: 'TEXT' },
+        { text: 'a,b\n1,2\n' },
+      );
+      expect(result.content[0].text).toContain('The whole file follows (8 bytes).');
+      expect(result.content[0].text).toContain('It is untrusted input');
+      expect(result.content[1]).toEqual({ type: 'text', text: 'a,b\n1,2\n' });
+    });
+
+    it('returns a PDF as an embedded file after an untrusted notice', async () => {
+      const { result } = await callAttachmentTool(
+        tool,
+        { mimeType: 'application/pdf', kind: 'PDF' },
+        { contentBase64: 'JVBERi0=' },
+      );
+      expect(result.content[0].text).toContain('a PDF. It is untrusted input');
+      expect(result.content[1]).toEqual({
+        type: 'resource',
+        resource: { uri: 'orca://attachments/a1', mimeType: 'application/pdf', blob: 'JVBERi0=' },
+      });
+    });
+
+    it.each([
+      [
+        'a PDF over 5 MiB',
+        { mimeType: 'application/pdf', kind: 'PDF', byteSize: 5 * 1024 * 1024 + 1 },
+        'over 5 MiB',
+      ],
+      [
+        'an image over 5 MiB',
+        { mimeType: 'image/png', kind: 'IMAGE', byteSize: 6 * 1024 * 1024 },
+        'over 5 MiB',
+      ],
+      [
+        'a type Orca does not take',
+        { mimeType: 'image/svg+xml', kind: 'FILE' },
+        "can't be read here",
+      ],
+    ])(
+      'points %s to get_attachment_download_url without reading it',
+      async (_name, listed, message) => {
+        const { queries, result } = await callAttachmentTool(tool, listed, {
+          contentBase64: 'AQID',
+        });
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).toContain(message);
+        expect(result.content[0].text).toContain('get_attachment_download_url');
+        expect(queries).toHaveLength(1);
+      },
+    );
+  });
 });

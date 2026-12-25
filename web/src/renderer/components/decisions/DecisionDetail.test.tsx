@@ -1,4 +1,4 @@
-vi.mock('../../graphql/uploads.js', () => ({ uploadImages: async () => ['pending'] }));
+vi.mock('../../graphql/uploads.js', () => ({ uploadFiles: async () => ['pending'] }));
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -207,7 +207,7 @@ describe('DecisionDetailContent', () => {
         earlierAnswers: [
           {
             __typename: 'DecisionAnswer',
-            images: [],
+            attachments: [],
             id: 'a1',
             chosenOption: 'A',
             chosenOptionTitle: 'Gmail history API, as it was',
@@ -242,7 +242,7 @@ it('attaches an image to the chosen answer', async () => {
   const { onAnswer } = renderDecision();
   await userEvent.click(screen.getAllByRole('radio')[1]);
   await userEvent.upload(
-    screen.getByLabelText('Attach images'),
+    screen.getByLabelText('Attach files'),
     new File(['abc'], 'screen.jpg', { type: 'image/jpeg' }),
   );
   await screen.findByRole('button', { name: 'Remove screen.jpg' });

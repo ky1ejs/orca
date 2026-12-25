@@ -2,7 +2,8 @@ import { verifyUrl, stageKey } from './signed.js';
 import type { PrismaClient } from '../__generated__/prisma/client.js';
 import { verifyJwt } from '../auth/jwt.js';
 import { requireTaskAccess, requireWorkspaceAccess } from '../auth/workspace.js';
-import { ATTACHMENT_MIME_TYPES, getAttachmentStorage } from './storage.js';
+import { MAX_ATTACHMENT_BYTES, attachmentKind } from './file-types.js';
+import { getAttachmentStorage } from './storage.js';
 
 export const ATTACHMENT_PATH_PREFIX = '/attachments/';
 
@@ -10,7 +11,7 @@ export const ATTACHMENT_PATH_PREFIX = '/attachments/';
  * Largest file this route reads. Uploads are capped below this, so only a bad
  * record reaches it; the cap keeps one request from buffering an unbounded file.
  */
-const MAX_SERVED_ATTACHMENT_BYTES = 12 * 1024 * 1024;
+const MAX_SERVED_ATTACHMENT_BYTES = MAX_ATTACHMENT_BYTES + 2 * 1024 * 1024;
 
 // The desktop app's renderer calls this from another origin with a bearer
 // token. No cookies are involved, so any origin may call it: the token is the
@@ -26,6 +27,32 @@ function textResponse(status: number, body: string): Response {
     status,
     headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' },
   });
+}
+
+/**
+ * The headers that say how a browser may treat a file. Only the image types
+ * Orca accepts are shown inline. Everything else downloads, so a browser never
+ * renders a file someone attached, and a sandbox policy keeps it from running
+ * script or reaching the origin even if it were opened. Stored text is checked
+ * as UTF-8 on upload, so it's served as such.
+ */
+function servedHeaders(mimeType: string, filename: string): Record<string, string> {
+  const kind = attachmentKind(mimeType);
+  const disposition = (inline: boolean) =>
+    `${inline ? 'inline' : 'attachment'}; filename="${filename.replace(/[^\w.-]/g, '_')}"`;
+  if (kind === 'IMAGE')
+    return { 'Content-Type': mimeType, 'Content-Disposition': disposition(true) };
+  const contentType =
+    kind === 'TEXT'
+      ? `${mimeType}; charset=utf-8`
+      : kind === 'PDF'
+        ? mimeType
+        : 'application/octet-stream';
+  return {
+    'Content-Type': contentType,
+    'Content-Disposition': disposition(false),
+    'Content-Security-Policy': 'sandbox',
+  };
 }
 
 async function authenticatedUserId(request: Request, prisma: PrismaClient): Promise<string | null> {
@@ -77,49 +104,47 @@ export function createAttachmentHandler(prisma: PrismaClient) {
     if (!userId) return textResponse(401, 'Missing or invalid authentication');
 
     const attachment = id ? await prisma.taskAttachment.findUnique({ where: { id } }) : null;
-    const image =
+    // A task attachment, a file on a comment or decision answer, or a
+    // project's file.
+    const file =
       attachment ??
       (id
         ? ((await prisma.messageImage.findUnique({ where: { id } })) ??
           (await prisma.projectAttachment.findUnique({ where: { id } })))
         : null);
-    if (!image) return textResponse(404, 'Attachment not found');
+    if (!file) return textResponse(404, 'Attachment not found');
     try {
       if (attachment) await requireTaskAccess(prisma, attachment.taskId, userId);
-      else await requireWorkspaceAccess(prisma, image.workspaceId, userId);
+      else await requireWorkspaceAccess(prisma, file.workspaceId, userId);
     } catch {
       return textResponse(404, 'Attachment not found');
     }
 
     const storage = getAttachmentStorage();
     if (!storage) return textResponse(503, 'Attachment storage is not configured');
-    if (image.byteSize > MAX_SERVED_ATTACHMENT_BYTES) {
+    if (file.byteSize > MAX_SERVED_ATTACHMENT_BYTES) {
       return textResponse(413, 'Attachment is too large to serve');
     }
     // A storage failure gets a response from here, with the CORS headers, rather
     // than Bun's default 500, which the renderer would see as a network error.
     let data: Uint8Array<ArrayBuffer> | null;
     try {
-      data = await storage.get(image.storageKey);
+      data = await storage.get(file.storageKey);
     } catch (error) {
-      console.error(`attachment ${image.id}: storage read failed`, error);
+      console.error(`attachment ${file.id}: storage read failed`, error);
       return textResponse(502, 'Attachment storage error');
     }
     if (!data) {
-      console.error(`attachment ${image.id}: no object at its storage key`);
+      console.error(`attachment ${file.id}: no object at its storage key`);
       return textResponse(404, 'Attachment not found');
     }
 
-    // Serve only the image types Orca accepts; anything else downloads.
-    const isServableImage = (ATTACHMENT_MIME_TYPES as readonly string[]).includes(image.mimeType);
-    const filename = image.filename.replace(/[^\w.-]/g, '_');
     return new Response(data, {
       status: 200,
       headers: {
         ...CORS_HEADERS,
-        'Content-Type': isServableImage ? image.mimeType : 'application/octet-stream',
+        ...servedHeaders(file.mimeType, file.filename),
         'Content-Length': String(data.byteLength),
-        'Content-Disposition': `${isServableImage ? 'inline' : 'attachment'}; filename="${filename}"`,
         'X-Content-Type-Options': 'nosniff',
         // Never cached: access can be revoked, and these may hold personal data.
         'Cache-Control': 'private, no-store',

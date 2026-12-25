@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 
 /**
- * Where task attachment bytes live. Production uses the Tigris bucket that
+ * Where attachment bytes live. Production uses the Tigris bucket that
  * `fly storage create` attaches to the app; development and tests use a
  * local folder.
  */
@@ -20,9 +20,6 @@ export interface AttachmentStorage {
   /** Deletes each key. A key with no object is not an error. */
   delete(keys: string[]): Promise<void>;
 }
-
-/** Image types Orca stores and serves. Anything else is refused on upload. */
-export const ATTACHMENT_MIME_TYPES = ['image/png', 'image/jpeg'] as const;
 
 /**
  * Where an attachment's bytes live. The key doesn't include the task, because
@@ -99,7 +96,7 @@ export function createS3Storage(client: S3ClientLike): AttachmentStorage {
         }
         return new Uint8Array(await response.arrayBuffer());
       } catch {
-        throw new Error('Unable to read staged image');
+        throw new Error('Unable to read staged file');
       }
     },
     signPut(key, seconds) {

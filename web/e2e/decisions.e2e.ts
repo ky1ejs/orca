@@ -57,7 +57,7 @@ for (const theme of ['light', 'dark'] as const) {
     const record = detail.getByRole('button', { name: 'Record answer' });
     await expect(record).toBeDisabled();
 
-    const picker = detail.getByLabel('Attach images').first();
+    const picker = detail.getByLabel('Attach files').first();
     await picker.setInputFiles({
       name: 'queue.png',
       mimeType: 'image/png',

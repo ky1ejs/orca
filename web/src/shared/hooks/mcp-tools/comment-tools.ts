@@ -5,7 +5,7 @@ import { type McpToolsDeps, runGraphqlTool, toolError } from './helpers.js';
 // This file is the same in backend/src/mcp/tools/ and web/src/shared/hooks/mcp-tools/.
 
 const COMMENT_FIELDS =
-  'images { id filename mimeType byteSize } id body authorLabel author { id name } createdAt';
+  'attachments { id filename mimeType kind byteSize } id body authorLabel author { id name } createdAt';
 
 const SUBJECT = {
   taskId: z.string().optional().describe('The task ID'),
@@ -39,9 +39,11 @@ export function registerCommentTools(server: McpServer, deps: McpToolsDeps): voi
       inputSchema: {
         uploadIds: z
           .array(z.string())
-          .max(5)
+          .max(8)
           .optional()
-          .describe('Staged upload IDs for this parent from prepare_attachment_upload'),
+          .describe(
+            'Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 30 MiB in all',
+          ),
         ...SUBJECT,
         body: z.string().describe('The comment, in Markdown. Up to 20,000 characters.'),
         authorLabel: z

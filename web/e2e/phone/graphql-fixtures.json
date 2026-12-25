@@ -14,7 +14,7 @@
         "createdAt": "2026-12-13T09:08:23.254Z",
         "__typename": "Decision",
         "number": 1,
-        "images": [],
+        "attachments": [],
         "background": "Kept carts use storage, and old prices in them confuse customers.",
         "options": [
           {

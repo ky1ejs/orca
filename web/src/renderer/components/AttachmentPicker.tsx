@@ -1,26 +1,18 @@
 import { useState } from 'react';
-export function useImagePicker() {
+import { ATTACHMENT_ACCEPT, checkAttachmentSelection } from '../attachments/attachment-types.js';
+
+/**
+ * Files chosen for one upload. A choice the server would refuse, by type,
+ * size, count or total, is refused here and leaves the selection as it was.
+ */
+export function useAttachmentPicker() {
   const [files, setSelected] = useState<File[]>([]);
   const [error, setError] = useState('');
   const select = (added: File[]) => {
-    setError('');
     const next = [...files, ...added];
-    if (next.length > 5 || next.reduce((sum, file) => sum + file.size, 0) > 30 * 1024 * 1024) {
-      setError('Choose up to five images totaling 30 MB or less.');
-      return;
-    }
-    if (
-      added.some(
-        (file) =>
-          !['image/jpeg', 'image/png'].includes(file.type) ||
-          file.size > 10 * 1024 * 1024 ||
-          !file.size,
-      )
-    ) {
-      setError('Choose PNG or JPEG images up to 10 MB each.');
-      return;
-    }
-    setSelected(next);
+    const problem = checkAttachmentSelection(next);
+    setError(problem ?? '');
+    if (!problem) setSelected(next);
   };
 
   function remove(index: number) {
@@ -34,25 +26,25 @@ export function useImagePicker() {
   return { files, error, select, remove, clear };
 }
 
-export function ImagePicker({
+export function AttachmentPicker({
   picker,
   disabled,
 }: {
-  picker: ReturnType<typeof useImagePicker>;
+  picker: ReturnType<typeof useAttachmentPicker>;
   disabled: boolean;
 }) {
   return (
     <div className="my-2 text-body-sm text-fg-muted">
       <label className="inline-flex cursor-pointer rounded-md border border-edge-subtle px-2 py-1 hover:bg-surface-hover focus-within:ring-2">
-        Attach images
+        Attach files
         <input
           type="file"
           className="sr-only"
           multiple
-          accept="image/png,image/jpeg"
+          accept={ATTACHMENT_ACCEPT}
           disabled={disabled}
           onChange={(event) => {
-            void picker.select(Array.from(event.target.files ?? []));
+            picker.select(Array.from(event.target.files ?? []));
             event.target.value = '';
           }}
         />

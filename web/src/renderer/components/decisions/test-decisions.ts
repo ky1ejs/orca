@@ -43,7 +43,7 @@ export function testDecision(
     recommendationReason: 'You asked for seamless offline with queued actions.',
     chosenOption: null,
     answer: null,
-    images: [],
+    attachments: [],
     noneOfTheOptions: false,
     answeredBy: null,
     answeredAt: null,

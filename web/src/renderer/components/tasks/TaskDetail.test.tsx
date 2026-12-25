@@ -4,7 +4,12 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { DecisionStatus, TaskStatus, TaskPriority } from '../../graphql/__generated__/generated.js';
+import {
+  AttachmentKind,
+  DecisionStatus,
+  TaskStatus,
+  TaskPriority,
+} from '../../graphql/__generated__/generated.js';
 import { SessionStatus } from '../../../shared/session-status.js';
 
 const mockAttach = vi.fn().mockResolvedValue({});
@@ -29,7 +34,13 @@ let mockTask: {
   assignee: { id: string; name: string; email: string } | null;
   labels: { id: string; name: string; color: string }[];
   isExternal: boolean;
-  attachments: { id: string; filename: string; mimeType: string; byteSize: number }[];
+  attachments: {
+    id: string;
+    filename: string;
+    mimeType: string;
+    kind: AttachmentKind;
+    byteSize: number;
+  }[];
   parent?: { id: string; displayId: string; title: string; status: TaskStatus } | null;
   subTasks?: { id: string; displayId: string; title: string; status: TaskStatus }[];
   blockingDecisions?: {
@@ -302,18 +313,21 @@ describe('TaskDetail', () => {
       expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
     });
 
-    it('uploads an image to the displayed task', async () => {
-      await importAndRender();
-      await userEvent.upload(
-        screen.getAllByLabelText('Attach images')[0],
-        new File(['abc'], 'screen.png', { type: 'image/png' }),
-      );
-      await userEvent.click(await screen.findByRole('button', { name: 'Upload to task' }));
-      expect(mockAttach).toHaveBeenCalledWith({
-        taskId: 'task-1',
-        uploadIds: ['pending'],
-      });
-    });
+    it.each(['screen.png', 'report.pdf', 'notes.md', 'app.log'])(
+      'uploads %s to the displayed task',
+      async (name) => {
+        await importAndRender();
+        await userEvent.upload(
+          screen.getAllByLabelText('Attach files')[0],
+          new File(['abc'], name),
+        );
+        await userEvent.click(await screen.findByRole('button', { name: 'Upload to task' }));
+        expect(mockAttach).toHaveBeenCalledWith({
+          taskId: 'task-1',
+          uploadIds: ['pending'],
+        });
+      },
+    );
 
     it('shows the parent task above the title of a sub-task', async () => {
       mockTask!.parent = {

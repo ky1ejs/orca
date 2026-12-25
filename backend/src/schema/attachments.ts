@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql';
-import { MAX_INLINE_ATTACHMENT_BYTES } from './task-attachment.js';
+import { readAttachmentContent, withKind } from './task-attachment.js';
 import type { MutationResolvers, QueryResolvers } from '../__generated__/graphql.js';
 import type { ServerContext } from '../context.js';
 import {
@@ -13,7 +13,6 @@ import { lockForUpdate } from './guarded-update.js';
 import { writeChange } from '../changes.js';
 import { prepare, reference, signedUrl, staged } from '../attachments/signed.js';
 import { guardTaskUpload } from '../attachments/upload.js';
-import { getAttachmentStorage } from '../attachments/storage.js';
 
 async function owner(c: ServerContext, type: string, id: string) {
   const { prisma, userId } = c;
@@ -111,9 +110,13 @@ async function readable(c: ServerContext, id: string) {
 
 export const attachmentResolvers = {
   Mutation: {
-    prepareAttachmentUpload: async (_, args, c) => {
-      const parent = await owner(c, args.targetType, args.targetId);
-      return prepare(c, { ...args, targetId: parent.id }, parent.workspaceId);
+    prepareAttachmentUpload: async (_, { targetType, targetId, filename, byteSize }, c) => {
+      const parent = await owner(c, targetType, targetId);
+      return prepare(
+        c,
+        { targetType, targetId: parent.id, filename, byteSize },
+        parent.workspaceId,
+      );
     },
     attachUploadedImages: async (_, { taskId, uploadIds }, c) => {
       await attach(c, 'TASK', taskId, uploadIds);
@@ -138,7 +141,7 @@ export const attachmentResolvers = {
       const { attachmentId } = await c.prisma.attachmentUpload.findUniqueOrThrow({ where });
       const row = await readable(c, attachmentId!);
       if (!('createdAt' in row)) throw invalidInput('Invalid attachment');
-      return { ...row, targetType, targetId, reference: reference(row.id) };
+      return withKind({ ...row, targetType, targetId, reference: reference(row.id) });
     },
     deleteAttachment: async (_, { id }, c) => {
       const row = await readable(c, id);
@@ -168,14 +171,18 @@ export const attachmentResolvers = {
       await readable(c, id);
       return signedUrl('GET', id, c.userId);
     },
+    projectAttachment: async (_, { id }, c) => {
+      const row = await readable(c, id);
+      if (!('projectId' in row)) throw invalidInput('Project attachment unavailable');
+      return withKind({ ...row, reference: reference(row.id) });
+    },
     projectAttachmentContent: async (_, { id }, c) => {
       const row = await readable(c, id);
       if (!('projectId' in row)) throw invalidInput('Project attachment unavailable');
-      if (row.byteSize > MAX_INLINE_ATTACHMENT_BYTES)
-        throw invalidInput('Over 5 MB. Use get_attachment_download_url for the original.');
-      const data = await getAttachmentStorage()?.get(row.storageKey);
-      if (!data || data.length !== row.byteSize) throw invalidInput('Image unavailable');
-      return { mimeType: row.mimeType, contentBase64: Buffer.from(data).toString('base64') };
+      return { mimeType: row.mimeType, ...(await readAttachmentContent(row)) };
     },
-  } satisfies Pick<QueryResolvers, 'attachmentDownloadUrl' | 'projectAttachmentContent'>,
+  } satisfies Pick<
+    QueryResolvers,
+    'attachmentDownloadUrl' | 'projectAttachment' | 'projectAttachmentContent'
+  >,
 };

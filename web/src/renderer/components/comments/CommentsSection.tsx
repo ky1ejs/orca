@@ -1,6 +1,6 @@
 import { createBatchUploader } from '../../graphql/uploads.js';
-import { ImagePicker, useImagePicker } from '../ImagePicker.js';
-import { ImageLinks } from '../tasks/TaskAttachments.js';
+import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
+import { MessageAttachments } from '../tasks/TaskAttachments.js';
 import { useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -18,7 +18,7 @@ import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 
 /** Comments on a task, project or decision, with a box to add one. */
 export function CommentsSection({ subject }: { subject: CommentSubject }) {
-  const [uploadImages] = useState(createBatchUploader);
+  const [uploadFiles] = useState(createBatchUploader);
   const { comments, fetching, error } = useComments(subject);
   const { addComment } = useAddComment();
 
@@ -28,15 +28,15 @@ export function CommentsSection({ subject }: { subject: CommentSubject }) {
       comments={comments}
       loading={fetching && comments.length === 0}
       loadError={error ? graphQLErrorMessage(error) : null}
-      onAdd={async (body, images) => {
+      onAdd={async (body, files) => {
         try {
-          const ids = images?.length
-            ? await uploadImages(subject.kind.toUpperCase() + '_COMMENT', subject.id, images, body)
+          const ids = files?.length
+            ? await uploadFiles(subject.kind.toUpperCase() + '_COMMENT', subject.id, files, body)
             : undefined;
           const result = await addComment(subject, body, ids);
           return result.error ? graphQLErrorMessage(result.error) : null;
         } catch {
-          return 'Could not upload comment images. Try again.';
+          return 'Could not upload comment files. Try again.';
         }
       }}
     />
@@ -54,9 +54,9 @@ export function CommentsSectionContent({
   loading: boolean;
   loadError: string | null;
   /** Resolves to the server's error message, or null when the comment was added. */
-  onAdd: (body: string, images?: File[]) => Promise<string | null>;
+  onAdd: (body: string, files?: File[]) => Promise<string | null>;
 }) {
-  const picker = useImagePicker();
+  const picker = useAttachmentPicker();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +99,9 @@ export function CommentsSectionContent({
                 <span className="text-fg-faint"> · {formatRelativeTime(comment.createdAt)}</span>
               </div>
               <MarkdownRenderer content={comment.body} />
-              {!!comment.images?.length && <ImageLinks attachments={comment.images} />}
+              {!!comment.attachments?.length && (
+                <MessageAttachments attachments={comment.attachments} />
+              )}
             </li>
           ))}
         </ol>
@@ -112,7 +114,7 @@ export function CommentsSectionContent({
         rows={3}
         className="w-full px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
       />
-      <ImagePicker picker={picker} disabled={busy} />
+      <AttachmentPicker picker={picker} disabled={busy} />
       {error && (
         <p className="text-error text-body-sm mt-2" role="alert">
           {error}

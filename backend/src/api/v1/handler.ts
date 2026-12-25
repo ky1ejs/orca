@@ -1,13 +1,17 @@
 import type { PrismaClient } from '../../__generated__/prisma/client.js';
 import type { PubSubLike } from '../../context.js';
+import { MAX_PUBLIC_API_TOTAL_BYTES } from '../../attachments/file-types.js';
 import { apiError } from './http.js';
 import { handleCreateTask } from './tasks.js';
 import { handlePurgeExternalTasks } from './external-tasks.js';
 
 export const PUBLIC_API_PREFIX = '/api/v1/';
 
-/** Largest request the public API accepts: 5 attachments of 10 MB plus the JSON. */
-export const MAX_PUBLIC_API_BODY_BYTES = 52 * 1024 * 1024;
+/**
+ * Largest request the public API accepts: attachments up to their 50 MiB total
+ * (MAX_PUBLIC_API_TOTAL_BYTES), plus 2 MiB for the JSON and the multipart framing.
+ */
+export const MAX_PUBLIC_API_BODY_BYTES = MAX_PUBLIC_API_TOTAL_BYTES + 2 * 1024 * 1024;
 
 /**
  * The public API, for other services authenticated with an API key. It sends
@@ -23,7 +27,11 @@ export function createPublicApiHandler(deps: { prisma: PrismaClient; pubsub: Pub
         const length = request.headers.get('content-length');
         if (!length) return apiError(411, 'length_required', 'Content-Length is required');
         if (Number(length) > MAX_PUBLIC_API_BODY_BYTES) {
-          return apiError(413, 'payload_too_large', 'The request is over 52 MiB');
+          return apiError(
+            413,
+            'payload_too_large',
+            `The request is over ${MAX_PUBLIC_API_BODY_BYTES / 1024 / 1024} MiB`,
+          );
         }
         return await handleCreateTask(request, deps);
       }

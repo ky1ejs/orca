@@ -1,14 +1,13 @@
 import { TaskPriority } from '../../__generated__/prisma/client.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-
-export const MAX_ATTACHMENTS_PER_TASK = 5;
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
-
-const FILE_EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg' };
+import {
+  attachmentTypeForFilename,
+  checkAttachmentContent,
+  MAX_PUBLIC_API_TOTAL_BYTES,
+  checkUploadCounts,
+  unacceptedTypeMessage,
+} from '../../attachments/file-types.js';
 
 /** The JSON in the request's `task` part. */
 export const taskInputSchema = z.strictObject({
@@ -23,7 +22,7 @@ export const taskInputSchema = z.strictObject({
     .nullish(),
 });
 
-export interface ValidatedAttachment {
+interface ValidatedAttachment {
   /** The uploaded file, passed to storage as is rather than copied. */
   file: File;
   mimeType: string;
@@ -31,33 +30,35 @@ export interface ValidatedAttachment {
   filename: string;
 }
 
-const SIGNATURE_BYTES = 8;
-
-function startsWith(data: Uint8Array, signature: number[]): boolean {
-  return signature.every((byte, i) => data[i] === byte);
-}
-
 /**
- * Checks an uploaded file: a PNG or JPEG, declared and by its first bytes,
- * from 1 byte to 10 MB. Reads only the first bytes. Returns an error message
- * for anything else.
+ * Checks every file sent to the public API, in order, then the counts and the
+ * total (attachment-types.json). A file's type comes from its filename's
+ * extension and is checked against its content. Bun (checked on 1.4.4 and
+ * 1.4.5) sets a multipart file's type from that extension, or else from an
+ * image's first bytes, never from the part's Content-Type header, so the
+ * declared type can't be relied on and isn't read. Returns the first error
+ * message, if any.
  */
-export async function validateAttachment(
-  file: File,
-  index: number,
-): Promise<ValidatedAttachment | string> {
-  const mimeType = file.type.split(';')[0].trim().toLowerCase();
-  const extension = FILE_EXTENSIONS[mimeType];
-  if (!extension) return `Attachment ${index + 1} must be image/png or image/jpeg`;
-  if (file.size === 0) return `Attachment ${index + 1} is empty`;
-  if (file.size > MAX_ATTACHMENT_BYTES) return `Attachment ${index + 1} is over 10 MB`;
-
-  const head = new Uint8Array(await file.slice(0, SIGNATURE_BYTES).arrayBuffer());
-  const signature = mimeType === 'image/png' ? PNG_SIGNATURE : JPEG_SIGNATURE;
-  if (!startsWith(head, signature)) {
-    return `Attachment ${index + 1} is not a valid ${extension.toUpperCase()} file`;
+export async function validateAttachments(files: File[]): Promise<ValidatedAttachment[] | string> {
+  const attachments: ValidatedAttachment[] = [];
+  for (const [index, file] of files.entries()) {
+    const label = `Attachment ${index + 1}`;
+    const type = attachmentTypeForFilename(file.name);
+    if (!type) return unacceptedTypeMessage(label);
+    const error = await checkAttachmentContent(file, type, label);
+    if (error) return error;
+    attachments.push({
+      file,
+      mimeType: type.mimeType,
+      filename: `attachment-${index + 1}.${type.extensions[0]}`,
+    });
   }
-  return { file, mimeType, filename: `attachment-${index + 1}.${extension}` };
+  return (
+    checkUploadCounts(
+      attachments.map((a) => ({ mimeType: a.mimeType, byteSize: a.file.size })),
+      MAX_PUBLIC_API_TOTAL_BYTES,
+    ) ?? attachments
+  );
 }
 
 /**

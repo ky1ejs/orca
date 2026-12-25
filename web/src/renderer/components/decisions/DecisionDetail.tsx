@@ -1,6 +1,6 @@
-import { uploadImages } from '../../graphql/uploads.js';
-import { ImagePicker, useImagePicker } from '../ImagePicker.js';
-import { ImageLinks } from '../tasks/TaskAttachments.js';
+import { uploadFiles } from '../../graphql/uploads.js';
+import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
+import { MessageAttachments } from '../tasks/TaskAttachments.js';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -209,16 +209,16 @@ export function DecisionDetailContent({
             isDecider={isDecider}
             chosen={chosen}
             busy={busy}
-            onAnswer={async (answer, images) => {
+            onAnswer={async (answer, files) => {
               const message = await run(async () =>
                 actions.onAnswer({
                   ...(chosen === NONE_OF_THESE
                     ? { noneOfTheOptions: true }
                     : chosen && { chosenOption: chosen }),
                   ...(answer && { answer }),
-                  ...(images?.length && {
+                  ...(files?.length && {
                     ifUpdatedAt: decision.updatedAt,
-                    uploadIds: await uploadImages('DECISION_ANSWER', decision.id, images),
+                    uploadIds: await uploadFiles('DECISION_ANSWER', decision.id, files),
                   }),
                 }),
               );
@@ -357,10 +357,10 @@ function OpenDecisionActions({
   isDecider: boolean;
   chosen: string | null;
   busy: boolean;
-  onAnswer: (answer: string, images: File[]) => Promise<void>;
+  onAnswer: (answer: string, files: File[]) => Promise<void>;
   onCancel: () => void;
 }) {
-  const picker = useImagePicker();
+  const picker = useAttachmentPicker();
   const [answer, setAnswer] = useState('');
   const hasOptions = decision.options.length > 0;
   const trimmed = answer.trim();
@@ -398,7 +398,7 @@ function OpenDecisionActions({
         rows={3}
         className="w-full px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
       />
-      <ImagePicker picker={picker} disabled={busy} />
+      <AttachmentPicker picker={picker} disabled={busy} />
       {hint && <p className="mt-1 text-body-sm text-fg-muted">{hint}</p>}
       <div className="mt-3 flex items-center gap-2">
         <button
@@ -488,7 +488,7 @@ function AnswerSummary({
   decision: DecisionDetailFragment;
   answer: Pick<
     DecisionDetailFragment,
-    'chosenOption' | 'answer' | 'noneOfTheOptions' | 'answeredBy' | 'answeredAt' | 'images'
+    'chosenOption' | 'answer' | 'noneOfTheOptions' | 'answeredBy' | 'answeredAt' | 'attachments'
   > & { chosenOptionTitle?: string | null };
 }) {
   // An earlier answer keeps its option's title, since the options can change after a reopen.
@@ -517,7 +517,7 @@ function AnswerSummary({
         )}
       </p>
       {answer.answer && <MarkdownRenderer content={answer.answer} />}
-      {!!answer.images?.length && <ImageLinks attachments={answer.images} />}
+      {!!answer.attachments?.length && <MessageAttachments attachments={answer.attachments} />}
     </>
   );
 }

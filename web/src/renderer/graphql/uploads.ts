@@ -6,6 +6,7 @@ import {
   DeleteAttachmentDocument,
 } from './__generated__/generated.js';
 import { getToken, GRAPHQL_URL } from './client.js';
+import { attachmentTypeOf } from '../attachments/attachment-types.js';
 
 async function mutate<T, V>(document: TypedDocumentNode<T, V>, variables: NoInfer<V>): Promise<T> {
   const response = await fetch(GRAPHQL_URL, {
@@ -19,14 +20,19 @@ async function mutate<T, V>(document: TypedDocumentNode<T, V>, variables: NoInfe
   return result.data;
 }
 
-export async function uploadImages(targetType: string, targetId: string, files: File[]) {
+/**
+ * Stages each file and PUTs it with the Content-Type the server chose. The
+ * server takes the type from the file's name; the type sent is only for it to
+ * read the same way, as older servers needed one.
+ */
+export async function uploadFiles(targetType: string, targetId: string, files: File[]) {
   return Promise.all(
     files.map(async (file) => {
       const { prepareAttachmentUpload: ticket } = await mutate(PrepareAttachmentUploadDocument, {
         targetType,
         targetId,
         filename: file.name,
-        mimeType: file.type,
+        mimeType: attachmentTypeOf(file)?.mimeType ?? file.type,
         byteSize: file.size,
       });
       const result = await fetch(ticket.uploadUrl, {
@@ -49,7 +55,7 @@ export function createProjectUploader() {
   return async (projectId: string, file: File) => {
     let uploadId = pending.get(file);
     if (!uploadId) {
-      const [id] = await uploadImages('PROJECT', projectId, [file]);
+      const [id] = await uploadFiles('PROJECT', projectId, [file]);
       uploadId = id;
       pending.set(file, id);
     }
@@ -58,7 +64,7 @@ export function createProjectUploader() {
   };
 }
 
-export function removeImage(id: string) {
+export function removeAttachment(id: string) {
   return mutate(DeleteAttachmentDocument, { id });
 }
 
@@ -80,7 +86,7 @@ export function createBatchUploader() {
       batch.files.every((file, i) => file === files[i])
     )
       return batch.ids;
-    const ids = await uploadImages(targetType, targetId, files);
+    const ids = await uploadFiles(targetType, targetId, files);
     batches.set(files[0], { targetType, targetId, body, files, ids });
     return ids;
   };

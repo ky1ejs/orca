@@ -1,4 +1,5 @@
 import { staged } from '../attachments/signed.js';
+import { onlyImages, withKind } from './task-attachment.js';
 import { lockForUpdate } from './guarded-update.js';
 import { guardTaskUpload } from '../attachments/upload.js';
 import type { Comment, Prisma } from '../__generated__/prisma/client.js';
@@ -148,7 +149,10 @@ export const commentResolvers = {
     },
   } satisfies Pick<MutationResolvers, 'addComment'>,
   Comment: {
-    images: (parent, _, context) => context.loaders.imagesByComment.load(parent.id),
+    images: async (parent, _, context) =>
+      onlyImages(await context.loaders.imagesByComment.load(parent.id)),
+    attachments: async (parent, _, context) =>
+      (await context.loaders.imagesByComment.load(parent.id)).map(withKind),
     author: (parent, _args, context) =>
       parent.authorId ? context.loaders.userById.load(parent.authorId) : null,
   } satisfies CommentResolvers,

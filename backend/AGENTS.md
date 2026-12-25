@@ -105,7 +105,7 @@ src/
 ├── changes.ts                 — writeChanges: a write, its webhook deliveries and change feed events in the same transaction, then pubsub
 ├── change-feed/               — The change feed: events recorded by changes.ts (record.ts), read after a cursor and pruned (read.ts)
 ├── api/v1/                    — Public API for other services, authenticated with API keys (see docs/api.md)
-├── attachments/               — Private image storage, upload lifecycle and PUT or GET /attachments/:id
+├── attachments/               — Private file storage, the accepted types (attachment-types.json, the one list, read by file-types.ts; web keeps a checked copy), upload lifecycle and PUT or GET /attachments/:id
 ├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
 ├── db/                        — Prisma client on the pg driver adapter (client.ts, create-prisma-client.ts); task number allocation (task-number.ts)
 ├── notifications/            — Notification emails: queue and batching sender (notification-email.ts), Resend client (mailer.ts)
@@ -121,7 +121,7 @@ src/
 │   ├── scalars.ts             — Custom scalars (DateTime)
 │   ├── auth.ts                — Auth resolvers
 │   ├── api-key.ts             — API key management (workspace owners)
-│   ├── task-attachment.ts     — Task.attachments, taskAttachment, contentBase64
+│   ├── task-attachment.ts     — Task.attachments, taskAttachment, taskAttachmentContent, and the content and kind helpers project and message files share (base64 for every file, text for text, untrusted notice for every file that isn't an image)
 │   ├── task.ts                — Task CRUD
 │   ├── task-graph.ts          — taskGraph query: a task, its linked tasks and its sub-tasks, one query per edge source per hop; a new kind of link is a new EdgeSource
 │   ├── sub-task.ts            — Task.parent/subTasks, parent checks and audit (sub-tasks are Task.parentId)

@@ -2,7 +2,7 @@ import type { Prisma } from '../__generated__/prisma/client.js';
 import { lockExternalUser } from '../api/v1/external-user-lock.js';
 import { invalidInput } from '../schema/errors.js';
 
-export interface StoredImage {
+export interface StoredFile {
   id: string;
   workspaceId: string;
   filename: string;
