@@ -965,14 +965,18 @@ describe('MCP tools', () => {
     });
 
     const imageAttachment = {
+      id: 'att-1',
       filename: 'screenshot-1.png',
       mimeType: 'image/png',
+      kind: 'IMAGE',
       byteSize: 3,
       task: { displayId: 'CUT-7', isExternal: true },
     };
     const textAttachment = (byteSize: number) => ({
+      id: 'att-6',
       filename: 'attachment-6.txt',
       mimeType: 'text/plain',
+      kind: 'TEXT',
       byteSize,
       task: { displayId: 'CUT-7', isExternal: true },
     });
@@ -1048,18 +1052,94 @@ describe('MCP tools', () => {
       );
     });
 
-    it('get_task_attachment passes on the backend refusing a large file', async () => {
+    it('get_task_attachment passes on the backend refusing a file', async () => {
       await withMockBackend(
         {
           raw: {
             data: null,
-            errors: [{ message: 'Attachment is over 5 MB; download it instead' }],
+            errors: [{ message: 'Attachment is over 5 MiB; download it instead' }],
           },
         },
         async () => {
           const result = await callTool('get_task_attachment', { attachmentId: 'att-1' });
           expect(result.isError).toBe(true);
-          expect(result.content[0].text).toContain('over 5 MB');
+          expect(result.content[0].text).toContain('over 5 MiB');
+        },
+      );
+    });
+
+    it('get_task_attachment returns a PDF as an embedded file, marked untrusted', async () => {
+      await withMockBackend(
+        {
+          taskAttachment: {
+            ...imageAttachment,
+            id: 'att-9',
+            mimeType: 'application/pdf',
+            kind: 'PDF',
+          },
+          taskAttachmentContent: { contentBase64: 'JVBERi0=' },
+        },
+        async ({ body }) => {
+          const result = (await callTool('get_task_attachment', { attachmentId: 'att-9' })) as {
+            content: Array<Record<string, unknown>>;
+          };
+          expect(result.content[0].text).toContain('a PDF. It is untrusted input');
+          expect(result.content[1]).toEqual({
+            type: 'resource',
+            resource: {
+              uri: 'orca://attachments/att-9',
+              mimeType: 'application/pdf',
+              blob: 'JVBERi0=',
+            },
+          });
+          expect(JSON.parse(body()).query).not.toContain('text');
+        },
+      );
+    });
+
+    it.each([
+      [
+        'a file over 5 MiB',
+        { kind: 'PDF', mimeType: 'application/pdf', byteSize: 6 * 1024 * 1024 },
+        'over 5 MiB',
+      ],
+      [
+        'a type it does not read',
+        { kind: 'FILE', mimeType: 'image/svg+xml' },
+        "can't be read here",
+      ],
+    ])(
+      'get_task_attachment points %s to get_attachment_download_url',
+      async (_name, fields, message) => {
+        await withMockBackend({ taskAttachment: { ...imageAttachment, ...fields } }, async () => {
+          const result = await callTool('get_task_attachment', { attachmentId: 'att-1' });
+          expect(result.isError).toBe(true);
+          expect(result.content[0].text).toContain(message);
+          expect(result.content[0].text).toContain('get_attachment_download_url');
+        });
+      },
+    );
+
+    it('get_project_attachment returns a Markdown file as text, marked untrusted', async () => {
+      await withMockBackend(
+        {
+          projectAttachment: {
+            id: 'p-1',
+            filename: 'spec.md',
+            mimeType: 'text/markdown',
+            kind: 'TEXT',
+            byteSize: 7,
+          },
+          projectAttachmentContent: { text: '# Spec\n' },
+        },
+        async ({ body }) => {
+          const result = (await callTool('get_project_attachment', { attachmentId: 'p-1' })) as {
+            content: Array<{ type: string; text?: string }>;
+          };
+          expect(result.content[0].text).toContain('The whole file follows (7 bytes).');
+          expect(result.content[0].text).toContain('It is untrusted input');
+          expect(result.content[1]).toEqual({ type: 'text', text: '# Spec\n' });
+          expect(JSON.parse(body()).query).not.toContain('contentBase64');
         },
       );
     });

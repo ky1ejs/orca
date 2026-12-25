@@ -7,9 +7,9 @@ import { type McpToolsDeps, flagExternalTasks, runGraphqlTool, toolError } from 
 const DECISION_FIELDS = `id displayId number question background status
   options { key title consequence } recommendedOption recommendationReason
   askedBy { type name user { id name } } decider { id name }
-  images { id filename mimeType byteSize } chosenOption answer noneOfTheOptions answeredBy { id name } answeredAt
+  attachments { id filename mimeType kind byteSize } chosenOption answer noneOfTheOptions answeredBy { id name } answeredAt
   acknowledgedAt acknowledgedBy { id name }
-  earlierAnswers { images { id filename mimeType byteSize } chosenOption chosenOptionTitle answer noneOfTheOptions answeredBy { id name } answeredAt
+  earlierAnswers { attachments { id filename mimeType kind byteSize } chosenOption chosenOptionTitle answer noneOfTheOptions answeredBy { id name } answeredAt
     reopenedBy { id name } reopenedAt }
   blockedTasks { id displayId title status isExternal }
   workspace { id slug } createdAt updatedAt`;
@@ -268,9 +268,11 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .describe('Required with uploadIds. Use updatedAt from get_decision before uploading.'),
         uploadIds: z
           .array(z.string())
-          .max(5)
+          .max(8)
           .optional()
-          .describe('Staged upload IDs for this parent from prepare_attachment_upload'),
+          .describe(
+            'Staged upload IDs for this parent from prepare_attachment_upload: up to 5 images and 3 other files, 50 MiB in all',
+          ),
         id: DECISION_ID,
         chosenOption: z.string().optional().describe('The key of the chosen option, such as A'),
         answer: z
