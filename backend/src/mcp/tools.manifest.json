@@ -425,7 +425,7 @@
   },
   {
     "name": "delete_project",
-    "description": "Delete (archive) a project by ID. It drops out of project lists, and nothing restores it through the API. Its tasks are kept and stay in workspace task lists.",
+    "description": "Delete (archive) a project by ID. To finish a project, mark it done with update_project instead. It drops out of project lists, and nothing restores it through the API. Its tasks are kept and stay in workspace task lists.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -979,7 +979,7 @@
   },
   {
     "name": "list_projects",
-    "description": "List projects in a workspace.",
+    "description": "List projects in a workspace. One with completedAt set is done.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1514,6 +1514,10 @@
           "description": "Initiative ID to associate with, or null to disassociate",
           "type": ["string", "null"]
         },
+        "done": {
+          "description": "true marks the project done: the app's sidebar tucks it away and completedAt is set. false makes it active again. Its tasks don't change.",
+          "type": "boolean"
+        },
         "descriptionAppend": {
           "description": "Text to add to the end of the description, on a new line, without rewriting the rest. Can't be given with description.",
           "type": "string"
@@ -1523,7 +1527,7 @@
           "type": "string"
         },
         "full": {
-          "description": "Return the whole project (name, description, default directory, initiative) rather than only what changed",
+          "description": "Return the whole project (name, description, default directory, initiative, completedAt) rather than only what changed",
           "type": "boolean"
         }
       },

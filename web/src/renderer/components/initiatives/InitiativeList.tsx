@@ -6,6 +6,8 @@ import { useNavigation } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { ProjectListSkeleton } from '../layout/Skeleton.js';
+import { ProjectCards } from '../projects/ProjectCards.js';
+import { splitDoneProjects } from '../../utils/done-projects.js';
 import { markdownPreview } from '../../utils/markdownPreview.js';
 
 export function InitiativeList() {
@@ -66,7 +68,7 @@ export function InitiativeList() {
       </div>
 
       {showCreate && (
-        <div className="mb-6 p-4 bg-surface-secondary rounded-lg border border-edge">
+        <div className="mb-6 p-4 bg-surface-raised rounded-lg border border-edge">
           <div className="space-y-3">
             <input
               type="text"
@@ -99,30 +101,34 @@ export function InitiativeList() {
         <div className="mb-8">
           <h2 className="text-heading-sm font-semibold text-fg-muted mb-3">Initiatives</h2>
           <div className="space-y-2">
-            {initiatives.map((initiative) => (
-              <button
-                key={initiative.id}
-                onClick={() =>
-                  navigate({
-                    view: 'initiative',
-                    id: initiative.id,
-                    initiativeName: initiative.name,
-                  })
-                }
-                className="w-full text-left p-4 bg-surface-secondary hover:bg-surface-hover rounded-lg border border-edge transition-colors"
-              >
-                <h3 className="text-fg font-medium">{initiative.name}</h3>
-                {initiative.description && (
-                  <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
-                    {markdownPreview(initiative.description)}
+            {initiatives.map((initiative) => {
+              const doneCount = splitDoneProjects(initiative.projects).done.length;
+              return (
+                <button
+                  key={initiative.id}
+                  onClick={() =>
+                    navigate({
+                      view: 'initiative',
+                      id: initiative.id,
+                      initiativeName: initiative.name,
+                    })
+                  }
+                  className="w-full text-left p-4 bg-surface-raised hover:bg-surface-hover rounded-lg border border-edge transition-colors"
+                >
+                  <h3 className="text-fg font-medium">{initiative.name}</h3>
+                  {initiative.description && (
+                    <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
+                      {markdownPreview(initiative.description)}
+                    </p>
+                  )}
+                  <p className="text-fg-faint text-label-sm mt-2">
+                    {initiative.projects.length}{' '}
+                    {initiative.projects.length === 1 ? 'project' : 'projects'}
+                    {doneCount > 0 && `, ${doneCount} done`}
                   </p>
-                )}
-                <p className="text-fg-faint text-label-sm mt-2">
-                  {initiative.projects.length}{' '}
-                  {initiative.projects.length === 1 ? 'project' : 'projects'}
-                </p>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -131,27 +137,7 @@ export function InitiativeList() {
       {standaloneProjects.length > 0 && (
         <div>
           <h2 className="text-heading-sm font-semibold text-fg-muted mb-3">Projects</h2>
-          <div className="space-y-2">
-            {standaloneProjects.map((project) => (
-              <button
-                key={project.id}
-                onClick={() =>
-                  navigate({ view: 'project', id: project.id, projectName: project.name })
-                }
-                className="w-full text-left p-4 bg-surface-secondary hover:bg-surface-hover rounded-lg border border-edge transition-colors"
-              >
-                <h3 className="text-fg font-medium">{project.name}</h3>
-                {project.description && (
-                  <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
-                    {markdownPreview(project.description)}
-                  </p>
-                )}
-                <p className="text-fg-faint text-label-sm mt-2">
-                  {project.tasks.length} {project.tasks.length === 1 ? 'task' : 'tasks'}
-                </p>
-              </button>
-            ))}
-          </div>
+          <ProjectCards projects={standaloneProjects} />
         </div>
       )}
 

@@ -79,6 +79,7 @@ export const CreateProjectDocument = /* GraphQL */ `
         title
         status
       }
+      completedAt
       archivedAt
       createdAt
       updatedAt
@@ -94,6 +95,7 @@ export const UpdateProjectDocument = /* GraphQL */ `
       description
       defaultDirectory
       initiativeId
+      completedAt
       archivedAt
       createdAt
       updatedAt

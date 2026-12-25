@@ -14,7 +14,7 @@ import { InitiativeActivityFeed } from '../activity/InitiativeActivityFeed.js';
 import { DetailHeader } from '../layout/DetailHeader.js';
 import { CollapsibleContent } from '../shared/CollapsibleContent.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
-import { markdownPreview } from '../../utils/markdownPreview.js';
+import { ProjectCards } from '../projects/ProjectCards.js';
 
 interface InitiativeDetailProps {
   initiativeId: string;
@@ -25,7 +25,7 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
   const { updateInitiative } = useUpdateInitiative();
   const { archiveInitiative } = useArchiveInitiative();
   const { createProject } = useCreateProject();
-  const { navigate, goToParent } = useNavigation();
+  const { goToParent } = useNavigation();
   const { currentWorkspace } = useWorkspace();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
@@ -100,7 +100,7 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
   return (
     <div className="p-4 md:p-6">
       {editing ? (
-        <div className="mb-6 p-4 bg-surface-secondary rounded-lg border border-edge">
+        <div className="mb-6 p-4 bg-surface-raised rounded-lg border border-edge">
           <div className="space-y-3">
             <input
               type="text"
@@ -168,7 +168,7 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
       </div>
 
       {showCreateProject && (
-        <div className="mb-4 p-4 bg-surface-secondary rounded-lg border border-edge">
+        <div className="mb-4 p-4 bg-surface-raised rounded-lg border border-edge">
           <div className="space-y-3">
             <input
               type="text"
@@ -201,27 +201,7 @@ export function InitiativeDetail({ initiativeId }: InitiativeDetailProps) {
           <p className="text-fg-muted text-body-md">No projects in this initiative yet.</p>
         </div>
       ) : (
-        <div className="space-y-2">
-          {initiative.projects.map((project) => (
-            <button
-              key={project.id}
-              onClick={() =>
-                navigate({ view: 'project', id: project.id, projectName: project.name })
-              }
-              className="w-full text-left p-4 bg-surface-secondary hover:bg-surface-hover rounded-lg border border-edge transition-colors"
-            >
-              <h3 className="text-fg font-medium">{project.name}</h3>
-              {project.description && (
-                <p className="text-fg-muted text-body-sm mt-1 line-clamp-2">
-                  {markdownPreview(project.description)}
-                </p>
-              )}
-              <p className="text-fg-faint text-label-sm mt-2">
-                {project.tasks.length} {project.tasks.length === 1 ? 'task' : 'tasks'}
-              </p>
-            </button>
-          ))}
-        </div>
+        <ProjectCards projects={initiative.projects} />
       )}
 
       <div className="mt-6">

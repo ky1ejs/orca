@@ -103,6 +103,10 @@ export const projectResolvers = {
         }
       }
 
+      const wasDone = existingProject.completedAt != null;
+      const done = args.input.done ?? wasDone;
+      if (done !== wasDone) data.completedAt = done ? new Date() : null;
+
       const auditChanges = diffFields(
         existingProject,
         {
@@ -114,6 +118,10 @@ export const projectResolvers = {
         },
         ['name', 'description', 'defaultDirectory'],
       );
+
+      if (done !== wasDone) {
+        auditChanges.push({ field: 'done', oldValue: String(wasDone), newValue: String(done) });
+      }
 
       if (
         args.input.initiativeId !== undefined &&

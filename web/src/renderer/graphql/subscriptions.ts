@@ -17,6 +17,7 @@ export const InitiativeChangedDocument = /* GraphQL */ `
           title
           status
         }
+        completedAt
         archivedAt
         createdAt
         updatedAt
@@ -43,6 +44,7 @@ export const ProjectChangedDocument = /* GraphQL */ `
         title
         status
       }
+      completedAt
       archivedAt
       createdAt
       updatedAt

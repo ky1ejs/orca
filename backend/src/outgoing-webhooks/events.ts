@@ -53,6 +53,7 @@ function projectData(project: Project) {
     id: project.id,
     workspaceId: project.workspaceId,
     initiativeId: project.initiativeId,
+    completedAt: project.completedAt,
     archivedAt: project.archivedAt,
     updatedAt: project.updatedAt,
   };

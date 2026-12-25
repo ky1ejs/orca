@@ -63,6 +63,7 @@ export const WorkspaceQueryDocument = /* GraphQL */ `
               createdAt
             }
           }
+          completedAt
           archivedAt
           createdAt
           updatedAt
@@ -102,6 +103,7 @@ export const WorkspaceQueryDocument = /* GraphQL */ `
             createdAt
           }
         }
+        completedAt
         archivedAt
         createdAt
         updatedAt
@@ -221,6 +223,7 @@ export const InitiativeQueryDocument = /* GraphQL */ `
           createdAt
           updatedAt
         }
+        completedAt
         archivedAt
         createdAt
         updatedAt
@@ -272,6 +275,7 @@ export const ProjectQueryDocument = /* GraphQL */ `
         createdAt
         updatedAt
       }
+      completedAt
       archivedAt
       createdAt
       updatedAt

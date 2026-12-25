@@ -221,6 +221,8 @@ type Project {
   activity(first: Int = 20, after: String): AuditEventConnection!
   "Its comments, newest first: at most `first` (50 by default, 200 at most), only those added after `since` when given."
   comments(first: Int = 50, since: DateTime): [Comment!]!
+  "When it was marked done. Null while it's active."
+  completedAt: DateTime
   archivedAt: DateTime
   createdAt: DateTime!
   "When it last changed. Comments don't change it."
@@ -443,6 +445,11 @@ input UpdateProjectInput {
   descriptionAppend: String
   defaultDirectory: String
   initiativeId: ID
+  """
+  True marks the project done, which sets completedAt; false makes it active
+  again. Its tasks don't change. Marking a done project done keeps its date.
+  """
+  done: Boolean
   """
   Changes nothing unless the project's updatedAt is still this value, so an
   update made from a stale copy fails with a CONFLICT error instead of

@@ -101,7 +101,8 @@ describe('enqueueChanges', () => {
   it('queues the matching event for each change topic', async () => {
     setWebhookConfig(CONFIG);
     const db = mockDb();
-    const entity = { id: 'x1', workspaceId: 'ws1', number: 7 } as never;
+    const completedAt = new Date(5);
+    const entity = { id: 'x1', workspaceId: 'ws1', number: 7, completedAt } as never;
     const topics = [
       'taskChanged',
       'taskDeleted',
@@ -127,6 +128,7 @@ describe('enqueueChanges', () => {
       'comment.added',
     ]);
     expect(JSON.parse(rows[1].payload).data).toEqual({ id: 'x1', workspaceId: 'ws1' });
+    expect(JSON.parse(rows[2].payload).data.completedAt).toBe(completedAt.toISOString());
   });
 
   it('queues nothing while webhooks are off', async () => {

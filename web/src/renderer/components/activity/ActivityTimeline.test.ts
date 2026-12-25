@@ -11,6 +11,15 @@ describe('describeChange', () => {
     );
   });
 
+  it('describes a project marked done and reopened', () => {
+    expect(describeChange({ field: 'done', oldValue: 'false', newValue: 'true' })).toBe(
+      'marked this done',
+    );
+    expect(describeChange({ field: 'done', oldValue: 'true', newValue: 'false' })).toBe(
+      'reopened this',
+    );
+  });
+
   it('describes an append to the description', () => {
     expect(describeChange({ field: 'descriptionAppended', oldValue: null, newValue: 'x' })).toBe(
       'added to the description',

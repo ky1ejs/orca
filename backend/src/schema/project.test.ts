@@ -168,6 +168,36 @@ describe('project resolvers', () => {
       expect(ctx.pubsub.publish).toHaveBeenCalledWith('projectChanged', project);
     });
 
+    it.each([
+      { from: null, done: true, writes: { completedAt: expect.any(Date) } },
+      { from: new Date(5), done: false, writes: { completedAt: null } },
+      { from: new Date(5), done: true, writes: {} },
+      { from: null, done: false, writes: {} },
+      { from: new Date(5), done: null, writes: {} },
+      { from: new Date(5), done: undefined, writes: {} },
+    ])('updateProject with done $done, completedAt $from writes $writes', async (row) => {
+      const ctx = createMockContext();
+      const project = {
+        id: '1',
+        name: 'P',
+        workspaceId: 'ws1',
+        workspace: WORKSPACE,
+        completedAt: row.from,
+      };
+      ctx.prisma.project.findUnique.mockResolvedValue(project);
+      ctx.prisma.project.update.mockResolvedValue(project);
+
+      await projectResolvers.Mutation.updateProject(
+        {} as never,
+        { id: '1', input: { done: row.done } },
+        ctx as never,
+      );
+      expect(ctx.prisma.project.update).toHaveBeenCalledWith({
+        where: { id: '1' },
+        data: row.writes,
+      });
+    });
+
     it('updateProject appends to the description under the row lock', async () => {
       const ctx = createMockContext();
       const project = { id: '1', name: 'P', workspaceId: 'ws1', workspace: WORKSPACE };

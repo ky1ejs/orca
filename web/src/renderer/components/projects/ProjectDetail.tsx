@@ -1,6 +1,11 @@
 import { ProjectAttachments } from './ProjectAttachments.js';
 import { ProjectDescription } from './ProjectDescription.js';
 import { useMemo, useState } from 'react';
+import { CircleCheck, RotateCcw } from 'lucide-react';
+import { iconSize } from '../../tokens/icon-size.js';
+import { formatRelativeDate } from '../../utils/formatRelativeDate.js';
+import { graphQLErrorMessage } from '../../utils/graphql-error.js';
+import { isTerminalStatus } from '../../utils/task-status.js';
 import { useProject, useUpdateProject, useArchiveProject } from '../../hooks/useGraphQL.js';
 import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
@@ -21,6 +26,7 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
   const { navigate, goToParent } = useNavigation();
   const { workspace: workspaceData } = useWorkspaceData();
   const [editing, setEditing] = useState(false);
+  const [doneError, setDoneError] = useState<{ projectId: string; message: string } | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [defaultDirectory, setDefaultDirectory] = useState('');
@@ -75,6 +81,14 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
       initiativeId: initiativeId || null,
     });
     setEditing(false);
+  };
+
+  const isDone = project.completedAt != null;
+  const openTaskCount = project.tasks.filter((task) => !isTerminalStatus(task.status)).length;
+
+  const handleToggleDone = async () => {
+    const { error: failure } = await updateProject(projectId, { done: !isDone });
+    setDoneError(failure ? { projectId, message: graphQLErrorMessage(failure) } : null);
   };
 
   const handleArchive = async () => {
@@ -142,7 +156,31 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
           onEdit={startEditing}
           deleteQuestion="Delete this project?"
           onDelete={handleArchive}
+          actions={
+            <button
+              onClick={handleToggleDone}
+              className="px-3 py-1.5 bg-surface-inset hover:bg-surface-hover text-fg text-label-md rounded-md transition-colors inline-flex items-center"
+            >
+              {isDone ? (
+                <RotateCcw className={`${iconSize.sm} mr-1`} />
+              ) : (
+                <CircleCheck className={`${iconSize.sm} mr-1`} />
+              )}
+              {isDone ? 'Reopen' : 'Mark done'}
+            </button>
+          }
         >
+          {doneError?.projectId === projectId && (
+            <p className="text-error text-body-sm mt-2">{doneError.message}</p>
+          )}
+          {project.completedAt && (
+            <p className="text-fg-muted text-body-sm mt-2 flex items-center gap-1.5">
+              <CircleCheck className={`${iconSize.sm} text-success`} />
+              Done {formatRelativeDate(project.completedAt)}
+              {openTaskCount > 0 &&
+                ` · ${openTaskCount} ${openTaskCount === 1 ? 'task' : 'tasks'} still open`}
+            </p>
+          )}
           {project.description && (
             <ProjectDescription
               key={projectId}

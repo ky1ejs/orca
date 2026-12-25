@@ -74,6 +74,12 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
           .nullable()
           .optional()
           .describe('Initiative ID to associate with, or null to disassociate'),
+        done: z
+          .boolean()
+          .optional()
+          .describe(
+            "true marks the project done: the app's sidebar tucks it away and completedAt is set. false makes it active again. Its tasks don't change.",
+          ),
         descriptionAppend: z
           .string()
           .optional()
@@ -90,7 +96,7 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
           .boolean()
           .optional()
           .describe(
-            'Return the whole project (name, description, default directory, initiative) rather than only what changed',
+            'Return the whole project (name, description, default directory, initiative, completedAt) rather than only what changed',
           ),
       },
     },
@@ -100,6 +106,7 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
       description,
       defaultDirectory,
       initiativeId,
+      done,
       descriptionAppend,
       ifUpdatedAt,
       full,
@@ -109,6 +116,7 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
         description,
         defaultDirectory,
         initiativeId,
+        done,
         descriptionAppend,
         ifUpdatedAt,
       };
@@ -134,7 +142,7 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
     'delete_project',
     {
       description:
-        'Delete (archive) a project by ID. It drops out of project lists, and nothing restores it through the API. Its tasks are kept and stay in workspace task lists.',
+        'Delete (archive) a project by ID. To finish a project, mark it done with update_project instead. It drops out of project lists, and nothing restores it through the API. Its tasks are kept and stay in workspace task lists.',
       inputSchema: {
         id: z.string().describe('The project ID to delete'),
       },

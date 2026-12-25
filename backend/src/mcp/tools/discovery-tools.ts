@@ -68,7 +68,7 @@ export function registerDiscoveryTools(server: McpServer, deps: McpToolsDeps): v
   server.registerTool(
     'list_projects',
     {
-      description: 'List projects in a workspace.',
+      description: 'List projects in a workspace. One with completedAt set is done.',
       inputSchema: {
         workspaceSlug: z.string().describe('The workspace slug'),
       },
@@ -77,7 +77,7 @@ export function registerDiscoveryTools(server: McpServer, deps: McpToolsDeps): v
       const query = `
         query Workspace($slug: String!) {
           workspace(slug: $slug) {
-            projects { id name description initiativeId }
+            projects { id name description initiativeId completedAt }
           }
         }
       `;
