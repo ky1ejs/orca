@@ -2,6 +2,7 @@ import { useId, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, FileText, ImageIcon, X } from 'lucide-react';
 import { fetchAttachment } from '../../graphql/client.js';
+import { AttachmentKind } from '../../graphql/__generated__/generated.js';
 import { getPlatform } from '../../platform/usePlatform.js';
 import { iconSize } from '../../tokens/icon-size.js';
 import { TaskSectionHeading } from './TaskSectionHeading.js';
@@ -10,14 +11,13 @@ interface TaskAttachmentItem {
   id: string;
   filename: string;
   mimeType: string;
+  /** From the server: only an IMAGE is rendered; every other kind is a file to download. */
+  kind: AttachmentKind;
   byteSize: number;
 }
 
-/** Shown as images; every other type, such as a text log, is a file to download. */
-const IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg']);
-
 function isImage(attachment: TaskAttachmentItem): boolean {
-  return IMAGE_MIME_TYPES.has(attachment.mimeType);
+  return attachment.kind === AttachmentKind.Image;
 }
 
 /** Images shown as thumbnails; the rest are listed as buttons by ImageLinks. */
@@ -198,10 +198,11 @@ function formatByteSize(bytes: number): string {
 }
 
 /**
- * Saves the file without rendering it: the file comes from outside the team
- * when the task is external. The desktop app asks the main process, which
- * shows a save dialog: its page loads from file://, where a `download` link
- * doesn't save. The browser saves through a temporary `download` link.
+ * Saves the file without rendering it: whoever attached it chose its content,
+ * and it may come from outside the team. The desktop app asks the main
+ * process, which shows a save dialog: its page loads from file://, where a
+ * `download` link doesn't save. The browser saves through a temporary
+ * `download` link.
  */
 async function saveBlob(blob: Blob, filename: string): Promise<void> {
   const platform = getPlatform();
@@ -226,6 +227,11 @@ const DOWNLOAD_LABELS: Record<DownloadState, string> = {
   failed: 'Try again',
 };
 
+/** Downloads an attachment and saves it, without rendering it. */
+export async function downloadAttachment(attachment: { id: string; filename: string }) {
+  await saveBlob(await fetchAttachment(attachment.id), attachment.filename);
+}
+
 /** A non-image attachment: its name and size, and a button that downloads it. */
 function AttachmentFileRow({ attachment }: { attachment: TaskAttachmentItem }) {
   const [state, setState] = useState<DownloadState>('idle');
@@ -233,7 +239,7 @@ function AttachmentFileRow({ attachment }: { attachment: TaskAttachmentItem }) {
   const download = async () => {
     setState('downloading');
     try {
-      await saveBlob(await fetchAttachment(attachment.id), attachment.filename);
+      await downloadAttachment(attachment);
       setState('idle');
     } catch {
       setState('failed');
@@ -267,15 +273,47 @@ function AttachmentFileRow({ attachment }: { attachment: TaskAttachmentItem }) {
   );
 }
 
+/** Files that aren't images, each a row that only downloads. */
+function AttachmentFileList({
+  attachments,
+  className = '',
+}: {
+  attachments: TaskAttachmentItem[];
+  className?: string;
+}) {
+  const files = attachments.filter((a) => !isImage(a));
+  if (!files.length) return null;
+  return (
+    <ul className={`flex flex-col gap-2 ${className}`}>
+      {files.map((attachment) => (
+        <AttachmentFileRow key={attachment.id} attachment={attachment} />
+      ))}
+    </ul>
+  );
+}
+
 /**
- * Files attached to a task. The first five images show as thumbnails and the
- * rest as buttons, and each opens full size on click; other files, such as an
- * app's log, are listed apart and only download.
+ * The files on a comment or decision answer: images as buttons that open the
+ * viewer, then every other file as a row that only downloads.
+ */
+export function MessageAttachments({ attachments }: { attachments: TaskAttachmentItem[] }) {
+  return (
+    <>
+      <ImageLinks attachments={attachments} />
+      <AttachmentFileList attachments={attachments} className="mt-2" />
+    </>
+  );
+}
+
+/**
+ * Files attached to a task or project. The first five images show as
+ * thumbnails and the rest as buttons, and each opens full size on click;
+ * other files, such as an app's log or a PDF, are listed apart and only
+ * download.
  */
 export function TaskAttachments({ attachments }: { attachments: TaskAttachmentItem[] }) {
   const headingId = useId();
   const imageAttachments = attachments.filter(isImage);
-  const fileAttachments = attachments.filter((a) => !isImage(a));
   const previews = imageAttachments.slice(0, MAX_PREVIEWS);
   const { images, retry } = useAttachmentImages(previews.map((a) => a.id));
   const [openId, setOpenId] = useState<string | null>(null);
@@ -343,13 +381,10 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
         </ul>
       )}
       <ImageLinks attachments={imageAttachments.slice(previews.length)} />
-      {fileAttachments.length > 0 && (
-        <ul className={`flex flex-col gap-2 ${imageAttachments.length > 0 ? 'mt-3' : ''}`}>
-          {fileAttachments.map((attachment) => (
-            <AttachmentFileRow key={attachment.id} attachment={attachment} />
-          ))}
-        </ul>
-      )}
+      <AttachmentFileList
+        attachments={attachments}
+        className={imageAttachments.length > 0 ? 'mt-3' : ''}
+      />
 
       {openAttachment && openUrl && (
         <AttachmentViewer attachment={openAttachment} url={openUrl} onClose={closeViewer} />

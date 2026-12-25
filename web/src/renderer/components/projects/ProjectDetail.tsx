@@ -1,5 +1,6 @@
-import { ImageDialog } from '../tasks/TaskAttachments.js';
-import { ProjectImages } from './ProjectImages.js';
+import { ImageDialog, downloadAttachment } from '../tasks/TaskAttachments.js';
+import { ProjectAttachments } from './ProjectAttachments.js';
+import { AttachmentKind } from '../../graphql/__generated__/generated.js';
 import { useMemo, useState } from 'react';
 import { useProject, useUpdateProject, useArchiveProject } from '../../hooks/useGraphQL.js';
 import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
@@ -48,7 +49,9 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
   }
 
   const project = data?.project;
-  const selected = project?.attachments.find((a) => a.reference === openReference);
+  const selected = project?.attachments.find(
+    (a) => a.reference === openReference && a.kind === AttachmentKind.Image,
+  );
 
   if (!project) {
     if (fetching) {
@@ -152,11 +155,14 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
               <div
                 onClickCapture={(event) => {
                   const link = event.target instanceof Element ? event.target.closest('a') : null;
-                  if (link && project.attachments.some((a) => a.reference === link.href)) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setOpenReference(link.href);
-                  }
+                  const linked = link && project.attachments.find((a) => a.reference === link.href);
+                  if (!linked) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  // A description embeds only images: a link to any other file
+                  // downloads it, so it is never rendered.
+                  if (linked.kind === AttachmentKind.Image) setOpenReference(linked.reference);
+                  else void downloadAttachment(linked).catch(() => {});
                 }}
               >
                 <MarkdownRenderer content={project.description} />
@@ -177,7 +183,7 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
         </DetailHeader>
       )}
 
-      <ProjectImages
+      <ProjectAttachments
         key={projectId}
         id={projectId}
         attachments={project.attachments}

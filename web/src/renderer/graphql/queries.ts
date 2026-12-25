@@ -239,6 +239,7 @@ export const ProjectQueryDocument = /* GraphQL */ `
         id
         filename
         mimeType
+        kind
         byteSize
         reference
       }
@@ -290,6 +291,7 @@ export const TaskQueryDocument = /* GraphQL */ `
         id
         filename
         mimeType
+        kind
         byteSize
       }
       status
@@ -601,10 +603,11 @@ export const DecisionDetailFragmentDocument = /* GraphQL */ `
   fragment DecisionDetail on Decision {
     ...DecisionSummary
     number
-    images {
+    attachments {
       id
       filename
       mimeType
+      kind
       byteSize
     }
     background
@@ -636,10 +639,11 @@ export const DecisionDetailFragmentDocument = /* GraphQL */ `
       name
     }
     earlierAnswers {
-      images {
+      attachments {
         id
         filename
         mimeType
+        kind
         byteSize
       }
       id
@@ -678,10 +682,11 @@ export const DecisionQueryDocument = /* GraphQL */ `
 
 export const CommentFieldsFragmentDocument = /* GraphQL */ `
   fragment CommentFields on Comment {
-    images {
+    attachments {
       id
       filename
       mimeType
+      kind
       byteSize
     }
     id
@@ -736,6 +741,7 @@ export const AttachTaskImagesMutationDocument = /* GraphQL */ `
         id
         filename
         mimeType
+        kind
         byteSize
       }
     }
@@ -747,7 +753,7 @@ export const PrepareAttachmentUploadMutationDocument = /* GraphQL */ `
     $targetType: String!
     $targetId: ID!
     $filename: String!
-    $mimeType: String!
+    $mimeType: String
     $byteSize: Int!
   ) {
     prepareAttachmentUpload(

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createBatchUploader, uploadImages, createProjectUploader } from './uploads.js';
+import { createBatchUploader, uploadFiles, createProjectUploader } from './uploads.js';
 
 vi.mock('./client.js', () => ({
   GRAPHQL_URL: 'https://orca.test/graphql',
@@ -31,7 +31,7 @@ it('sends metadata to Orca and only raw files to storage in selection order', as
   });
   vi.stubGlobal('fetch', request);
   const files = ['1.png', '2.png'].map((name) => new File(['abc'], name, { type: 'image/png' }));
-  expect(await uploadImages('PROJECT', 'project', files)).toEqual(['1.png', '2.png']);
+  expect(await uploadFiles('PROJECT', 'project', files)).toEqual(['1.png', '2.png']);
   for (const file of files)
     expect(request).toHaveBeenCalledWith('https://bucket.test/' + file.name, {
       method: 'PUT',
@@ -40,6 +40,30 @@ it('sends metadata to Orca and only raw files to storage in selection order', as
       redirect: 'error',
       headers: { 'Content-Type': 'image/png' },
     });
+});
+
+it('names a file the type its name gives it and PUTs it with the type the server chose', async () => {
+  const request = vi.fn(async (_url: string, options: RequestInit) => {
+    if (options.method === 'PUT') return new Response(null, { status: 200 });
+    // A browser gives a .log or .md file no type, or a guess, so the name decides.
+    expect(JSON.parse(String(options.body)).variables.mimeType).toBe('text/markdown');
+    return Response.json({
+      data: {
+        prepareAttachmentUpload: {
+          uploadUrl: 'https://bucket.test/notes',
+          uploadId: 'notes',
+          requiredHeaders: { contentType: 'text/markdown' },
+        },
+      },
+    });
+  });
+  vi.stubGlobal('fetch', request);
+  const notes = new File(['# Notes'], 'notes.MD', { type: '' });
+  expect(await uploadFiles('TASK_COMMENT', 'task', [notes])).toEqual(['notes']);
+  expect(request).toHaveBeenCalledWith(
+    'https://bucket.test/notes',
+    expect.objectContaining({ headers: { 'Content-Type': 'text/markdown' } }),
+  );
 });
 
 it('rejects a failed PUT before publishing IDs', async () => {
@@ -61,7 +85,7 @@ it('rejects a failed PUT before publishing IDs', async () => {
       .mockResolvedValueOnce(new Response(null, { status: 403 })),
   );
   await expect(
-    uploadImages('TASK', 'task', [new File(['abc'], 'test.png', { type: 'image/png' })]),
+    uploadFiles('TASK', 'task', [new File(['abc'], 'test.png', { type: 'image/png' })]),
   ).rejects.toThrow('Upload failed');
 });
 

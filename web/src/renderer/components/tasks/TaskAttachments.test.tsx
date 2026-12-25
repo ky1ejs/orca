@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { __resetPlatformCacheForTests } from '../../platform/usePlatform.js';
+import { AttachmentKind } from '../../graphql/__generated__/generated.js';
 
 const mockFetchAttachment = vi.fn();
 
@@ -10,11 +11,25 @@ vi.mock('../../graphql/client.js', () => ({
   fetchAttachment: (id: string, signal?: AbortSignal) => mockFetchAttachment(id, signal),
 }));
 
+const IMAGE = AttachmentKind.Image;
 const ATTACHMENTS = [
-  { id: 'a1', filename: 'screenshot-1.png', mimeType: 'image/png', byteSize: 100 },
-  { id: 'a2', filename: 'screenshot-2.png', mimeType: 'image/png', byteSize: 200 },
+  { id: 'a1', filename: 'screenshot-1.png', mimeType: 'image/png', kind: IMAGE, byteSize: 100 },
+  { id: 'a2', filename: 'screenshot-2.png', mimeType: 'image/png', kind: IMAGE, byteSize: 200 },
 ];
-const LOG = { id: 'a3', filename: 'attachment-3.txt', mimeType: 'text/plain', byteSize: 2048 };
+const LOG = {
+  id: 'a3',
+  filename: 'attachment-3.txt',
+  mimeType: 'text/plain',
+  kind: AttachmentKind.Text,
+  byteSize: 2048,
+};
+const PDF = {
+  id: 'a4',
+  filename: 'report.pdf',
+  mimeType: 'application/pdf',
+  kind: AttachmentKind.Pdf,
+  byteSize: 3 * 1024 * 1024,
+};
 
 beforeEach(() => {
   let next = 0;
@@ -253,6 +268,40 @@ it('keeps a text file out of the previews and image buttons when a task has many
   expect(screen.queryByRole('button', { name: /^attachment-3\.txt/ })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Download attachment-3.txt' })).toBeVisible();
   expect(screen.getByText('Attachments').parentElement).toHaveTextContent('7');
+});
+
+it('lists a PDF as a file row that downloads it, never as a preview', async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  mockFetchAttachment.mockResolvedValue(new Blob(['%PDF-'], { type: 'application/pdf' }));
+  await importAndRender([PDF]);
+  expect(screen.getByTestId('attachment-a4')).toHaveTextContent('report.pdf');
+  expect(screen.getByTestId('attachment-a4')).toHaveTextContent('3.0 MB');
+  expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  expect(mockFetchAttachment).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Download report.pdf' }));
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('report.pdf');
+  click.mockRestore();
+});
+
+it('decides what to preview by kind, not by the file name or type', async () => {
+  // A row the server calls a file is never rendered, whatever it is named.
+  const disguised = { ...ATTACHMENTS[0], id: 'x', kind: AttachmentKind.File };
+  await importAndRender([disguised]);
+  expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Download screenshot-1.png' })).toBeVisible();
+  expect(mockFetchAttachment).not.toHaveBeenCalled();
+});
+
+it('shows a message’s images as buttons and its other files as rows', async () => {
+  const { MessageAttachments } = await import('./TaskAttachments.js');
+  render(<MessageAttachments attachments={[LOG, ATTACHMENTS[0], PDF]} />);
+  expect(screen.getByRole('button', { name: /screenshot-1\.png/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Download attachment-3.txt' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Download report.pdf' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^attachment-3\.txt/ })).not.toBeInTheDocument();
+  expect(mockFetchAttachment).not.toHaveBeenCalled();
 });
 
 it('lists only images as image buttons', async () => {

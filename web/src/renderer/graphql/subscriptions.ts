@@ -64,6 +64,7 @@ export const TaskChangedDocument = /* GraphQL */ `
         id
         filename
         mimeType
+        kind
         byteSize
       }
       displayId

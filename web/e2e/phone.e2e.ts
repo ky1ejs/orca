@@ -363,7 +363,7 @@ test('project attachment selection fits a phone and can be cancelled', async ({
   page,
 }, testInfo) => {
   await openCheckout(page);
-  const picker = page.getByRole('main').getByLabel('Attach images').first();
+  const picker = page.getByRole('main').getByLabel('Attach files').first();
   await picker.setInputFiles({
     name: 'checkout-design.png',
     mimeType: 'image/png',

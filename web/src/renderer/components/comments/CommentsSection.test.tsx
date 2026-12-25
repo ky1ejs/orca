@@ -11,7 +11,7 @@ afterEach(cleanup);
 function comment(overrides: Partial<CommentFieldsFragment>): CommentFieldsFragment {
   return {
     __typename: 'Comment',
-    images: [],
+    attachments: [],
     id: 'c1',
     body: 'Hello',
     authorLabel: null,
@@ -88,11 +88,11 @@ describe('CommentsSectionContent', () => {
   });
 });
 
-it('sends selected images and clears them after posting', async () => {
+it('sends selected files and clears them after posting', async () => {
   const onAdd = renderComments([]);
   await userEvent.type(screen.getByLabelText('New comment'), 'Screenshot');
   await userEvent.upload(
-    screen.getByLabelText('Attach images'),
+    screen.getByLabelText('Attach files'),
     new File(['abc'], 'screen.png', { type: 'image/png' }),
   );
   await screen.findByRole('button', { name: 'Remove screen.png' });
@@ -101,14 +101,14 @@ it('sends selected images and clears them after posting', async () => {
   expect(screen.queryByText(/screen\.png/)).toBeNull();
 });
 
-it('keeps images on failure and lets the author remove them before retrying', async () => {
+it('keeps files on failure and lets the author remove them before retrying', async () => {
   const onAdd = renderComments(
     [],
     vi.fn().mockResolvedValueOnce('Upload failed').mockResolvedValue(null),
   );
   await userEvent.type(screen.getByLabelText('New comment'), 'Try again');
   await userEvent.upload(
-    screen.getByLabelText('Attach images'),
+    screen.getByLabelText('Attach files'),
     new File(['abc'], 'photo.jpg', { type: 'image/jpeg' }),
   );
   await screen.findByRole('button', { name: 'Remove photo.jpg' });

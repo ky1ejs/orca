@@ -29,7 +29,7 @@ import { CommentsSection } from '../comments/CommentsSection.js';
 import { TaskDetailHeader } from './TaskDetailHeader.js';
 import { TaskDetailDescription } from './TaskDetailDescription.js';
 import { TaskDetailSidebar } from './TaskDetailSidebar.js';
-import { ImagePicker, useImagePicker } from '../ImagePicker.js';
+import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { TaskAttachments } from './TaskAttachments.js';
 import { TaskDecisionList } from '../decisions/TaskDecisionList.js';
@@ -55,7 +55,7 @@ interface TaskDetailProps {
 }
 
 export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProps) {
-  const [uploadImages] = useState(createBatchUploader);
+  const [uploadFiles] = useState(createBatchUploader);
   const platform = usePlatform();
   const { data, fetching, error, refetch } = useTask(taskId);
   const { updateTask, attachTaskImages } = useUpdateTask();
@@ -321,12 +321,12 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                   />
                   <div>
                     <TaskAttachments attachments={task.attachments} />
-                    <TaskImageUpload
+                    <TaskFileUpload
                       key={task.id}
-                      upload={async (images) => {
+                      upload={async (files) => {
                         const result = await attachTaskImages({
                           taskId: task.id,
-                          uploadIds: await uploadImages('TASK', task.id, images),
+                          uploadIds: await uploadFiles('TASK', task.id, files),
                         });
                         if (result.error) return graphQLErrorMessage(result.error);
                         handleMutate();
@@ -383,12 +383,12 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
   );
 }
 
-function TaskImageUpload({
+function TaskFileUpload({
   upload,
 }: {
-  upload: (images: ReturnType<typeof useImagePicker>['files']) => Promise<string | null>;
+  upload: (files: ReturnType<typeof useAttachmentPicker>['files']) => Promise<string | null>;
 }) {
-  const picker = useImagePicker();
+  const picker = useAttachmentPicker();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function submit() {
@@ -400,7 +400,7 @@ function TaskImageUpload({
   }
   return (
     <>
-      <ImagePicker picker={picker} disabled={busy} />
+      <AttachmentPicker picker={picker} disabled={busy} />
       {picker.files.length > 0 && (
         <button
           type="button"
