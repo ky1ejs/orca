@@ -15,6 +15,7 @@ const mockTasks = [
     title: 'In progress task',
     displayId: 'TST-1',
     status: TaskStatus.InProgress,
+    isBlocked: true,
     priority: TaskPriority.High,
     assignee: { id: 'u1', name: 'Alice' },
     labels: [{ id: 'l1', name: 'Bug', color: '#FF0000' }],
@@ -26,6 +27,7 @@ const mockTasks = [
     title: 'Todo task',
     displayId: 'TST-2',
     status: TaskStatus.Todo,
+    isBlocked: false,
     priority: TaskPriority.None,
     assignee: null,
     labels: [],
@@ -37,6 +39,7 @@ const mockTasks = [
     title: 'Done task',
     displayId: 'TST-3',
     status: TaskStatus.Done,
+    isBlocked: false,
     priority: TaskPriority.Low,
     assignee: null,
     labels: [],
@@ -48,6 +51,7 @@ const mockTasks = [
     title: 'Review task',
     displayId: 'TST-4',
     status: TaskStatus.InReview,
+    isBlocked: false,
     priority: TaskPriority.Medium,
     assignee: null,
     labels: [{ id: 'l2', name: 'Feature', color: '#00FF00' }],
@@ -83,6 +87,13 @@ describe('TaskTable', () => {
     expect(screen.getByText('In progress task')).toBeTruthy();
     expect(screen.getByText('Todo task')).toBeTruthy();
     expect(screen.getByText('Review task')).toBeTruthy();
+  });
+
+  it('marks the blocked tasks', () => {
+    render(<TaskTable projectId="p1" tasks={mockTasks} onTaskClick={vi.fn()} />);
+    const row = (title: string) => screen.getByText(title).closest('[role=row]')!.textContent;
+    expect(row('In progress task')).toContain('Blocked');
+    expect(row('Todo task')).not.toContain('Blocked');
   });
 
   it('shows task counts in group headers', () => {

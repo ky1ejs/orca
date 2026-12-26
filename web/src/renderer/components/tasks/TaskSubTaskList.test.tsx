@@ -30,6 +30,7 @@ const subTasks = [
     displayId: 'TST-2',
     title: 'Write the schema',
     status: TaskStatus.Done,
+    isBlocked: false,
     parentId: 'p1',
   },
   {
@@ -38,6 +39,7 @@ const subTasks = [
     displayId: 'TST-3',
     title: 'Build the UI',
     status: TaskStatus.Todo,
+    isBlocked: true,
     parentId: 'p1',
   },
 ];
@@ -76,6 +78,14 @@ describe('TaskSubTaskList', () => {
     expect(screen.getByText('Build the UI')).toBeInTheDocument();
     expect(screen.getByText('1 of 2 closed')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+  });
+
+  it('marks the sub-tasks that are blocked', () => {
+    renderList();
+
+    const row = (title: string) => screen.getByText(title).closest('[role=button]');
+    expect(row('Build the UI')).toHaveTextContent('Blocked');
+    expect(row('Write the schema')).not.toHaveTextContent('Blocked');
   });
 
   it('opens a sub-task when its row is clicked', () => {

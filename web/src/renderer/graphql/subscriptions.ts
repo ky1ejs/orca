@@ -125,12 +125,14 @@ export const TaskChangedDocument = /* GraphQL */ `
         displayId
         title
         status
+        isBlocked
       }
       subTasks {
         id
         displayId
         title
         status
+        isBlocked
         parentId
       }
       archivedAt

@@ -72,6 +72,19 @@ describe('DecisionDetailContent', () => {
     expect(screen.getByText('Build the offline queue')).toBeInTheDocument();
   });
 
+  it('marks the tasks waiting on it that are blocked', () => {
+    const [task] = testDecision().blockedTasks;
+    renderDecision(
+      testDecision({
+        blockedTasks: [task, { ...task, id: 't2', title: 'Already shipped', isBlocked: false }],
+      }),
+    );
+
+    const row = (title: string) => screen.getByText(title).closest('[role=button]');
+    expect(row('Build the offline queue')).toHaveTextContent('Blocked');
+    expect(row('Already shipped')).not.toHaveTextContent('Blocked');
+  });
+
   it('lets the decider choose an option and add a note', async () => {
     const { onAnswer } = renderDecision();
     const record = screen.getByRole('button', { name: 'Record answer' });

@@ -1,11 +1,12 @@
 import { X, ArrowUpRight } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import type { TaskStatus } from '../../graphql/__generated__/generated.js';
+import { BlockedTag } from './BlockedTag.js';
 import { TaskStatusBadge } from './TaskStatusBadge.js';
 import { useNavigation } from '../../navigation/context.js';
 
 interface TaskLinkRowProps {
-  task: { id: string; displayId: string; title: string; status: TaskStatus };
+  task: { id: string; displayId: string; title: string; status: TaskStatus; isBlocked: boolean };
   /** Left out for a row with no remove button. */
   onRemove?: () => void;
   removeDisabled?: boolean;
@@ -15,7 +16,11 @@ interface TaskLinkRowProps {
   removeLabel?: string;
 }
 
-/** A linked task: opens it on click, with a remove button on hover when it can be removed. */
+/**
+ * A linked task: opens it on click, with a remove button on hover when it can
+ * be removed. On a phone the title goes on a second line of its own, because
+ * the ID, Blocked tag and status fill the first.
+ */
 export function TaskLinkRow({
   task,
   onRemove,
@@ -37,11 +42,14 @@ export function TaskLinkRow({
           open();
         }
       }}
-      className="group flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md cursor-pointer transition-colors hover:bg-surface-hover/40 hover:border-edge"
+      className="group flex max-md:flex-wrap items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md cursor-pointer transition-colors hover:bg-surface-hover/40 hover:border-edge"
     >
       <span className="text-fg-muted font-mono text-code flex-shrink-0">{task.displayId}</span>
-      <span className="text-fg text-body-sm truncate">{task.title}</span>
+      <span className="min-w-0 text-fg text-body-sm max-md:order-last max-md:basis-full max-md:line-clamp-2 max-md:break-words md:truncate">
+        {task.title}
+      </span>
       <div className="flex-1" />
+      {task.isBlocked && <BlockedTag className="text-label-sm" />}
       <TaskStatusBadge status={task.status} />
       <ArrowUpRight
         className={`${iconSize.xs} text-fg-faint opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0`}

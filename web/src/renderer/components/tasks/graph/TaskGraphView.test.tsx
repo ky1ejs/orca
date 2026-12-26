@@ -46,6 +46,7 @@ function node(id: string) {
     displayId: `ORCA-${id}`,
     title: `Task ${id}`,
     status: TaskStatus.Todo,
+    isBlocked: false,
     priority: TaskPriority.None,
     archivedAt: null,
   };
@@ -112,6 +113,17 @@ describe('TaskGraphView', () => {
     await userEvent.click(screen.getByRole('button', { name: /ORCA-t3 Task t3, 1 link away/ }));
 
     expect(mockNavigate).toHaveBeenCalledWith({ view: 'task', id: 't3', tab: 'graph' });
+  });
+
+  it('says in the list which tasks are blocked', async () => {
+    const graph = graphFor('t1', ['t2', 't3']);
+    graph.nodes[1].isBlocked = true;
+    returns({ graph });
+    await renderView();
+
+    const list = screen.getByTestId('task-graph-list');
+    expect(list).toHaveTextContent('Task t2, blocked, 1 link away');
+    expect(list).toHaveTextContent('Task t3, 1 link away');
   });
 
   it('says so when the task has no links', async () => {

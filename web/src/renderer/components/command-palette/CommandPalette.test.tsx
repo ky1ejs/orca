@@ -35,12 +35,14 @@ vi.mock('../../workspace/workspace-data-context.js', () => ({
             displayId: 'ORCA-1',
             title: 'Fix login bug',
             status: TaskStatus.Todo,
+            isBlocked: true,
           },
           {
             id: 't-2',
             displayId: 'ORCA-2',
             title: 'Add user auth',
             status: TaskStatus.InProgress,
+            isBlocked: false,
           },
         ],
       },
@@ -51,6 +53,7 @@ vi.mock('../../workspace/workspace-data-context.js', () => ({
         displayId: 'ORCA-3',
         title: 'Inbox task',
         status: TaskStatus.Todo,
+        isBlocked: true,
       },
     ],
     initiatives: [
@@ -98,6 +101,13 @@ describe('CommandPalette', () => {
     fireEvent.change(input, { target: { value: 'login' } });
     expect(screen.getByText('Fix login bug')).toBeInTheDocument();
     expect(screen.queryByText('Add user auth')).not.toBeInTheDocument();
+  });
+
+  it('marks blocked tasks, in projects and in the inbox', () => {
+    render(<CommandPalette {...defaultProps} />);
+    expect(screen.getByRole('button', { name: /Fix login bug/ })).toHaveTextContent('Blocked');
+    expect(screen.getByRole('button', { name: /Inbox task/ })).toHaveTextContent('Blocked');
+    expect(screen.getByRole('button', { name: /Add user auth/ })).not.toHaveTextContent('Blocked');
   });
 
   it('shows "No results" for unmatched queries', () => {

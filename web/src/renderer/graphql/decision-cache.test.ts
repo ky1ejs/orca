@@ -30,6 +30,12 @@ describe('invalidateForDecision', () => {
     ]);
   });
 
+  it('leaves open decision pages alone, where a failed refetch would drop a typed answer', () => {
+    const cache = fakeCache([{ fieldName: 'decision', arguments: { id: 'd2' } }]);
+    invalidateForDecision(cache, { blockedTasks: [] });
+    expect(cache.invalidate).not.toHaveBeenCalled();
+  });
+
   it('does nothing without a decision', () => {
     const cache = fakeCache([{ fieldName: 'myDecisions', arguments: null }]);
     invalidateForDecision(cache, undefined);

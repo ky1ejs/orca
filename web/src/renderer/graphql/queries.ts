@@ -344,6 +344,7 @@ export const TaskQueryDocument = /* GraphQL */ `
           displayId
           title
           status
+          isBlocked
         }
         createdAt
       }
@@ -353,12 +354,14 @@ export const TaskQueryDocument = /* GraphQL */ `
         displayId
         title
         status
+        isBlocked
       }
       subTasks {
         id
         displayId
         title
         status
+        isBlocked
         parentId
       }
       blockingDecisions {
@@ -391,6 +394,7 @@ export const TaskGraphQueryDocument = /* GraphQL */ `
         displayId
         title
         status
+        isBlocked
         priority
         archivedAt
       }
@@ -676,6 +680,7 @@ export const DecisionDetailFragmentDocument = /* GraphQL */ `
       displayId
       title
       status
+      isBlocked
     }
     updatedAt
   }

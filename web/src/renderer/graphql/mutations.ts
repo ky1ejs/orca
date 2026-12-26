@@ -150,6 +150,7 @@ export const UpdateTaskDocument = /* GraphQL */ `
       title
       description
       status
+      isBlocked
       priority
       projectId
       parentId
@@ -358,6 +359,7 @@ export const CreateTaskRelationshipDocument = /* GraphQL */ `
         displayId
         title
         status
+        isBlocked
       }
       createdAt
     }

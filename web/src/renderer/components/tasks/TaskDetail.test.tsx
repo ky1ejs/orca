@@ -27,6 +27,7 @@ let mockTask: {
   title: string;
   description: string | null;
   status: TaskStatus;
+  isBlocked: boolean;
   priority: TaskPriority;
   projectId: string;
   displayId: string;
@@ -41,8 +42,20 @@ let mockTask: {
     kind: AttachmentKind;
     byteSize: number;
   }[];
-  parent?: { id: string; displayId: string; title: string; status: TaskStatus } | null;
-  subTasks?: { id: string; displayId: string; title: string; status: TaskStatus }[];
+  parent?: {
+    id: string;
+    displayId: string;
+    title: string;
+    status: TaskStatus;
+    isBlocked: boolean;
+  } | null;
+  subTasks?: {
+    id: string;
+    displayId: string;
+    title: string;
+    status: TaskStatus;
+    isBlocked: boolean;
+  }[];
   blockingDecisions?: {
     id: string;
     displayId: string;
@@ -268,6 +281,7 @@ beforeEach(() => {
     title: 'Test Task',
     description: 'A test description',
     status: TaskStatus.InProgress,
+    isBlocked: false,
     priority: TaskPriority.Medium,
     projectId: 'proj-1',
     displayId: 'TST-1',
@@ -313,6 +327,20 @@ describe('TaskDetail', () => {
       expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
     });
 
+    it('says a task is blocked beside its status, at the top and in the sidebar', async () => {
+      mockTask!.isBlocked = true;
+      await importAndRender();
+
+      const [atTop, inSidebar] = screen.getAllByText('Blocked');
+      expect(atTop.previousElementSibling).toContainElement(screen.getByTestId('status-chip-hero'));
+      expect(inSidebar).toBeInTheDocument();
+    });
+
+    it('says nothing about blocking on a task that can go ahead', async () => {
+      await importAndRender();
+      expect(screen.queryByText('Blocked')).not.toBeInTheDocument();
+    });
+
     it.each(['screen.png', 'report.pdf', 'notes.md', 'app.log'])(
       'uploads %s to the displayed task',
       async (name) => {
@@ -335,6 +363,7 @@ describe('TaskDetail', () => {
         displayId: 'TST-0',
         title: 'Parent work',
         status: TaskStatus.Todo,
+        isBlocked: false,
       };
 
       await importAndRender();
@@ -346,12 +375,27 @@ describe('TaskDetail', () => {
       expect(mockNavigate).toHaveBeenCalledWith({ view: 'task', id: 'parent-1' });
     });
 
+    it('says when the parent task is blocked', async () => {
+      mockTask!.parent = {
+        id: 'parent-1',
+        displayId: 'TST-0',
+        title: 'Parent work',
+        status: TaskStatus.Todo,
+        isBlocked: true,
+      };
+
+      await importAndRender();
+
+      expect(screen.getByRole('button', { name: /Parent work/ })).toHaveTextContent('Blocked');
+    });
+
     it('detaches a sub-task from its parent', async () => {
       mockTask!.parent = {
         id: 'parent-1',
         displayId: 'TST-0',
         title: 'Parent work',
         status: TaskStatus.Todo,
+        isBlocked: false,
       };
 
       await importAndRender();

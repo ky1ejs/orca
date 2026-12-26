@@ -207,6 +207,10 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
           NotificationSettings: () => 'viewer',
           // A task's metadata entries live inside their task.
           MetadataEntry: () => null,
+          // Both tasks of a link list it under one id, each with the other
+          // task as `relatedTask`. Kept by id, a change to one task would
+          // make the other list itself, so each task keeps its own copy.
+          TaskRelationship: () => null,
         },
         updates: {
           Mutation: {

@@ -28,6 +28,7 @@ function node(id: string, extra: Partial<TaskGraphData['nodes'][number]> = {}) {
     displayId: `ORCA-${id}`,
     title: `Task ${id}`,
     status: TaskStatus.Todo,
+    isBlocked: false,
     priority: TaskPriority.None,
     archivedAt: null,
     ...extra,

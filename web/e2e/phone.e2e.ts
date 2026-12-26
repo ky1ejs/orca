@@ -159,6 +159,9 @@ test('search and quick create open from the header', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByPlaceholder('Search tasks, projects, actions...')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /ACME-1 ?Save the cart between visits/ }),
+  ).toContainText('Blocked');
   await expectNoSidewaysScroll(page);
   await page.keyboard.press('Escape');
 
@@ -333,6 +336,34 @@ test('My Tasks shows each task with its project', async ({ page }) => {
   await page.goto(`${PHONE_ORIGIN}/acme/my-tasks`);
   const row = page.getByRole('row').filter({ hasText: 'Pick the type scale' });
   await expect(row.getByText('Design system')).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});
+
+test('a decision’s task shows its title in full and that it is blocked', async ({
+  page,
+}, testInfo) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
+  const row = page.locator('main').getByRole('button', { name: /Save the cart between visits/ });
+  await expect(row.getByText('Blocked', { exact: true })).toBeVisible();
+  const title = row.getByText('Save the cart between visits');
+  // Not cut short: the title has a line of its own, under the ID and status.
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const tagBox = (await row.getByText('Blocked', { exact: true }).boundingBox())!;
+  expect((await title.boundingBox())!.y).toBeGreaterThanOrEqual(tagBox.y + tagBox.height - 1);
+  await testInfo.attach('A decision’s blocked task', {
+    body: await page.screenshot({ fullPage: true }),
+    contentType: 'image/png',
+  });
+
+  // The task's own page says so beside the status at the top.
+  await row.click();
+  await expect(page).toHaveURL(/ACME-1$/);
+  await expect(
+    page
+      .getByTestId('status-chip-hero')
+      .locator('xpath=../..')
+      .getByText('Blocked', { exact: true }),
+  ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
 
