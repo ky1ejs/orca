@@ -1968,15 +1968,16 @@ describe('server integration', () => {
         decider: { id: myId, name: expect.any(String) },
       },
     ]);
-    await callTool('cancel_decision', { id: decision.id });
 
-    // update_task returns only what it changed, and get_task only the fields asked for.
     const text = async (res: Response) =>
       ((await res.json()) as { result: { content: Array<{ text: string }> } }).result.content[0]
         .text;
     const isBlocked = async (id: string) =>
       JSON.parse(await text(await callTool('get_task', { id, fields: ['isBlocked'] }))).isBlocked;
+    await callTool('cancel_decision', { id: decision.id });
     expect(await isBlocked(task.id)).toBe(false);
+    await callTool('reopen_decision', { id: decision.id });
+    expect(await isBlocked(task.id)).toBe(true);
     const source = JSON.parse(
       await text(await callTool('create_task', { workspaceId, title: 'Prerequisite' })),
     );
@@ -1987,6 +1988,13 @@ describe('server integration', () => {
     });
     expect(await isBlocked(source.id)).toBe(false);
     expect(await isBlocked(task.id)).toBe(true);
+    // Cancelling the decision leaves the prerequisite in place.
+    await callTool('cancel_decision', { id: decision.id });
+    expect(await isBlocked(task.id)).toBe(true);
+    for (const status of ['DONE', 'CANCELLED', 'TODO']) {
+      await callTool('update_task', { id: task.id, status });
+      expect(await isBlocked(task.id)).toBe(status === 'TODO');
+    }
     for (const status of ['DONE', 'TODO', 'CANCELLED']) {
       await callTool('update_task', { id: source.id, status });
       expect(await isBlocked(task.id)).toBe(status === 'TODO');
