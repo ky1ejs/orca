@@ -7,6 +7,7 @@ interface TaskItem extends SearchableItem {
   type: 'task';
   displayId: string;
   status: TaskStatus;
+  isBlocked: boolean;
   projectId?: string;
   projectName?: string;
 }
@@ -127,6 +128,7 @@ export function useCommandPalette(query: string, isOpen: boolean): PaletteResult
           label: task.title,
           displayId: task.displayId,
           status: task.status,
+          isBlocked: task.isBlocked,
           projectId: project.id,
           projectName: project.name,
           searchFields: [task.displayId, task.title, project.name],
@@ -142,6 +144,7 @@ export function useCommandPalette(query: string, isOpen: boolean): PaletteResult
         label: task.title,
         displayId: task.displayId,
         status: task.status,
+        isBlocked: task.isBlocked,
         searchFields: [task.displayId, task.title, 'Inbox'],
       });
     }

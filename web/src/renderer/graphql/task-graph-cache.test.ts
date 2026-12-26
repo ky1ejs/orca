@@ -28,6 +28,7 @@ function graph(rootTaskId: string): TaskGraphQuery {
     displayId: `ORCA-${id}`,
     title: id,
     status: TaskStatus.Todo,
+    isBlocked: false,
     priority: TaskPriority.None,
     archivedAt: null,
   });

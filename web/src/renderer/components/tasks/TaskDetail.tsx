@@ -33,6 +33,7 @@ import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { TaskAttachments } from './TaskAttachments.js';
 import { TaskDecisionList } from '../decisions/TaskDecisionList.js';
+import { BlockedTag } from './BlockedTag.js';
 import { StatusChip } from './StatusChip.js';
 import { PriorityChip } from './PriorityChip.js';
 import { ProjectChip } from './ProjectChip.js';
@@ -241,6 +242,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                 variant="inline"
                 testId="status-chip-hero"
               />
+              {task.isBlocked && <BlockedTag className="text-label-sm" />}
               <PriorityChip
                 priority={task.priority}
                 onChange={(priority) => updateTask(task.id, { priority })}

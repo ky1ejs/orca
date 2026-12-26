@@ -27,6 +27,7 @@ let mockTask: {
   title: string;
   description: string | null;
   status: TaskStatus;
+  isBlocked: boolean;
   priority: TaskPriority;
   projectId: string;
   displayId: string;
@@ -42,7 +43,13 @@ let mockTask: {
     byteSize: number;
   }[];
   parent?: { id: string; displayId: string; title: string; status: TaskStatus } | null;
-  subTasks?: { id: string; displayId: string; title: string; status: TaskStatus }[];
+  subTasks?: {
+    id: string;
+    displayId: string;
+    title: string;
+    status: TaskStatus;
+    isBlocked: boolean;
+  }[];
   blockingDecisions?: {
     id: string;
     displayId: string;
@@ -268,6 +275,7 @@ beforeEach(() => {
     title: 'Test Task',
     description: 'A test description',
     status: TaskStatus.InProgress,
+    isBlocked: false,
     priority: TaskPriority.Medium,
     projectId: 'proj-1',
     displayId: 'TST-1',
@@ -311,6 +319,20 @@ describe('TaskDetail', () => {
       expect(screen.getByText('TST-1')).toBeInTheDocument();
       expect(screen.getByText('A test description')).toBeInTheDocument();
       expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
+    });
+
+    it('says a task is blocked beside its status, at the top and in the sidebar', async () => {
+      mockTask!.isBlocked = true;
+      await importAndRender();
+
+      const [atTop, inSidebar] = screen.getAllByText('Blocked');
+      expect(atTop.previousElementSibling).toContainElement(screen.getByTestId('status-chip-hero'));
+      expect(inSidebar).toBeInTheDocument();
+    });
+
+    it('says nothing about blocking on a task that can go ahead', async () => {
+      await importAndRender();
+      expect(screen.queryByText('Blocked')).not.toBeInTheDocument();
     });
 
     it.each(['screen.png', 'report.pdf', 'notes.md', 'app.log'])(

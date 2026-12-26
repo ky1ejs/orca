@@ -11,12 +11,13 @@ import {
   TaskStatus,
 } from '../../src/renderer/graphql/__generated__/generated.js';
 
-const node = (id: string, title: string, status: TaskStatus) => ({
+const node = (id: string, title: string, status: TaskStatus, isBlocked = false) => ({
   __typename: 'Task' as const,
   id,
   displayId: `ORCA-${id}`,
   title,
   status,
+  isBlocked,
   priority: TaskPriority.None,
   archivedAt: null,
 });
@@ -37,7 +38,7 @@ const kinds: TaskGraphData = {
     node('1', 'Add a graph tab', TaskStatus.InProgress),
     node('2', 'Sub-tasks', TaskStatus.Done),
     node('3', 'Draw sub-task links', TaskStatus.InReview),
-    node('4', 'Related idea', TaskStatus.Todo),
+    node('4', 'Related idea', TaskStatus.Todo, true),
     node('5', 'Graph tab, filed twice', TaskStatus.Cancelled),
     node('6', 'Follow-up from review', TaskStatus.Todo),
   ],

@@ -148,6 +148,12 @@ A decision is a question that waits on one member, its decider (see docs/mcp.md)
 
 The browser test `e2e/navigation.e2e.ts` checks this in Chromium: following pages, the browser's back and forward, reload, opening an address directly, links to a spot on the page, and the desktop app's `#` addresses. `vite.e2e.config.ts` serves its page at `/orca/...` addresses, as the Worker does.
 
+### Blocked tasks
+
+The server works out `Task.isBlocked` (see docs/mcp.md), and `components/tasks/BlockedTag.tsx` shows it wherever a task's status shows: task lists, the task page, linked tasks and sub-tasks (`TaskLinkRow`), a decision's tasks and search. The sidebar's rows are too narrow for the word, so they show its icon, and the graph writes it after the task's ID, because the canvas draws text only. A new place that shows a task's status asks for `isBlocked` in its query and shows the tag.
+
+The tag changes without a reload because every task on screen is one `Task` entity in graphcache. A `taskChanged` event sends `isBlocked` for the task and for each task linked to it, so a blocker that is finished, archived or unlinked updates the tasks it blocked, and `invalidateForDecision` refetches the views when a decision changes. `TaskRelationship` has no key of its own in `graphql/client.ts`: both tasks of a link list it under one ID, each with the other as `relatedTask`, so keeping it by ID made a task page list the open task as its own link.
+
 ### Done projects
 
 A project with `completedAt` set is done. `utils/done-projects.ts` splits a list into active and done, and `components/projects/DoneProjectsToggle.tsx` is the "2 done" row that opens the done ones. The sidebar (`SidebarProjects`) and every list of project cards (`components/projects/ProjectCards.tsx`) use both. Split the list only where it's drawn: `useWorkspaceData` keeps every project, because active terminals, search and the project pickers need the done ones too ([decision 0027](../docs/decisions/0027-done-projects.md)). `e2e/done-projects.e2e.ts` checks the sidebar and home page in a browser.

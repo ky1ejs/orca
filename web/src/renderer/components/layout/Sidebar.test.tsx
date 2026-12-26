@@ -24,7 +24,13 @@ const WORKSPACE = { id: 'ws1', name: 'Orca', slug: 'orca', createdAt: '', update
 const DONE_AT = '2026-12-20T00:00:00.000Z';
 
 function project(id: string, name: string, completedAt: string | null, initiativeId?: string) {
-  const task = { id: `${id}-t`, displayId: `ORCA-${id}`, title: `${name} task`, status: 'TODO' };
+  const task = {
+    id: `${id}-t`,
+    displayId: `ORCA-${id}`,
+    title: `${name} task`,
+    status: 'TODO',
+    isBlocked: false,
+  };
   return { id, name, completedAt, initiativeId: initiativeId ?? null, tasks: [task] };
 }
 
@@ -93,6 +99,18 @@ describe('Sidebar projects', () => {
     await userEvent.click(within(initiative).getByRole('button', { name: '1 done' }));
     expect(within(initiative).getByText('Launched')).toBeInTheDocument();
     expect(screen.queryByText('Standalone')).not.toBeInTheDocument();
+  });
+
+  it('marks a blocked task with an icon', async () => {
+    const shipping = project('1', 'Shipping', null);
+    shipping.tasks.push({ ...shipping.tasks[0], id: 'b', title: 'Held up', isBlocked: true });
+    renderSidebar([shipping]);
+    const shippingItem = screen.getByText('Shipping').closest('li')!;
+    await userEvent.click(within(shippingItem).getByRole('button', { name: 'Expand' }));
+
+    const row = (title: string) => screen.getByText(title).closest('button')!;
+    expect(within(row('Held up')).getByRole('img', { name: 'Blocked' })).toBeInTheDocument();
+    expect(within(row('Shipping task')).queryByRole('img', { name: 'Blocked' })).toBeNull();
   });
 
   it("keeps a done project's running terminal in the active list", () => {

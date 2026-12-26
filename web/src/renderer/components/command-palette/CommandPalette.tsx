@@ -7,6 +7,7 @@ import {
   type PaletteItem,
   type ActionId,
 } from '../../hooks/useCommandPalette.js';
+import { BlockedTag } from '../tasks/BlockedTag.js';
 import { StatusIcon } from '../shared/StatusIcon.js';
 
 interface CommandPaletteProps {
@@ -290,6 +291,7 @@ function ItemContent({ item }: { item: PaletteItem }) {
         <div className="flex-1 flex items-center gap-2 min-w-0">
           <span className="font-mono text-fg-faint text-code-xs shrink-0">{item.displayId}</span>
           <span className="truncate">{item.label}</span>
+          {item.isBlocked && <BlockedTag className="text-label-xs" />}
           {item.projectName && (
             <span className="text-fg-faint text-label-xs truncate max-w-[40%]">
               {item.projectName}

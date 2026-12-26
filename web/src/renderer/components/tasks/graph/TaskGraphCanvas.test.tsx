@@ -47,6 +47,7 @@ function graph(width: number, title = 'Task'): TaskGraphData {
     displayId: `ORCA-${id}`,
     title: `${title} ${id}`,
     status: TaskStatus.Todo,
+    isBlocked: false,
     priority: TaskPriority.None,
     archivedAt: null,
   });
@@ -88,6 +89,19 @@ describe('TaskGraphCanvas', () => {
     expect(cy.getElementById('t1').data('label')).toContain('Renamed t1');
     expect(cy.getElementById('t1').position()).toEqual(before);
     expect(cy.layout).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a task blocked, and clears it, in place', () => {
+    const blocked = graph(3);
+    blocked.nodes[1].isBlocked = true;
+    const view = render(<TaskGraphCanvas graph={blocked} onOpenTask={() => {}} />);
+    const label = () => current().cy.getElementById('t0').data('label');
+    expect(label()).toBe('ORCA-t0 · Blocked\nTask t0');
+
+    view.rerender(<TaskGraphCanvas graph={graph(3)} onOpenTask={() => {}} />);
+
+    expect(label()).toBe('ORCA-t0\nTask t0');
+    expect(current().cy.layout).toHaveBeenCalledTimes(1);
   });
 
   it('lays the graph out again when its links change', () => {

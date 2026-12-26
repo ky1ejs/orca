@@ -64,7 +64,8 @@ function TaskGraphList({
       {others.map((node) => (
         <li key={node.id}>
           <button type="button" onClick={() => onOpenTask(node.id)}>
-            {node.displayId} {node.title}, {count(depths.get(node.id) ?? 0, 'link')} away
+            {node.displayId} {node.title}
+            {node.isBlocked && ', blocked'}, {count(depths.get(node.id) ?? 0, 'link')} away
           </button>
         </li>
       ))}

@@ -131,6 +131,7 @@ export const TaskChangedDocument = /* GraphQL */ `
         displayId
         title
         status
+        isBlocked
         parentId
       }
       archivedAt

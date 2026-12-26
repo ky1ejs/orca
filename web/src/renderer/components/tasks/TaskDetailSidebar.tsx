@@ -12,6 +12,7 @@ import { WorktreeSafetyBadge } from '../shared/WorktreeSafetyBadge.js';
 import { RemoveWorktreeModal } from '../shared/RemoveWorktreeModal.js';
 import { ConfirmDeleteButton } from '../shared/ConfirmDeleteButton.js';
 import { PropertyRow } from './PropertyRow.js';
+import { BlockedTag } from './BlockedTag.js';
 import { StatusChip } from './StatusChip.js';
 import { PriorityChip } from './PriorityChip.js';
 import { ProjectChip } from './ProjectChip.js';
@@ -21,7 +22,7 @@ interface TaskDetailSidebarProps {
   task: {
     id: string;
     status: TaskStatus;
-    isBlocked?: boolean;
+    isBlocked: boolean;
     priority: TaskPriority;
     projectId?: string | null;
     assignee?: { id: string; name: string } | null;
@@ -66,7 +67,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
       <div className="space-y-0.5">
         <PropertyRow label="Status">
           <StatusChip status={task.status} onChange={handleStatusChange} />
-          {task.isBlocked && <span className="text-label-sm text-warning">Blocked</span>}
+          {task.isBlocked && <BlockedTag className="text-label-sm" />}
         </PropertyRow>
         <PropertyRow label="Priority">
           <PriorityChip

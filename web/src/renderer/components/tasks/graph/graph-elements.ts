@@ -99,7 +99,7 @@ const TITLE_CHARS = 30;
 function nodeLabel(node: TaskGraphNode): string {
   const title =
     node.title.length > TITLE_CHARS ? `${node.title.slice(0, TITLE_CHARS - 1)}…` : node.title;
-  return `${node.displayId}\n${title}`;
+  return `${node.displayId}${node.isBlocked ? ' · Blocked' : ''}\n${title}`;
 }
 
 /**

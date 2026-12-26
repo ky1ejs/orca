@@ -53,7 +53,8 @@
             "__typename": "Task",
             "displayId": "ACME-1",
             "title": "Save the cart between visits",
-            "status": "TODO"
+            "status": "TODO",
+            "isBlocked": true
           }
         ],
         "askedBy": {
@@ -755,6 +756,7 @@
               "displayId": "ACME-4",
               "title": "Build the button component",
               "status": "DONE",
+              "isBlocked": false,
               "__typename": "Task"
             },
             "createdAt": "2026-12-13T09:08:23.239Z",
@@ -769,6 +771,7 @@
               "displayId": "ACME-2",
               "title": "Pay with a saved card",
               "status": "IN_PROGRESS",
+              "isBlocked": false,
               "__typename": "Task"
             },
             "createdAt": "2026-12-13T09:08:23.228Z",
@@ -781,6 +784,7 @@
             "displayId": "ACME-10",
             "title": "Add the cart table",
             "status": "TODO",
+            "isBlocked": false,
             "parentId": "cmxlmfqu500107dx1d29z7ue7",
             "__typename": "Task"
           }
@@ -855,6 +859,7 @@
               "displayId": "ACME-1",
               "title": "Save the cart between visits",
               "status": "TODO",
+              "isBlocked": true,
               "__typename": "Task"
             },
             "createdAt": "2026-12-13T09:08:23.239Z",
@@ -1320,6 +1325,7 @@
             "displayId": "ACME-1",
             "title": "Save the cart between visits",
             "status": "TODO",
+            "isBlocked": true,
             "priority": "URGENT",
             "archivedAt": null,
             "__typename": "Task"
@@ -1329,6 +1335,7 @@
             "displayId": "ACME-10",
             "title": "Add the cart table",
             "status": "TODO",
+            "isBlocked": false,
             "priority": "NONE",
             "archivedAt": null,
             "__typename": "Task"
@@ -1338,6 +1345,7 @@
             "displayId": "ACME-2",
             "title": "Pay with a saved card",
             "status": "IN_PROGRESS",
+            "isBlocked": false,
             "priority": "HIGH",
             "archivedAt": null,
             "__typename": "Task"
@@ -1347,6 +1355,7 @@
             "displayId": "ACME-4",
             "title": "Build the button component",
             "status": "DONE",
+            "isBlocked": false,
             "priority": "LOW",
             "archivedAt": null,
             "__typename": "Task"

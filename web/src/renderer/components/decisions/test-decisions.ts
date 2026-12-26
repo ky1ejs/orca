@@ -57,6 +57,7 @@ export function testDecision(
         displayId: 'ORCA-12',
         title: 'Build the offline queue',
         status: TaskStatus.Todo,
+        isBlocked: true,
       },
     ],
     createdAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),

@@ -20,6 +20,7 @@ import { useMyTasks } from '../../hooks/useMyTasks.js';
 import { useMyOpenDecisions } from '../../hooks/useGraphQL.js';
 import { splitDoneProjects } from '../../utils/done-projects.js';
 import { DoneProjectsToggle } from '../projects/DoneProjectsToggle.js';
+import { BlockedTag } from '../tasks/BlockedTag.js';
 import { StatusIcon } from '../shared/StatusIcon.js';
 import { SidebarSkeleton } from './Skeleton.js';
 import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher.js';
@@ -39,6 +40,7 @@ interface SidebarTask {
   displayId: string;
   title: string;
   status: string;
+  isBlocked: boolean;
 }
 
 function SidebarTaskItem({
@@ -54,15 +56,18 @@ function SidebarTaskItem({
     <li>
       <button
         onClick={onClick}
-        className={`w-full text-left px-2 py-1 touch:py-3.5 text-label-sm rounded flex items-center justify-between gap-1 transition-colors ${
+        className={`w-full text-left px-2 py-1 touch:py-3.5 text-label-sm rounded flex items-center gap-1 transition-colors ${
           isActive
             ? 'bg-surface-inset text-fg'
             : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
         }`}
       >
         <StatusIcon status={task.status} className="w-3 h-3 flex-shrink-0" />
-        <span className="text-fg-faint font-mono text-code-xs mr-1">{task.displayId}</span>
-        <span className="truncate">{task.title}</span>
+        <span className="flex-shrink-0 text-fg-faint font-mono text-code-xs mr-1">
+          {task.displayId}
+        </span>
+        <span className="flex-1 min-w-0 truncate">{task.title}</span>
+        {task.isBlocked && <BlockedTag iconOnly />}
       </button>
     </li>
   );
