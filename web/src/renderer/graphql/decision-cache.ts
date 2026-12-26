@@ -20,7 +20,8 @@ interface ChangedDecision {
 export function invalidateForDecision(cache: Cache, decision: ChangedDecision | undefined): void {
   if (!decision) return;
   for (const field of cache.inspectFields('Query')) {
-    if (field.fieldName === 'decisions' || field.fieldName === 'myDecisions') {
+    // Removed targets are absent from the event. Refresh task views so their badges clear too.
+    if (['decisions', 'myDecisions', 'workspace', 'project', 'task'].includes(field.fieldName)) {
       cache.invalidate('Query', field.fieldName, field.arguments);
     }
   }

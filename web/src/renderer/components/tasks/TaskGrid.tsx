@@ -19,6 +19,7 @@ export interface TaskGridTask {
   displayId: string;
   title: string;
   status: TaskStatus;
+  isBlocked?: boolean;
   priority: TaskPriority;
   assignee?: { id: string; name: string } | null;
   labels: { id: string; name: string; color: string }[];
@@ -212,6 +213,7 @@ function TaskGridRow({ task, isFocused, showAssignee, onClick }: TaskGridRowProp
         role="gridcell"
         className="min-w-0 text-fg text-body-sm max-md:line-clamp-2 max-md:break-words md:truncate md:order-4"
       >
+        {task.isBlocked && <span className="mr-2 font-medium text-warning">Blocked</span>}
         {task.title}
       </div>
 

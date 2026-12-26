@@ -144,7 +144,9 @@ test('the menu reaches every kind of page', async ({ page }) => {
   await drawer.getByRole('button', { name: /^Checkout/ }).click();
   await expect(page).toHaveURL(/\/acme\/projects\/[^/]+$/);
 
-  await page.getByText('Save the cart between visits').click();
+  const cart = page.getByRole('row').filter({ hasText: 'Save the cart between visits' });
+  await expect(cart.getByText('Blocked', { exact: true })).toBeVisible();
+  await cart.click();
   await expect(page).toHaveURL(/\/acme\/tasks\/ACME-1$/);
   await page.getByRole('button', { name: 'Go to parent' }).click();
   await expect(page).toHaveURL(/\/acme\/projects\/[^/]+$/);

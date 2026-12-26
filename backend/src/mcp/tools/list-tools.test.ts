@@ -46,6 +46,7 @@ describe('list_tasks', () => {
   it('does not ask for descriptions with summary', async () => {
     const { calls, call } = await connect({ project: { tasks: WITHOUT_DESCRIPTIONS } });
     const tasks = JSON.parse((await call('list_tasks', { projectId: 'p1', summary: true })).text);
+    expect(selectedFields(calls[0].query, ['tasks'])).toContain('isBlocked');
     expect(selectedFields(calls[0].query, ['tasks'])).not.toContain('description');
     expect(tasks.map((t: Record<string, unknown>) => 'description' in t)).toEqual([
       false,

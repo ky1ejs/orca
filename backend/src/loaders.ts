@@ -38,6 +38,34 @@ export function createLoaders(prisma: PrismaClient) {
     projectById: byId((ids) => prisma.project.findMany({ where: { id: { in: [...ids] } } })),
     initiativeById: byId((ids) => prisma.initiative.findMany({ where: { id: { in: [...ids] } } })),
     workspaceById: byId((ids) => prisma.workspace.findMany({ where: { id: { in: [...ids] } } })),
+    // A subscription reuses its loaders across events. Batch each read without caching past results.
+    isBlockedByTaskId: new DataLoader(
+      async (ids: readonly string[]) => {
+        const blocked = await prisma.task.findMany({
+          where: {
+            id: { in: [...ids] },
+            archivedAt: null,
+            status: { notIn: ['DONE', 'CANCELLED'] },
+            OR: [
+              {
+                targetRelationships: {
+                  some: {
+                    type: 'BLOCKS',
+                    sourceTask: { archivedAt: null, status: { notIn: ['DONE', 'CANCELLED'] } },
+                  },
+                },
+              },
+              { blockingDecisions: { some: { status: 'OPEN' } } },
+            ],
+          },
+          select: { id: true },
+        });
+        const blockedIds = new Set(blocked.map((task) => task.id));
+        return ids.map((id) => blockedIds.has(id));
+      },
+      { cache: false },
+    ),
+
     taskById: byId((ids) => prisma.task.findMany({ where: { id: { in: [...ids] } } })),
 
     subTasksByParentId: new DataLoader(async (parentIds: readonly string[]) => {

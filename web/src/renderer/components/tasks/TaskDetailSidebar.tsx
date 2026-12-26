@@ -21,6 +21,7 @@ interface TaskDetailSidebarProps {
   task: {
     id: string;
     status: TaskStatus;
+    isBlocked?: boolean;
     priority: TaskPriority;
     projectId?: string | null;
     assignee?: { id: string; name: string } | null;
@@ -65,6 +66,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
       <div className="space-y-0.5">
         <PropertyRow label="Status">
           <StatusChip status={task.status} onChange={handleStatusChange} />
+          {task.isBlocked && <span className="text-label-sm text-warning">Blocked</span>}
         </PropertyRow>
         <PropertyRow label="Priority">
           <PriorityChip

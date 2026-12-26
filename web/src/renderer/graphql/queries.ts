@@ -43,6 +43,7 @@ export const WorkspaceQueryDocument = /* GraphQL */ `
             displayId
             title
             status
+            isBlocked
             priority
             assignee {
               id
@@ -83,6 +84,7 @@ export const WorkspaceQueryDocument = /* GraphQL */ `
           displayId
           title
           status
+          isBlocked
           priority
           assignee {
             id
@@ -113,6 +115,7 @@ export const WorkspaceQueryDocument = /* GraphQL */ `
         displayId
         title
         status
+        isBlocked
         priority
         assignee {
           id
@@ -261,6 +264,7 @@ export const ProjectQueryDocument = /* GraphQL */ `
         displayId
         title
         status
+        isBlocked
         priority
         assignee {
           id
@@ -299,6 +303,7 @@ export const TaskQueryDocument = /* GraphQL */ `
         byteSize
       }
       status
+      isBlocked
       priority
       projectId
       project {
