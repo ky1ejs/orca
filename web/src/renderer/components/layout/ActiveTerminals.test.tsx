@@ -21,6 +21,7 @@ function makeEntry(overrides: Partial<ActiveTerminalEntry> = {}): ActiveTerminal
     taskId: 'task-1',
     displayId: 'TSK-1',
     taskTitle: 'Test task',
+    isBlocked: false,
     projectId: 'proj-1',
     projectName: 'My Project',
     sessionCount: 1,
@@ -44,6 +45,21 @@ describe('ActiveTerminals', () => {
     expect(screen.getByTestId('active-terminals')).toBeInTheDocument();
     expect(screen.getByText('TSK-1')).toBeInTheDocument();
     expect(screen.getByText('Test task')).toBeInTheDocument();
+  });
+
+  it('marks a terminal whose task is blocked', () => {
+    render(
+      <ActiveTerminals
+        entries={[
+          makeEntry({ isBlocked: true }),
+          makeEntry({ taskId: 'task-2', taskTitle: 'Free to go' }),
+        ]}
+      />,
+    );
+
+    const tag = screen.getByRole('img', { name: 'Blocked' });
+    expect(tag).toHaveAttribute('title', 'Blocked');
+    expect(tag.closest('li')).toHaveTextContent('Test task');
   });
 
   it('shows "Needs Permission" label for AWAITING_PERMISSION status', () => {

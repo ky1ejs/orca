@@ -7,6 +7,7 @@ import {
   isNeedsAttentionStatus,
 } from '../../../shared/session-status.js';
 import { useNavigation } from '../../navigation/context.js';
+import { BlockedTag } from '../tasks/BlockedTag.js';
 import { PullRequestIcon } from '../tasks/PullRequestIcon.js';
 import { ciDotClassName } from '../tasks/CIStatusBadge.js';
 import { iconSize } from '../../tokens/icon-size.js';
@@ -102,6 +103,7 @@ export function ActiveTerminals({ entries, activeSessionIds, onClose }: ActiveTe
                     </span>
                   )}
                 </span>
+                {entry.isBlocked && <BlockedTag iconOnly />}
                 {entry.sessionCount > 1 && (
                   <span className="flex-shrink-0 rounded bg-surface-hover px-1.5 py-0.5 text-label-xs text-fg-muted">
                     {entry.sessionCount}

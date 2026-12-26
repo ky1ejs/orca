@@ -12,14 +12,11 @@ function fakeCache(
 }
 
 describe('invalidateForDecision', () => {
-  it('drops every view a decision or a Blocked tag shows in, and the decision lists of its tasks', () => {
+  it('drops every decision list and the decision lists of the tasks it blocks', () => {
     const cache = fakeCache([
       { fieldName: 'myDecisions', arguments: { status: 'OPEN' } },
       { fieldName: 'decisions', arguments: { workspaceId: 'ws-1', status: 'ANSWERED' } },
       { fieldName: 'workspace', arguments: { slug: 'orca' } },
-      { fieldName: 'taskGraph', arguments: { taskId: 't1', depth: 2 } },
-      { fieldName: 'decision', arguments: { id: 'd2' } },
-      { fieldName: 'labels', arguments: { workspaceId: 'ws-1' } },
     ]);
 
     invalidateForDecision(cache, { blockedTasks: [{ id: 't1' }, { id: 't2' }] });
@@ -28,8 +25,6 @@ describe('invalidateForDecision', () => {
       ['Query', 'myDecisions', { status: 'OPEN' }],
       ['Query', 'decisions', { workspaceId: 'ws-1', status: 'ANSWERED' }],
       ['Query', 'workspace', { slug: 'orca' }],
-      ['Query', 'taskGraph', { taskId: 't1', depth: 2 }],
-      ['Query', 'decision', { id: 'd2' }],
       [{ __typename: 'Task', id: 't1' }, 'blockingDecisions'],
       [{ __typename: 'Task', id: 't2' }, 'blockingDecisions'],
     ]);

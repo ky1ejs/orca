@@ -14,6 +14,7 @@ export interface ActiveTerminalEntry {
   taskId: string;
   displayId: string;
   taskTitle: string;
+  isBlocked: boolean;
   projectId: string;
   projectName: string;
   sessionCount: number;
@@ -42,6 +43,7 @@ interface TaskRef {
   displayId: string;
   title: string;
   status: string;
+  isBlocked: boolean;
   pullRequests?: PullRequestRef[];
 }
 
@@ -98,6 +100,7 @@ export function useActiveTerminals(
         displayId: string;
         title: string;
         status: string;
+        isBlocked: boolean;
         projectId: string;
         projectName: string;
         pullRequests?: PullRequestRef[];
@@ -109,6 +112,7 @@ export function useActiveTerminals(
           displayId: task.displayId,
           title: task.title,
           status: task.status,
+          isBlocked: task.isBlocked,
           projectId: project.id,
           projectName: project.name,
           pullRequests: task.pullRequests,
@@ -121,6 +125,7 @@ export function useActiveTerminals(
           displayId: task.displayId,
           title: task.title,
           status: task.status,
+          isBlocked: task.isBlocked,
           projectId: '',
           projectName: 'Inbox',
           pullRequests: task.pullRequests,
@@ -151,6 +156,7 @@ export function useActiveTerminals(
         taskId,
         displayId: info.displayId,
         taskTitle: info.title,
+        isBlocked: info.isBlocked,
         projectId: info.projectId,
         projectName: info.projectName,
         sessionCount: taskSessions.length,

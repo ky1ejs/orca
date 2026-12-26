@@ -8,13 +8,18 @@ interface BlockedTagProps {
 
 /**
  * Marks a task that an unfinished task or an open decision blocks
- * (`Task.isBlocked`). It goes wherever a task's status shows, and takes its
- * text size from where it sits.
+ * (`Task.isBlocked`). It goes wherever a task is shown by its title, and takes
+ * its text size from where it sits.
  */
 export function BlockedTag({ iconOnly, className = '' }: BlockedTagProps) {
   if (iconOnly) {
     return (
-      <span className={`flex-shrink-0 text-warning ${className}`} role="img" aria-label="Blocked">
+      <span
+        className={`flex-shrink-0 text-warning ${className}`}
+        role="img"
+        aria-label="Blocked"
+        title="Blocked"
+      >
         <Ban className="w-3 h-3" aria-hidden="true" />
       </span>
     );

@@ -5,6 +5,7 @@ import { useWorktreeList } from '../../hooks/useWorktreeList.js';
 import { useHasVscode } from '../../hooks/useHasVscode.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { useNavigation } from '../../navigation/context.js';
+import { BlockedTag } from '../tasks/BlockedTag.js';
 import { WorktreeSafetyBadge } from '../shared/WorktreeSafetyBadge.js';
 import { RemoveWorktreeModal } from '../shared/RemoveWorktreeModal.js';
 import { DesktopOnlyPlaceholder } from '../shared/DesktopOnlyPlaceholder.js';
@@ -15,6 +16,7 @@ interface TaskInfo {
   id: string;
   displayId: string;
   title: string;
+  isBlocked: boolean;
   projectId?: string;
   projectName?: string;
 }
@@ -35,6 +37,7 @@ export function WorktreeListView() {
           id: task.id,
           displayId: task.displayId,
           title: task.title,
+          isBlocked: task.isBlocked,
           projectId: project.id,
           projectName: project.name,
         });
@@ -46,6 +49,7 @@ export function WorktreeListView() {
           id: task.id,
           displayId: task.displayId,
           title: task.title,
+          isBlocked: task.isBlocked,
         });
       }
     }
@@ -159,6 +163,7 @@ export function WorktreeListView() {
                                 {taskInfo.displayId}
                               </span>
                               <span className="text-fg text-body-sm">{taskInfo.title}</span>
+                              {taskInfo.isBlocked && <BlockedTag className="ml-2 text-label-sm" />}
                             </button>
                           ) : (
                             <span className="text-fg-faint text-label-sm font-mono">

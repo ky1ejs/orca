@@ -17,8 +17,20 @@ const projects = [
     id: 'proj-1',
     name: 'Project Alpha',
     tasks: [
-      { id: 'task-1', displayId: 'TSK-1', title: 'First Task', status: 'IN_PROGRESS' },
-      { id: 'task-2', displayId: 'TSK-2', title: 'Second Task', status: 'TODO' },
+      {
+        id: 'task-1',
+        displayId: 'TSK-1',
+        title: 'First Task',
+        status: 'IN_PROGRESS',
+        isBlocked: true,
+      },
+      {
+        id: 'task-2',
+        displayId: 'TSK-2',
+        title: 'Second Task',
+        status: 'TODO',
+        isBlocked: false,
+      },
     ],
   },
 ];
@@ -140,6 +152,7 @@ describe('useActiveTerminals', () => {
             displayId: 'TSK-1',
             title: 'First Task',
             status: 'IN_PROGRESS',
+            isBlocked: false,
             pullRequests: [
               {
                 id: 'pr-1',
@@ -187,6 +200,25 @@ describe('useActiveTerminals', () => {
     const { result } = renderHook(() => useActiveTerminals(projects));
 
     expect(result.current.entries[0].taskStatus).toBe('IN_PROGRESS');
+  });
+
+  it('says whether the task is blocked, in a project or the inbox', () => {
+    mockSessions.mockReturnValue([
+      makeSession({ id: 'sess-1', task_id: 'task-1' }),
+      makeSession({ id: 'sess-2', task_id: 'task-2' }),
+      makeSession({ id: 'sess-3', task_id: 'task-3' }),
+    ]);
+    const inbox = [
+      { id: 'task-3', displayId: 'TSK-3', title: 'Loose end', status: 'TODO', isBlocked: true },
+    ];
+
+    const { result } = renderHook(() => useActiveTerminals(projects, inbox));
+
+    expect(result.current.entries.map((e) => [e.taskId, e.isBlocked])).toEqual([
+      ['task-1', true],
+      ['task-2', false],
+      ['task-3', true],
+    ]);
   });
 
   it('exposes refreshSessions callback', () => {
@@ -294,6 +326,7 @@ describe('isCloseable', () => {
         taskId: 't1',
         displayId: 'TSK-1',
         taskTitle: 'Task',
+        isBlocked: false,
         projectId: 'p1',
         projectName: 'Proj',
         sessionCount: 1,
@@ -316,6 +349,7 @@ describe('isCloseable', () => {
         taskId: 't1',
         displayId: 'TSK-1',
         taskTitle: 'Task',
+        isBlocked: false,
         projectId: 'p1',
         projectName: 'Proj',
         sessionCount: 1,
@@ -338,6 +372,7 @@ describe('isCloseable', () => {
         taskId: 't1',
         displayId: 'TSK-1',
         taskTitle: 'Task',
+        isBlocked: false,
         projectId: 'p1',
         projectName: 'Proj',
         sessionCount: 1,
@@ -360,6 +395,7 @@ describe('isCloseable', () => {
         taskId: 't1',
         displayId: 'TSK-1',
         taskTitle: 'Task',
+        isBlocked: false,
         projectId: 'p1',
         projectName: 'Proj',
         sessionCount: 1,

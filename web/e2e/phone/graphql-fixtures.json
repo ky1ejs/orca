@@ -947,6 +947,7 @@
           "displayId": "ACME-1",
           "title": "Save the cart between visits",
           "status": "TODO",
+          "isBlocked": true,
           "__typename": "Task"
         },
         "attachments": [],

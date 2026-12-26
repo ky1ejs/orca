@@ -5,6 +5,7 @@ import type { TaskQuery } from '../../graphql/__generated__/generated.js';
 import { useUpdateTask } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
+import { BlockedTag } from './BlockedTag.js';
 
 type ParentTask = NonNullable<NonNullable<TaskQuery['task']>['parent']>;
 
@@ -39,7 +40,7 @@ export function TaskParentLink({ parent, taskId, onMutate }: TaskParentLinkProps
   return (
     <div className="mb-3" data-testid="parent-task-link">
       <div className="group inline-flex max-w-full items-center gap-1.5 text-label-md text-fg-muted">
-        <CornerLeftUp className={`${iconSize.xs} text-fg-faint`} />
+        <CornerLeftUp className={`${iconSize.xs} shrink-0 text-fg-faint`} />
         <span className="shrink-0 whitespace-nowrap">Sub-task of</span>
         <button
           type="button"
@@ -48,6 +49,7 @@ export function TaskParentLink({ parent, taskId, onMutate }: TaskParentLinkProps
         >
           <span className="font-mono text-code shrink-0">{parent.displayId}</span>
           <span className="truncate max-w-[40ch]">{parent.title}</span>
+          {parent.isBlocked && <BlockedTag className="text-label-sm" />}
         </button>
         <button
           type="button"

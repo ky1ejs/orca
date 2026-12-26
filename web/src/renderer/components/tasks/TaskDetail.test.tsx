@@ -42,7 +42,13 @@ let mockTask: {
     kind: AttachmentKind;
     byteSize: number;
   }[];
-  parent?: { id: string; displayId: string; title: string; status: TaskStatus } | null;
+  parent?: {
+    id: string;
+    displayId: string;
+    title: string;
+    status: TaskStatus;
+    isBlocked: boolean;
+  } | null;
   subTasks?: {
     id: string;
     displayId: string;
@@ -357,6 +363,7 @@ describe('TaskDetail', () => {
         displayId: 'TST-0',
         title: 'Parent work',
         status: TaskStatus.Todo,
+        isBlocked: false,
       };
 
       await importAndRender();
@@ -368,12 +375,27 @@ describe('TaskDetail', () => {
       expect(mockNavigate).toHaveBeenCalledWith({ view: 'task', id: 'parent-1' });
     });
 
+    it('says when the parent task is blocked', async () => {
+      mockTask!.parent = {
+        id: 'parent-1',
+        displayId: 'TST-0',
+        title: 'Parent work',
+        status: TaskStatus.Todo,
+        isBlocked: true,
+      };
+
+      await importAndRender();
+
+      expect(screen.getByRole('button', { name: /Parent work/ })).toHaveTextContent('Blocked');
+    });
+
     it('detaches a sub-task from its parent', async () => {
       mockTask!.parent = {
         id: 'parent-1',
         displayId: 'TST-0',
         title: 'Parent work',
         status: TaskStatus.Todo,
+        isBlocked: false,
       };
 
       await importAndRender();

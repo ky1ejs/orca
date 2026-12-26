@@ -125,6 +125,7 @@ export const TaskChangedDocument = /* GraphQL */ `
         displayId
         title
         status
+        isBlocked
       }
       subTasks {
         id

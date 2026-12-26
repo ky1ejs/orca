@@ -6,17 +6,6 @@ export const decisionKeys: KeyingConfig = {
   DecisionOption: () => null,
 };
 
-/** The query fields a decision, or the Blocked tag of a task it blocks, can show in. */
-const REFRESHED_FIELDS = [
-  'decisions',
-  'decision',
-  'myDecisions',
-  'workspace',
-  'project',
-  'task',
-  'taskGraph',
-];
-
 interface ChangedDecision {
   blockedTasks: readonly { id: string }[];
 }
@@ -31,8 +20,8 @@ interface ChangedDecision {
 export function invalidateForDecision(cache: Cache, decision: ChangedDecision | undefined): void {
   if (!decision) return;
   for (const field of cache.inspectFields('Query')) {
-    // Removed targets are absent from the event. Refresh task views so their Blocked tags clear too.
-    if (REFRESHED_FIELDS.includes(field.fieldName)) {
+    // Removed targets are absent from the event. Refresh task views so their badges clear too.
+    if (['decisions', 'myDecisions', 'workspace', 'project', 'task'].includes(field.fieldName)) {
       cache.invalidate('Query', field.fieldName, field.arguments);
     }
   }
