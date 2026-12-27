@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('./fathom.css', import.meta.url), 'utf8');
@@ -19,6 +21,14 @@ function token(block: string, name: string): string {
 const dark = themeBlock(':root');
 const mediaLight = themeBlock(':root:not(.dark)');
 const forcedLight = themeBlock(':root.light');
+
+function componentSources(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return componentSources(path);
+    return entry.isFile() && entry.name.endsWith('.tsx') ? [readFileSync(path, 'utf8')] : [];
+  });
+}
 
 describe('Fathom redesign tokens', () => {
   it('sets the dark and light values in all three theme blocks', () => {
@@ -65,5 +75,21 @@ describe('Fathom redesign tokens', () => {
       '@apply focus-visible:outline-2 focus-visible:outline-info focus-visible:outline-offset-2;',
     );
     expect(css).not.toContain('.focus-ring-offset');
+  });
+
+  it('keeps editable field borders off the weaker edge-subtle token', () => {
+    const source = componentSources(fileURLToPath(new URL('./components/', import.meta.url))).join(
+      '\n',
+    );
+    const starts = [...source.matchAll(/<(?:input|select|textarea)\b/g)].map(
+      (match) => match.index!,
+    );
+
+    for (const start of starts) {
+      const end = source.indexOf('/>', start);
+      const field = source.slice(start, end < 0 ? undefined : end);
+      const classes = field.match(/className="([^"]*)"/)?.[1];
+      if (classes) expect(classes).not.toContain('border-edge-subtle');
+    }
   });
 });
