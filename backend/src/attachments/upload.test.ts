@@ -1,7 +1,7 @@
 import { crc32 } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setAttachmentStorage } from './storage.js';
-import { prepare, staged, signedUrl, verifyUrl, sweepUploads } from './signed.js';
+import { prepare, reference, staged, signedUrl, verifyUrl, sweepUploads } from './signed.js';
 import type { ServerContext } from '../context.js';
 
 const MiB = 1024 * 1024;
@@ -23,6 +23,15 @@ it('binds signed URLs to the method, object and deadline', async () => {
   vi.advanceTimersByTime(601000);
   expect(await verifyUrl(put, 'id')).toBeNull();
 });
+it.each(['GET', 'PUT'] as const)(
+  'uses the public origin for %s when the agent origin is unset',
+  async (method) => {
+    vi.stubEnv('JWT_SECRET', 'unit-test');
+    vi.stubEnv('PUBLIC_URL', 'https://api.example.test');
+    vi.stubEnv('ATTACHMENT_LINK_ORIGIN', undefined);
+    expect(await signedUrl(method, 'id', 'user', true)).toContain(reference('id') + '?signature=');
+  },
+);
 it('rejects mismatched signatures and size, duplicates, counts and excessive totals', async () => {
   const put = vi.fn();
   setAttachmentStorage({

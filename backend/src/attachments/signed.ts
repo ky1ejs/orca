@@ -23,14 +23,21 @@ export const reference = (id: string) =>
   '/attachments/' +
   id;
 
-export async function signedUrl(method: 'GET' | 'PUT', id: string, userId: string) {
+export async function signedUrl(
+  method: 'GET' | 'PUT',
+  id: string,
+  userId: string,
+  viaAgent = false,
+) {
   const signature = await new SignJWT({ id, method })
     .setAudience('attachments')
     .setSubject(userId)
     .setProtectedHeader({ alg: 'HS256' })
     .setExpirationTime('10m')
     .sign(getSecret());
-  return reference(id) + '?signature=' + signature;
+  const agentOrigin = viaAgent && process.env.ATTACHMENT_LINK_ORIGIN;
+  const link = agentOrigin ? new URL('/attachments/' + id, agentOrigin).href : reference(id);
+  return link + '?signature=' + signature;
 }
 
 export async function verifyUrl(request: Request, id: string) {
@@ -70,7 +77,7 @@ export async function prepare(
   const { mimeType } = type;
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ttl * 1000);
-  const uploadUrl = await signedUrl('PUT', id, context.userId);
+  const uploadUrl = await signedUrl('PUT', id, context.userId, context.viaAgent);
   // Keep the stage scheduled even on success. The PUT can be replayed
   // until expiry, and a slow PUT may still be finishing then.
   await context.prisma.$transaction([

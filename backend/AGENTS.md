@@ -16,6 +16,9 @@ docker compose up -d
 # 3. Copy env and configure
 cp .env.example .env
 # Requires: DATABASE_URL, JWT_SECRET, INVITE_CODE, PORT (default 4000)
+# ATTACHMENT_LINK_ORIGIN: production uses https://orca-api.kylejs.dev for hosted
+# MCP signed upload and download links. Keep PUBLIC_URL for app links, saved
+# attachment references and OAuth.
 # PUBLIC_URL: origin used in OAuth metadata. Required when NODE_ENV=production;
 # optional locally (defaults to the request's host)
 # RESEND_API_KEY, EMAIL_FROM, ORCA_APP_URL: notification emails (optional, see below)
