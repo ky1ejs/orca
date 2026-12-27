@@ -169,7 +169,7 @@ export const attachmentResolvers = {
   Query: {
     attachmentDownloadUrl: async (_, { id }, c) => {
       await readable(c, id);
-      return signedUrl('GET', id, c.userId);
+      return signedUrl('GET', id, c.userId, c.viaAgent);
     },
     projectAttachment: async (_, { id }, c) => {
       const row = await readable(c, id);

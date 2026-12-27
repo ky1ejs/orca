@@ -102,6 +102,8 @@ describe('server integration', () => {
         env: {
           ...process.env,
           PORT: String(TEST_PORT),
+          PUBLIC_URL: `http://127.0.0.1:${TEST_PORT}`,
+          ATTACHMENT_LINK_ORIGIN: `http://localhost:${TEST_PORT}`,
           JWT_SECRET: TEST_JWT_SECRET,
           ATTACHMENT_STORAGE_DIR: attachmentStorageDir,
           WEBHOOK_SIGNING_KEY: TEST_WEBHOOK_SIGNING_KEY,
@@ -972,6 +974,63 @@ describe('server integration', () => {
         { id: pdfId },
       )
     ).data!.attachmentDownloadUrl;
+    const publicOrigin = `http://127.0.0.1:${TEST_PORT}`;
+    const agentOrigin = `http://localhost:${TEST_PORT}`;
+    expect(new URL(signed).origin).toBe(publicOrigin);
+    const graphqlTicket = (await prepare('TASK', task.id, 'extra.txt', 3)).data!
+      .prepareAttachmentUpload;
+    expect(new URL(graphqlTicket.uploadUrl).origin).toBe(publicOrigin);
+
+    const callAttachmentTool = async (name: string, args: Record<string, unknown>) => {
+      const response = await fetch(agentOrigin + '/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name, arguments: args },
+        }),
+      });
+      expect(response.status).toBe(200);
+      const { result } = (await response.json()) as {
+        result: { isError?: boolean; content: Array<{ text: string }> };
+      };
+      expect(result.isError).not.toBe(true);
+      return JSON.parse(result.content[0].text);
+    };
+    const { downloadUrl } = await callAttachmentTool('get_attachment_download_url', {
+      attachmentId: pdfId,
+    });
+    expect(new URL(downloadUrl).origin).toBe(agentOrigin);
+    expect(await (await fetch(downloadUrl)).text()).toBe('%PDF-1.4\n');
+
+    const agentTicket = await callAttachmentTool('prepare_attachment_upload', {
+      targetType: 'TASK',
+      targetId: task.id,
+      filename: 'agent.txt',
+      byteSize: 3,
+    });
+    expect(new URL(agentTicket.uploadUrl).origin).toBe(agentOrigin);
+    expect(
+      (
+        await fetch(agentTicket.uploadUrl, {
+          method: 'PUT',
+          headers: agentTicket.requiredHeaders,
+          body: 'mcp',
+        })
+      ).status,
+    ).toBe(200);
+    const finalized = await run<{ finalizeAttachmentUpload: { reference: string } }>(
+      'mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){reference}}',
+      { id: agentTicket.uploadId },
+    );
+    expect(new URL(finalized.data!.finalizeAttachmentUpload.reference).origin).toBe(publicOrigin);
+
     const pdf = await fetch(signed);
     expect(pdf.status).toBe(200);
     expect(pdf.headers.get('content-type')).toBe('application/pdf');
