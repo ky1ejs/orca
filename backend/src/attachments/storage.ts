@@ -84,9 +84,15 @@ export function createS3Storage(client: S3ClientLike): AttachmentStorage {
           redirect: 'error',
           headers: { 'Accept-Encoding': 'identity' },
         });
+        // Bun's S3 client can add parameters such as charset when it writes.
+        const storedMimeType = response.headers
+          .get('content-type')
+          ?.split(';', 1)[0]
+          ?.trim()
+          .toLowerCase();
         if (
           response.status !== 200 ||
-          response.headers.get('content-type') !== mimeType ||
+          storedMimeType !== mimeType ||
           Number(response.headers.get('content-length')) !== size ||
           response.headers.has('content-encoding')
         ) {
