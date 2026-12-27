@@ -1,6 +1,7 @@
 import type { Prisma, Task } from '../__generated__/prisma/client.js';
 import type { MetadataEntryInput } from '../__generated__/graphql.js';
 import { invalidInput } from './errors.js';
+import { isDatabaseJsonString } from './json-string.js';
 
 /**
  * Task and project metadata is a JSON object of client-defined string values.
@@ -50,6 +51,11 @@ export function checkMetadataInput(
     if (value != null && value.length > MAX_VALUE_LENGTH) {
       throw invalidInput(
         `The value of metadata key "${key}" is longer than ${MAX_VALUE_LENGTH} characters`,
+      );
+    }
+    if (value != null && !isDatabaseJsonString(value)) {
+      throw invalidInput(
+        `The value of metadata key "${key}" must be valid Unicode without NUL characters`,
       );
     }
     return { key, value: value ?? null };

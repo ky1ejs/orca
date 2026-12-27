@@ -521,19 +521,19 @@ describe('server integration', () => {
 
     try {
       const start = [
-        { text: 'Prototype approved', met: false },
+        { text: 'Prototype approved 🎯', met: false },
         { text: 'Pilot complete', met: false },
       ];
       const { id, updatedAt } = await call('create_project', {
         workspaceId,
         name: 'Checks and metadata',
         doneWhen: start,
-        metadata: { 'loop.owner': 'agent', 'loop.round': 1 },
+        metadata: { 'loop.owner': 'agent 🎯', 'loop.round': 1 },
       }).then((project) => {
         expect(project).toMatchObject({
           doneWhen: start,
           metadata: [
-            { key: 'loop.owner', value: 'agent' },
+            { key: 'loop.owner', value: 'agent 🎯' },
             { key: 'loop.round', value: '1' },
           ],
         });
@@ -563,7 +563,7 @@ describe('server integration', () => {
         completedAt: null,
         doneWhen: edited,
         metadata: [
-          { key: 'loop.owner', value: 'agent' },
+          { key: 'loop.owner', value: 'agent 🎯' },
           { key: 'loop.stage', value: 'review' },
         ],
       });
@@ -581,6 +581,21 @@ describe('server integration', () => {
       expect(errorCode(stale.body)).toBe('CONFLICT');
       const blank = await tryUpdate({ doneWhen: [{ text: '  ', met: false }] });
       expect(errorCode(blank.body)).toBe('BAD_USER_INPUT');
+      const create = `mutation Create($input: CreateProjectInput!) {
+        createProject(input: $input) { id }
+      }`;
+      for (const invalidText of ['\0', '\uD800', '\uDC00']) {
+        for (const input of [
+          { doneWhen: [{ text: `Pilot ${invalidText}`, met: false }] },
+          { metadata: [{ key: 'loop.stage', value: `review ${invalidText}` }] },
+        ]) {
+          expect(errorCode((await tryUpdate(input)).body)).toBe('BAD_USER_INPUT');
+          const invalid = await gql(create, authToken, {
+            variables: { input: { workspaceId, name: 'Invalid JSON text', ...input } },
+          });
+          expect(errorCode(invalid.body)).toBe('BAD_USER_INPUT');
+        }
+      }
       const overLimit = await tryUpdate({
         doneWhen: [],
         metadata: Array.from({ length: 49 }, (_, i) => ({ key: `key-${i}`, value: 'test' })),
@@ -614,29 +629,27 @@ describe('server integration', () => {
       const auditQuery = `query Project($id: ID!) {
         project(id: $id) { activity { edges { node { changes { field oldValue newValue } } } } }
       }`;
-      await vi.waitFor(async () => {
-        const { body } = await gql(auditQuery, authToken, { variables: { id } });
-        expect(body).toMatchObject({
-          data: {
-            project: {
-              activity: {
-                edges: expect.arrayContaining([
-                  expect.objectContaining({
-                    node: {
-                      changes: expect.arrayContaining([
-                        {
-                          field: 'doneWhen',
-                          oldValue: JSON.stringify(start),
-                          newValue: JSON.stringify(edited),
-                        },
-                      ]),
-                    },
-                  }),
-                ]),
-              },
+      const { body } = await gql(auditQuery, authToken, { variables: { id } });
+      expect(body).toMatchObject({
+        data: {
+          project: {
+            activity: {
+              edges: expect.arrayContaining([
+                expect.objectContaining({
+                  node: {
+                    changes: expect.arrayContaining([
+                      {
+                        field: 'doneWhen',
+                        oldValue: JSON.stringify(start),
+                        newValue: JSON.stringify(edited),
+                      },
+                    ]),
+                  },
+                }),
+              ]),
             },
           },
-        });
+        },
       });
 
       await Promise.all([

@@ -15,3 +15,7 @@ A workspace member can replace a project's ordered `doneWhen` checks. Each check
 Project metadata uses the task rules for key-by-key updates, removals and limits. Both fields can be set on create and read back with the project. Clients can pass `ifUpdatedAt` when editing the checks or metadata. Check edits are recorded in project activity and reported as `PROJECT_CHANGED` events.
 
 Both fields are additive. Existing projects begin with an empty list and empty metadata, and older clients can continue using the existing project fields and mutations.
+
+## Rollout
+
+Deploy the backend with migration `20261227000000_project_done_when_and_metadata` and the GraphQL schema that adds `doneWhen` and `metadata` to `Project`, `CreateProjectInput` and `UpdateProjectInput` before releasing a desktop build with these MCP changes. The new desktop MCP client selects both fields for `create_project`, `get_project` and `update_project(full: true)`, including calls using only existing arguments. Those calls receive GraphQL validation errors against an older backend.

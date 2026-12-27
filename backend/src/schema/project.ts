@@ -19,7 +19,7 @@ import {
   requireWorkspaceAccess,
   workspaceScopedSubscription,
 } from '../auth/workspace.js';
-import { recordAuditEvent } from '../audit/record-event.js';
+import { insertAuditEvent, recordAuditEvent } from '../audit/record-event.js';
 import { diffFields } from '../audit/diff.js';
 import { appendDescription, descriptionAppendText, lockForUpdate } from './guarded-update.js';
 import {
@@ -29,12 +29,15 @@ import {
   readMetadata,
 } from './task-metadata.js';
 import { invalidInput } from './errors.js';
+import { isDatabaseJsonString } from './json-string.js';
 
 const projectChecks = z.array(z.object({ text: z.string(), met: z.boolean() }));
 
 function checkDoneWhen(input: ProjectCheckInput[]): ProjectCheckInput[] {
-  if (input.some(({ text }) => !text.trim() || text.includes('\0'))) {
-    throw invalidInput('Done when checks must have non-blank text without NUL characters');
+  if (input.some(({ text }) => !text.trim() || !isDatabaseJsonString(text))) {
+    throw invalidInput(
+      'Done when checks must have non-blank, valid Unicode text without NUL characters',
+    );
   }
   return input;
 }
@@ -182,11 +185,11 @@ export const projectResolvers = {
         appendText != null ||
         doneWhen != null ||
         metadata != null;
-      const project = await writeChange(context, 'projectChanged', async (tx) => {
-        if (!guarded) return tx.project.update({ where: { id: args.id }, data });
-        await lockForUpdate(tx, 'Project', args.id, args.input.ifUpdatedAt);
+      return writeChange(context, 'projectChanged', async (tx) => {
+        if (guarded) await lockForUpdate(tx, 'Project', args.id, args.input.ifUpdatedAt);
+        const where = { id: args.id };
         if (doneWhen || metadata) {
-          const current = await tx.project.findUniqueOrThrow({ where: { id: args.id } });
+          const current = await tx.project.findUniqueOrThrow({ where });
           if (doneWhen) {
             const oldValue = JSON.stringify(projectChecks.parse(current.doneWhen));
             const newValue = JSON.stringify(projectChecks.parse(doneWhen));
@@ -203,29 +206,29 @@ export const projectResolvers = {
             }
           }
         }
-        if (Object.keys(data).length > 0) {
-          await tx.project.update({ where: { id: args.id }, data });
+        let updated =
+          !guarded || Object.keys(data).length > 0
+            ? await tx.project.update({ where, data })
+            : undefined;
+        if (appendText != null) {
+          await appendDescription(tx, 'Project', args.id, appendText);
+          updated = undefined;
+          auditChanges.push({ field: 'descriptionAppended', oldValue: null, newValue: appendText });
         }
-        if (appendText != null) await appendDescription(tx, 'Project', args.id, appendText);
-        return tx.project.findUniqueOrThrow({ where: { id: args.id } });
+        const project = updated ?? (await tx.project.findUniqueOrThrow({ where }));
+        if (auditChanges.length > 0) {
+          await insertAuditEvent(tx, {
+            entityType: 'PROJECT',
+            entityId: project.id,
+            action: 'UPDATED',
+            actorType: 'USER',
+            actorId: context.userId,
+            workspaceId: project.workspaceId,
+            changes: auditChanges,
+          });
+        }
+        return project;
       });
-      if (appendText != null) {
-        auditChanges.push({ field: 'descriptionAppended', oldValue: null, newValue: appendText });
-      }
-
-      if (auditChanges.length > 0) {
-        recordAuditEvent(context.prisma, {
-          entityType: 'PROJECT',
-          entityId: project.id,
-          action: 'UPDATED',
-          actorType: 'USER',
-          actorId: context.userId,
-          workspaceId: project.workspaceId,
-          changes: auditChanges,
-        });
-      }
-
-      return project;
     },
     archiveProject: async (_parent, args, context) => {
       await requireProjectAccess(context.prisma, args.id, context.userId);

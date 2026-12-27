@@ -37,6 +37,7 @@ function createMockContext() {
         create: vi.fn(),
         update: vi.fn(),
       },
+      auditEvent: { create: vi.fn() },
       task: {
         findMany: vi.fn(),
       },
@@ -206,6 +207,7 @@ describe('project resolvers', () => {
       const tx = withChangeFeed({
         $queryRaw: vi.fn().mockResolvedValue([{ updatedAt: new Date(5) }]),
         $executeRaw: vi.fn().mockResolvedValue(1),
+        auditEvent: { create: vi.fn() },
         project: { update: vi.fn(), findUniqueOrThrow: vi.fn().mockResolvedValue(appended) },
       });
       Object.assign(ctx.prisma, {
@@ -221,6 +223,43 @@ describe('project resolvers', () => {
       expect(tx.project.update).not.toHaveBeenCalled();
       expect(result).toEqual(appended);
       expect(ctx.pubsub.publish).toHaveBeenCalledWith('projectChanged', appended);
+    });
+
+    it('records checklist activity inside the transaction before publishing the project', async () => {
+      const ctx = createMockContext();
+      const before = { id: '1', workspaceId: 'ws1', workspace: WORKSPACE, doneWhen: [] };
+      const doneWhen = [{ text: 'Pilot complete', met: true }];
+      const after = { ...before, doneWhen };
+      ctx.prisma.project.findUnique.mockResolvedValue(before);
+      const tx = withChangeFeed({
+        $queryRaw: vi.fn().mockResolvedValue([{ updatedAt: new Date(5) }]),
+        project: {
+          findUniqueOrThrow: vi.fn().mockResolvedValue(before),
+          update: vi.fn().mockResolvedValue(after),
+        },
+        auditEvent: { create: vi.fn() },
+      });
+      let visibleToSubscribers = false;
+      Object.assign(ctx.prisma, {
+        $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => {
+          const result = await work(tx);
+          visibleToSubscribers = tx.auditEvent.create.mock.calls.length === 1;
+          return result;
+        }),
+      });
+      ctx.pubsub.publish.mockImplementation(() => expect(visibleToSubscribers).toBe(true));
+
+      await projectResolvers.Mutation.updateProject(
+        {} as never,
+        { id: '1', input: { doneWhen } },
+        ctx as never,
+      );
+      expect(tx.auditEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          changes: [{ field: 'doneWhen', oldValue: '[]', newValue: JSON.stringify(doneWhen) }],
+        }),
+      });
+      expect(ctx.pubsub.publish).toHaveBeenCalledWith('projectChanged', after);
     });
 
     it('updateProject refuses a stale ifUpdatedAt with CONFLICT', async () => {
