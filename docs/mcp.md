@@ -23,7 +23,7 @@ Agent A calls `get_project({id})`, measures its local file with `wc -c < design.
 
 The tool takes every [accepted type](api.md#attachment-types): PNG, JPEG, GIF and WebP images and PDFs up to 10 MiB, and text files (`.txt`, `.log`, `.md`, `.csv`, `.json`) up to 2 MiB. Orca takes the type from the filename's extension and returns it in `requiredHeaders`; a `mimeType` argument is ignored.
 
-Use the returned uploadUrl privately as UPLOAD_URL and follow requiredHeaders. Only the PUT and optional original download require separate outbound HTTP from the agent environment. The PUT goes to Tigris or the local Orca API. MCP-only clients can discover and read files up to 5 MiB over their existing connection.
+Use the returned uploadUrl privately as UPLOAD_URL and follow requiredHeaders. Only the PUT and optional original download require separate outbound HTTP from the agent environment. The PUT goes to the Orca API, which stages the file in its configured storage. MCP-only clients can discover and read files up to 5 MiB over their existing connection.
 
 ```sh
 curl --fail-with-body --request PUT --header "Content-Type: image/png" --upload-file ./design.png "$UPLOAD_URL"

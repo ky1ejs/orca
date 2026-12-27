@@ -87,7 +87,8 @@ export function createAttachmentHandler(prisma: PrismaClient) {
       const pending = await prisma.attachmentUpload.findUnique({
         where: { id, userId: signed, attachmentId: null, expiresAt: { gt: new Date() } },
       });
-      if (!pending || storage?.kind !== 'filesystem') return textResponse(403, 'Upload expired');
+      if (!pending) return textResponse(403, 'Upload expired');
+      if (!storage) return textResponse(503, 'Attachment storage is not configured');
       if (
         request.headers.get('content-type') !== pending.mimeType ||
         Number(request.headers.get('content-length')) !== pending.byteSize
@@ -95,7 +96,13 @@ export function createAttachmentHandler(prisma: PrismaClient) {
         return textResponse(400, 'Incorrect headers');
       const body = await request.blob();
       if (body.size !== pending.byteSize) return textResponse(400, 'Incorrect size');
-      await storage.put(stageKey(id), body, pending.mimeType);
+      try {
+        await storage.put(stageKey(id), body, pending.mimeType);
+      } catch {
+        // Storage errors can include private URLs. Keep them out of replies and logs.
+        console.error('Attachment staging write failed');
+        return textResponse(502, 'Attachment storage error');
+      }
       return textResponse(200, 'OK');
     }
     if (request.method !== 'GET') return textResponse(405, 'Method not allowed');

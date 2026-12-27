@@ -1,6 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAttachmentHandler } from './route.js';
-import { setAttachmentStorage, type AttachmentStorage } from './storage.js';
+import { createS3Storage, setAttachmentStorage, type AttachmentStorage } from './storage.js';
+import { prepare, signedUrl, stageKey, staged } from './signed.js';
+import type { ServerContext } from '../context.js';
 import { signJwt } from '../auth/jwt.js';
 
 const ATTACHMENT = {
@@ -155,4 +157,147 @@ it('limits comment and answer images to workspace members', async () => {
   expect((await download(prisma)).status).toBe(200);
   prisma.workspaceMembership.findUnique.mockResolvedValue(null);
   expect((await download(prisma)).status).toBe(404);
+});
+
+describe('PUT /attachments/:id', () => {
+  const actor = 'user1';
+  const bytes = new TextEncoder().encode('upload me');
+  const mimeType = 'text/plain';
+  const input = {
+    targetType: 'TASK',
+    targetId: 'task1',
+    filename: 'note.txt',
+    byteSize: bytes.length,
+  };
+
+  function put(url: string, body = bytes, type = mimeType, size = bytes.length) {
+    return new Request(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': type, 'Content-Length': String(size) },
+      body,
+    });
+  }
+
+  it('prepares an API URL with S3 and finalizes the bytes sent to it', async () => {
+    vi.stubEnv('PUBLIC_URL', 'https://orca.test/');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const objects = new Map<string, Blob>();
+      const presign = vi.fn(() => 'https://bucket.invalid/staged');
+      setAttachmentStorage(
+        createS3Storage({
+          presign,
+          write: vi.fn(async (key, data) => {
+            objects.set(key, data);
+          }),
+          file: vi.fn(),
+          delete: vi.fn(),
+        }),
+      );
+      const upload = { ...input, mimeType, attachmentId: null };
+      const create = vi.fn();
+      const update = vi.fn();
+      const prisma = {
+        $transaction: vi.fn(),
+        attachmentUpload: {
+          create,
+          update,
+          findUnique: vi.fn().mockResolvedValue(upload),
+          findMany: vi.fn(),
+        },
+        attachmentGarbage: { create: vi.fn(), delete: vi.fn() },
+        workspaceMembership: { findUniqueOrThrow: vi.fn() },
+      };
+      const context = { userId: actor, prisma } as unknown as ServerContext;
+      const ticket = await prepare(context, input, 'ws1');
+      expect(new URL(ticket.uploadUrl).origin).toBe('https://orca.test');
+      expect(presign).not.toHaveBeenCalled();
+      expect(create).toHaveBeenCalledWith({
+        data: {
+          ...input,
+          id: ticket.uploadId,
+          userId: actor,
+          workspaceId: 'ws1',
+          mimeType,
+          expiresAt: ticket.expiresAt,
+        },
+      });
+
+      const response = await createAttachmentHandler(context.prisma)(
+        put(ticket.uploadUrl),
+        '/attachments/' + ticket.uploadId,
+      );
+      expect(response.status).toBe(200);
+      const stage = stageKey(ticket.uploadId);
+      const object = objects.get(stage)!;
+      expect(new Uint8Array(await object.arrayBuffer())).toEqual(bytes);
+
+      prisma.attachmentUpload.findMany.mockResolvedValue([{ ...upload, id: ticket.uploadId }]);
+      fetchSpy.mockResolvedValueOnce(
+        new Response(object, {
+          headers: { 'Content-Type': mimeType, 'Content-Length': String(bytes.length) },
+        }),
+      );
+      const [saved] = await staged(
+        context,
+        'ws1',
+        'TASK',
+        input.targetId,
+        [ticket.uploadId],
+        async (rows, consume) => {
+          await consume(context.prisma);
+          return rows;
+        },
+      );
+      expect(presign).toHaveBeenCalledWith(stage, { method: 'GET', expiresIn: 60 });
+      expect(new Uint8Array(await objects.get(saved.storageKey)!.arrayBuffer())).toEqual(bytes);
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { attachmentId: saved.id } }),
+      );
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
+    ['bad signature', 403, 'Invalid upload URL'],
+    ['expired ticket', 403, 'Upload expired'],
+    ['wrong type', 400, 'Incorrect headers'],
+    ['wrong length', 400, 'Incorrect headers'],
+    ['wrong body size', 400, 'Incorrect size'],
+    ['failed save', 502, 'Attachment storage error'],
+  ])('rejects a %s with CORS and a safe response', async (reason, status, message) => {
+    const id = 'upload1';
+    const url = await signedUrl('PUT', id, actor);
+    const findUnique = vi
+      .fn()
+      .mockResolvedValue(reason === 'expired ticket' ? null : { ...input, mimeType });
+    const write = vi.fn().mockRejectedValue(new Error('private https://bucket.invalid'));
+    setAttachmentStorage(createS3Storage({ write, file: vi.fn(), delete: vi.fn() }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const request = put(
+        reason === 'bad signature' ? url.replace(/signature=.*/, 'signature=invalid') : url,
+        reason === 'wrong body size' ? bytes.slice(1) : bytes,
+        reason === 'wrong type' ? 'image/png' : mimeType,
+        reason === 'wrong length' ? bytes.length + 1 : bytes.length,
+      );
+      const res = await createAttachmentHandler({ attachmentUpload: { findUnique } } as never)(
+        request,
+        '/attachments/' + id,
+      );
+      expect(res.status).toBe(status);
+      expect(res.headers.get('access-control-allow-origin')).toBe('*');
+      expect(await res.text()).toBe(message);
+      expect(write).toHaveBeenCalledTimes(reason === 'failed save' ? 1 : 0);
+      if (reason !== 'bad signature') {
+        expect(findUnique).toHaveBeenCalledWith({
+          where: { id, userId: actor, attachmentId: null, expiresAt: { gt: expect.any(Date) } },
+        });
+      }
+    } finally {
+      error.mockRestore();
+    }
+  });
 });
