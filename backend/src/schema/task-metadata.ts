@@ -3,9 +3,8 @@ import type { MetadataEntryInput } from '../__generated__/graphql.js';
 import { invalidInput } from './errors.js';
 
 /**
- * A task's metadata: a JSON object of string values that clients, such as an
- * agent loop, keep on the task (an owner, a review round). updateTask merges
- * it key by key, so two clients setting different keys don't undo each other.
+ * Task and project metadata is a JSON object of client-defined string values.
+ * Updates merge by key so two clients setting different keys keep both changes.
  */
 export type TaskMetadata = Record<string, string>;
 
@@ -16,8 +15,8 @@ const KEY_PATTERN = /^[A-Za-z0-9_.:-]{1,100}$/;
 type AuditChange = { field: string; oldValue: string | null; newValue: string | null };
 
 /** The stored metadata. Only string values are kept, whatever the column holds. */
-export function readMetadata(task: Pick<Task, 'metadata'>): TaskMetadata {
-  const value = task.metadata;
+export function readMetadata(item: { metadata: Prisma.JsonValue }): TaskMetadata {
+  const value = item.metadata;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return Object.fromEntries(
     Object.entries(value).filter(
@@ -27,10 +26,10 @@ export function readMetadata(task: Pick<Task, 'metadata'>): TaskMetadata {
 }
 
 /** The metadata as GraphQL entries, by key. */
-export function metadataEntries(
-  task: Pick<Task, 'metadata'>,
-): Array<{ key: string; value: string }> {
-  return Object.entries(readMetadata(task))
+export function metadataEntries(item: {
+  metadata: Prisma.JsonValue;
+}): Array<{ key: string; value: string }> {
+  return Object.entries(readMetadata(item))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => ({ key, value }));
 }
@@ -65,19 +64,16 @@ function formatMetadataChange(key: string, value: string): string {
   return `${key}=${value}`;
 }
 
-/**
- * Merges `entries` into the task's metadata and returns the task and one
- * audit change per key that changed. Call it under lockForUpdate, so no other
- * merge lands between the read and the write.
- */
-export async function mergeTaskMetadata(
-  tx: Prisma.TransactionClient,
-  taskId: string,
-  entries: Array<{ key: string; value: string | null }>,
-): Promise<{ task: Task; changes: AuditChange[] }> {
-  const current = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
+type CheckedEntries = ReturnType<typeof checkMetadataInput>;
+
+/** Merge checked entries and produce one audit change per key that changed. */
+export function mergeMetadata(
+  current: TaskMetadata,
+  entries: CheckedEntries,
+  subject: 'task' | 'project',
+): { metadata: TaskMetadata; changes: AuditChange[] } {
   // A Map, so a key such as "constructor" never reads a property every object has.
-  const metadata = new Map(Object.entries(readMetadata(current)));
+  const metadata = new Map(Object.entries(current));
   const changes: AuditChange[] = [];
   for (const { key, value } of entries) {
     const old = metadata.get(key) ?? null;
@@ -90,13 +86,24 @@ export async function mergeTaskMetadata(
       newValue: value === null ? null : formatMetadataChange(key, value),
     });
   }
-  if (changes.length === 0) return { task: current, changes };
-  if (metadata.size > MAX_KEYS) {
-    throw invalidInput(`A task can have at most ${MAX_KEYS} metadata keys`);
+  if (changes.length > 0 && metadata.size > MAX_KEYS) {
+    throw invalidInput(`A ${subject} can have at most ${MAX_KEYS} metadata keys`);
   }
+  return { metadata: Object.fromEntries(metadata), changes };
+}
+
+/** Call under lockForUpdate so the task stays current through the write. */
+export async function mergeTaskMetadata(
+  tx: Prisma.TransactionClient,
+  taskId: string,
+  entries: CheckedEntries,
+): Promise<{ task: Task; changes: AuditChange[] }> {
+  const current = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
+  const { metadata, changes } = mergeMetadata(readMetadata(current), entries, 'task');
+  if (changes.length === 0) return { task: current, changes };
   const task = await tx.task.update({
     where: { id: taskId },
-    data: { metadata: Object.fromEntries(metadata) },
+    data: { metadata },
   });
   return { task, changes };
 }
