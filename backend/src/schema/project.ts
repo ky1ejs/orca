@@ -1,3 +1,4 @@
+import { toUSVString } from 'node:util';
 import { reference } from '../attachments/signed.js';
 import { withKind } from './task-attachment.js';
 import { GraphQLError } from 'graphql';
@@ -224,7 +225,12 @@ export const projectResolvers = {
             actorType: 'USER',
             actorId: context.userId,
             workspaceId: project.workspaceId,
-            changes: auditChanges,
+            // The PostgreSQL adapter replaces lone surrogates in legacy text columns.
+            // Make the audit JSON match the text the adapter stores.
+            changes: auditChanges.map(({ newValue, ...change }) => ({
+              ...change,
+              newValue: newValue === null ? null : toUSVString(newValue),
+            })),
           });
         }
         return project;

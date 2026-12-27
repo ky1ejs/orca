@@ -674,6 +674,52 @@ describe('server integration', () => {
     }
   });
 
+  it('preserves legacy project text edits when recording activity', async () => {
+    const { body: created } = await gql(
+      `mutation Create($input: CreateProjectInput!) { createProject(input: $input) { id } }`,
+      authToken,
+      { variables: { input: { name: 'Legacy project text', workspaceId } } },
+    );
+    expect(created.errors).toBeUndefined();
+    const { id } = (created.data as { createProject: { id: string } }).createProject;
+    const update = (input: Record<string, string>) =>
+      gql(
+        `mutation Update($id: ID!, $input: UpdateProjectInput!) {
+          updateProject(id: $id, input: $input) { description }
+        }`,
+        authToken,
+        { variables: { id, input } },
+      );
+    const { body: replaced } = await update({ description: 'First line \uD800' });
+    expect(replaced).toMatchObject({ data: { updateProject: { description: 'First line �' } } });
+    const { body: appended } = await update({ descriptionAppend: 'Second line \uDC00' });
+    expect(appended).toMatchObject({
+      data: { updateProject: { description: 'First line �\nSecond line �' } },
+    });
+
+    const { body: activity } = await gql(
+      `query Project($id: ID!) {
+        project(id: $id) { activity { edges { node { changes { field oldValue newValue } } } } }
+      }`,
+      authToken,
+      { variables: { id } },
+    );
+    const project = (
+      activity.data as {
+        project: { activity: { edges: Array<{ node: { changes: unknown[] } }> } };
+      }
+    ).project;
+    expect(project.activity.edges.flatMap(({ node }) => node.changes)).toEqual(
+      expect.arrayContaining([
+        { field: 'description', oldValue: null, newValue: 'First line �' },
+        { field: 'descriptionAppended', oldValue: null, newValue: 'Second line �' },
+      ]),
+    );
+    await gql(`mutation Archive($id: ID!) { archiveProject(id: $id) { id } }`, authToken, {
+      variables: { id },
+    });
+  });
+
   it('creates and deletes a workspace', async () => {
     const createRes = await gql(
       `mutation CreateWorkspace($input: CreateWorkspaceInput!) {
