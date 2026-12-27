@@ -396,7 +396,7 @@ function OpenDecisionActions({
         aria-label="Your answer"
         placeholder={hasOptions ? 'Add a note, or say why none of the options fits' : 'Your answer'}
         rows={3}
-        className="w-full px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
+        className="w-full px-3 py-2 bg-surface-raised border border-edge-control rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
       />
       <AttachmentPicker picker={picker} disabled={busy} />
       {hint && <p className="mt-1 text-body-sm text-fg-muted">{hint}</p>}

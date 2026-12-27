@@ -91,7 +91,7 @@ export function RegisterScreen({ onRegister, onBack }: RegisterScreenProps) {
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded border border-edge-subtle bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-subtle focus:outline-none focus:ring-1 focus:ring-edge-subtle"
+              className="w-full rounded border border-edge-control bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-control focus:outline-none focus:ring-1 focus:ring-edge-subtle"
               placeholder="Your name"
             />
           </div>
@@ -105,7 +105,7 @@ export function RegisterScreen({ onRegister, onBack }: RegisterScreenProps) {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded border border-edge-subtle bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-subtle focus:outline-none focus:ring-1 focus:ring-edge-subtle"
+              className="w-full rounded border border-edge-control bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-control focus:outline-none focus:ring-1 focus:ring-edge-subtle"
               placeholder="you@example.com"
             />
           </div>
@@ -123,7 +123,7 @@ export function RegisterScreen({ onRegister, onBack }: RegisterScreenProps) {
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded border border-edge-subtle bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-subtle focus:outline-none focus:ring-1 focus:ring-edge-subtle"
+              className="w-full rounded border border-edge-control bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-control focus:outline-none focus:ring-1 focus:ring-edge-subtle"
               placeholder="Min. 8 characters"
             />
           </div>
@@ -140,7 +140,7 @@ export function RegisterScreen({ onRegister, onBack }: RegisterScreenProps) {
               required
               value={inviteCode}
               onChange={(e) => setInviteCode(e.target.value)}
-              className="w-full rounded border border-edge-subtle bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-subtle focus:outline-none focus:ring-1 focus:ring-edge-subtle"
+              className="w-full rounded border border-edge-control bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-control focus:outline-none focus:ring-1 focus:ring-edge-subtle"
               placeholder="Enter your invite code"
             />
           </div>

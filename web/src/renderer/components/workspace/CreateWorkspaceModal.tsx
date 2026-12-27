@@ -81,7 +81,7 @@ export function CreateWorkspaceModal({ onClose }: CreateWorkspaceModalProps) {
           type="text"
           value={name}
           onChange={(e) => handleNameChange(e.target.value)}
-          className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle mb-3"
+          className="w-full px-3 py-2 bg-surface-inset border border-edge-control rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-control mb-3"
           placeholder="My Workspace"
           autoFocus
         />
@@ -94,7 +94,7 @@ export function CreateWorkspaceModal({ onClose }: CreateWorkspaceModalProps) {
             setSlugTouched(true);
             setSlug(e.target.value);
           }}
-          className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle mb-4"
+          className="w-full px-3 py-2 bg-surface-inset border border-edge-control rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-control mb-4"
           placeholder="my-workspace"
         />
 

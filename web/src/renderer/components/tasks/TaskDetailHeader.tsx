@@ -80,7 +80,7 @@ export const TaskDetailHeader = memo(function TaskDetailHeader({
               cancel();
             }
           }}
-          className="block w-full text-heading-xl font-semibold tracking-tight text-fg bg-surface-inset border border-edge-subtle rounded-md px-2 py-1 -mx-2 focus:outline-none focus:border-accent"
+          className="block w-full text-heading-xl font-semibold tracking-tight text-fg bg-surface-inset border border-edge-control rounded-md px-2 py-1 -mx-2 focus:outline-none focus:border-accent"
         />
       ) : (
         <h1

@@ -202,7 +202,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
                     setIsEditingDir(false);
                   }
                 }}
-                className="w-full px-2 py-1.5 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm font-mono focus:outline-none focus:border-accent"
+                className="w-full px-2 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm font-mono focus:outline-none focus:border-accent"
                 autoFocus
               />
               <div className="flex gap-2">

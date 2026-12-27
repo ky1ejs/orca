@@ -110,7 +110,7 @@ export const PullRequestList = memo(function PullRequestList({
                 if (e.key === 'Escape') handleCancel();
               }}
               placeholder="https://github.com/owner/repo/pull/123"
-              className="flex-1 px-3 py-1.5 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm placeholder-fg-faint focus:outline-none focus:border-accent"
+              className="flex-1 px-3 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm placeholder-fg-faint focus:outline-none focus:border-accent"
               autoFocus
             />
             <button

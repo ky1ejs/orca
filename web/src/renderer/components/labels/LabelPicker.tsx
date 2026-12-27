@@ -26,7 +26,7 @@ export function LabelPicker({ workspaceId, selectedLabelIds, onChange }: LabelPi
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
-        className="px-2 py-0.5 text-xs text-fg-muted hover:text-fg hover:bg-surface-hover border border-edge-subtle rounded transition-colors focus:outline-none focus:ring-1 focus:ring-edge"
+        className="px-2 py-0.5 text-xs text-fg-muted hover:text-fg hover:bg-surface-hover border border-edge-control rounded transition-colors focus:outline-none focus:ring-1 focus:ring-edge"
         data-testid="label-picker-toggle"
       >
         + Label

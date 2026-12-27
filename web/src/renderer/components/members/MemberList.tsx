@@ -210,13 +210,13 @@ export function MemberList() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email address"
-            className="flex-1 min-w-0 max-md:basis-full bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
+            className="flex-1 min-w-0 max-md:basis-full bg-surface-inset border border-edge-control rounded px-3 py-1.5 text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-control"
             required
           />
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as WorkspaceRole)}
-            className="bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-label-md text-fg focus:outline-none focus:border-edge-subtle"
+            className="bg-surface-inset border border-edge-control rounded px-3 py-1.5 text-label-md text-fg focus:outline-none focus:border-edge-control"
           >
             <option value="MEMBER">Member</option>
             <option value="OWNER">Owner</option>
@@ -256,7 +256,7 @@ export function MemberList() {
                       )
                     }
                     disabled={isLastOwner}
-                    className="bg-surface-inset border border-edge-subtle rounded px-2 py-1 text-label-sm text-fg disabled:opacity-50"
+                    className="bg-surface-inset border border-edge-control rounded px-2 py-1 text-label-sm text-fg disabled:opacity-50"
                   >
                     <option value="OWNER">Owner</option>
                     <option value="MEMBER">Member</option>

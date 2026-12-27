@@ -112,7 +112,7 @@ export function CommentsSectionContent({
         aria-label="New comment"
         placeholder="Add a comment"
         rows={3}
-        className="w-full px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
+        className="w-full px-3 py-2 bg-surface-raised border border-edge-control rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
       />
       <AttachmentPicker picker={picker} disabled={busy} />
       {error && (

@@ -44,7 +44,7 @@ export function TerminalSettings() {
           value={fontInput}
           onChange={(e) => setFontInput(e.target.value)}
           placeholder="monospace"
-          className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
+          className="w-full px-3 py-2 bg-surface-inset border border-edge-control rounded text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-control"
         />
         <datalist id="system-fonts">
           {systemFonts.map((font) => (
