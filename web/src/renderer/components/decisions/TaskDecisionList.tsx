@@ -65,7 +65,9 @@ export function BlockingDecisionList({
             </span>
             <div className="flex-1" />
             {decision.status === DecisionStatus.Open && (
-              <span className="text-label-sm text-fg-faint flex-shrink-0">
+              <span
+                className={`text-label-sm text-fg-faint ${target === 'project' ? 'min-w-0 max-w-[45%] truncate' : 'flex-shrink-0'}`}
+              >
                 {decision.decider.name} decides
               </span>
             )}

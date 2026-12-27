@@ -107,7 +107,12 @@ function respond(operation: Operation): Source<unknown> {
           completedAt: null,
           attachments: [],
           tasks: [],
-          blockingDecisions: [syncEngine],
+          blockingDecisions: [
+            {
+              ...syncEngine,
+              decider: { ...syncEngine.decider, name: 'Alexandriamaximilian'.repeat(4) },
+            },
+          ],
         },
       });
     case 'ProjectActivity':

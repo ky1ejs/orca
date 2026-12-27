@@ -209,7 +209,7 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
       <BlockingDecisionList
         decisions={project.blockingDecisions
           .filter(({ blockedProjects }) => blockedProjects.some(({ id }) => id === projectId))
-          .toSorted((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN'))}
+          .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN'))}
         target="project"
       />
 

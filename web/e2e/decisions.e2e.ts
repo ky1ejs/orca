@@ -142,6 +142,9 @@ for (const theme of ['light', 'dark'] as const) {
       page,
     }, info) => {
       await page.setViewportSize({ width, height: 900 });
+      await page.addInitScript(() =>
+        Object.defineProperty(Array.prototype, 'toSorted', { value: undefined }),
+      );
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(`${PAGE}#/orca/decisions/ORCA-D1`);
       const project = page.getByRole('button', { name: 'Project Mail client' });
@@ -154,6 +157,9 @@ for (const theme of ['light', 'dark'] as const) {
       const decisions = page.getByTestId('project-decisions');
       const decision = decisions.getByRole('button', { name: /Which sync engine/ });
       await expect(decision).toBeVisible();
+      expect(await decision.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(
+        true,
+      );
       expect(
         await decision
           .getByText('Which sync engine should the mail client use?')
