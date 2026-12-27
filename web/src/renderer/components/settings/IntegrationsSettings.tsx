@@ -226,7 +226,7 @@ function GitHubConnectionSection({
                 {oauthUrlData?.githubOAuthUrl && (
                   <button
                     onClick={handleUseExisting}
-                    className="px-4 py-2 text-label-md text-fg-muted border border-edge-subtle hover:bg-surface-raised rounded transition-colors"
+                    className="px-4 py-2 text-label-md text-fg-muted border border-edge-control hover:bg-surface-raised rounded transition-colors"
                   >
                     Use existing installation
                   </button>

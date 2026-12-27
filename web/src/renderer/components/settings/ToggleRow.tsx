@@ -21,7 +21,7 @@ export function ToggleRow({
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors ${
-          checked ? 'bg-accent' : 'bg-surface-raised border border-edge-subtle'
+          checked ? 'bg-accent' : 'bg-surface-raised border border-edge-control'
         }`}
       >
         <span
