@@ -13,6 +13,7 @@ import {
 import {
   CREATE_TASK_SELECTION,
   FULL_UPDATE_TASK_SELECTION,
+  metadataInput,
   type UpdatedItem,
   presentUpdate,
   updateTaskSelection,
@@ -227,12 +228,7 @@ export function registerTaskTools(server: McpServer, deps: McpToolsDeps): void {
         parentId,
         descriptionAppend,
         ifUpdatedAt,
-        metadata: metadata
-          ? Object.entries(metadata).map(([key, value]) => ({
-              key,
-              value: value === null ? null : String(value),
-            }))
-          : undefined,
+        metadata: metadataInput(metadata),
       };
       const selection = full ? FULL_UPDATE_TASK_SELECTION : updateTaskSelection(input);
       const mutation = `

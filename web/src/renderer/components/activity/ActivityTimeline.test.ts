@@ -11,6 +11,16 @@ describe('describeChange', () => {
     );
   });
 
+  it('describes edits to a project’s Done when checks', () => {
+    expect(
+      describeChange({
+        field: 'doneWhen',
+        oldValue: '[]',
+        newValue: '[{"text":"Pilot complete","met":true}]',
+      }),
+    ).toBe('updated Done when checks');
+  });
+
   it('describes a project marked done and reopened', () => {
     expect(describeChange({ field: 'done', oldValue: 'false', newValue: 'true' })).toBe(
       'marked this done',

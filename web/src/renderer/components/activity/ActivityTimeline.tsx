@@ -68,6 +68,8 @@ export function describeChange(change: {
       return `added sub-task ${change.newValue}`;
     case 'subTaskRemoved':
       return `removed sub-task ${change.oldValue}`;
+    case 'doneWhen':
+      return 'updated Done when checks';
     case 'done':
       return change.newValue === 'true' ? 'marked this done' : 'reopened this';
     case 'defaultDirectory':

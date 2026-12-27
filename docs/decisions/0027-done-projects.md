@@ -2,6 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Status:** accepted
+- **Updated by:** [0029](0029-project-goals.md)
 
 ## Context
 

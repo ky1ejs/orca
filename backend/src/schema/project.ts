@@ -1,8 +1,10 @@
 import { reference } from '../attachments/signed.js';
 import { withKind } from './task-attachment.js';
 import { GraphQLError } from 'graphql';
+import { z } from 'zod';
 import type { Project, Prisma } from '../__generated__/prisma/client.js';
 import type {
+  ProjectCheckInput,
   ProjectResolvers,
   QueryResolvers,
   MutationResolvers,
@@ -20,6 +22,22 @@ import {
 import { recordAuditEvent } from '../audit/record-event.js';
 import { diffFields } from '../audit/diff.js';
 import { appendDescription, descriptionAppendText, lockForUpdate } from './guarded-update.js';
+import {
+  checkMetadataInput,
+  mergeMetadata,
+  metadataEntries,
+  readMetadata,
+} from './task-metadata.js';
+import { invalidInput } from './errors.js';
+
+const projectChecks = z.array(z.object({ text: z.string(), met: z.boolean() }));
+
+function checkDoneWhen(input: ProjectCheckInput[]): ProjectCheckInput[] {
+  if (input.some(({ text }) => !text.trim() || text.includes('\0'))) {
+    throw invalidInput('Done when checks must have non-blank text without NUL characters');
+  }
+  return input;
+}
 
 async function validateInitiativeBelongsToWorkspace(
   prisma: PrismaClient,
@@ -55,6 +73,11 @@ export const projectResolvers = {
         );
       }
 
+      const doneWhen = args.input.doneWhen && checkDoneWhen(args.input.doneWhen);
+      const metadata =
+        args.input.metadata &&
+        mergeMetadata({}, checkMetadataInput(args.input.metadata), 'project').metadata;
+
       const project = await writeChange(context, 'projectChanged', (tx) =>
         tx.project.create({
           data: {
@@ -63,6 +86,8 @@ export const projectResolvers = {
             defaultDirectory: args.input.defaultDirectory ?? null,
             workspaceId: args.input.workspaceId,
             initiativeId: args.input.initiativeId ?? null,
+            ...(doneWhen && { doneWhen }),
+            ...(metadata && { metadata }),
           },
         }),
       );
@@ -83,6 +108,8 @@ export const projectResolvers = {
         context.userId,
       );
       const appendText = descriptionAppendText(args.input);
+      const doneWhen = args.input.doneWhen && checkDoneWhen(args.input.doneWhen);
+      const metadata = args.input.metadata && checkMetadataInput(args.input.metadata);
       const data: Prisma.ProjectUncheckedUpdateInput = {};
       if (args.input.name != null) data.name = args.input.name;
       if (args.input.description !== undefined) data.description = args.input.description;
@@ -149,12 +176,33 @@ export const projectResolvers = {
         );
       }
 
-      // ifUpdatedAt and descriptionAppend lock the row so nothing lands
-      // between the check and the write.
-      const guarded = args.input.ifUpdatedAt != null || appendText != null;
+      // Compare and merge against the stored state while holding the row lock.
+      const guarded =
+        args.input.ifUpdatedAt != null ||
+        appendText != null ||
+        doneWhen != null ||
+        metadata != null;
       const project = await writeChange(context, 'projectChanged', async (tx) => {
         if (!guarded) return tx.project.update({ where: { id: args.id }, data });
         await lockForUpdate(tx, 'Project', args.id, args.input.ifUpdatedAt);
+        if (doneWhen || metadata) {
+          const current = await tx.project.findUniqueOrThrow({ where: { id: args.id } });
+          if (doneWhen) {
+            const oldValue = JSON.stringify(projectChecks.parse(current.doneWhen));
+            const newValue = JSON.stringify(projectChecks.parse(doneWhen));
+            if (oldValue !== newValue) {
+              data.doneWhen = doneWhen;
+              auditChanges.push({ field: 'doneWhen', oldValue, newValue });
+            }
+          }
+          if (metadata) {
+            const merged = mergeMetadata(readMetadata(current), metadata, 'project');
+            if (merged.changes.length > 0) {
+              data.metadata = merged.metadata;
+              auditChanges.push(...merged.changes);
+            }
+          }
+        }
         if (Object.keys(data).length > 0) {
           await tx.project.update({ where: { id: args.id }, data });
         }
@@ -216,6 +264,8 @@ export const projectResolvers = {
     },
   } satisfies Pick<SubscriptionResolvers, 'projectChanged'>,
   Project: {
+    doneWhen: (parent) => projectChecks.parse(parent.doneWhen),
+    metadata: (parent) => metadataEntries(parent),
     attachments: async (parent, _, context) =>
       (await context.loaders.attachmentsByProjectId.load(parent.id)).map((row) =>
         withKind({ ...row, reference: reference(row.id) }),

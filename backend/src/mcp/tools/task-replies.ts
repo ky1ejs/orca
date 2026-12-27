@@ -6,6 +6,20 @@
 
 import { flagExternalTasks } from './helpers.js';
 
+const PROJECT_CHECK_SELECTION = 'doneWhen { text met }';
+const METADATA_SELECTION = 'metadata { key value }';
+export const PROJECT_GOAL_SELECTION = `${PROJECT_CHECK_SELECTION} ${METADATA_SELECTION}`;
+
+export function metadataInput(metadata?: Record<string, string | number | null>) {
+  return (
+    metadata &&
+    Object.entries(metadata).map(([key, value]) => ({
+      key,
+      value: value === null ? null : String(value),
+    }))
+  );
+}
+
 /**
  * The parts of a task `get_task` can return, by name, with the GraphQL
  * selection each one reads. `id`, `displayId`, `isExternal` and `updatedAt`
@@ -30,7 +44,7 @@ const TASK_FIELDS = {
   parent: 'parent { id displayId title status isExternal }',
   subTasks: 'subTasks { id displayId title status isExternal }',
   attachments: 'attachments { id filename mimeType byteSize }',
-  metadata: 'metadata { key value }',
+  metadata: METADATA_SELECTION,
   createdAt: 'createdAt',
 } as const;
 
@@ -87,7 +101,7 @@ const UPDATE_TASK_PARTS: ReplyParts = {
   assigneeId: 'assignee { id name }',
   labelIds: 'labels { id name }',
   parentId: 'parentId',
-  metadata: 'metadata { key value }',
+  metadata: METADATA_SELECTION,
 };
 
 /** What `create_task` returns: the new task with its description as `descriptionLength`. */
@@ -110,10 +124,11 @@ const UPDATE_PROJECT_PARTS: ReplyParts = {
   defaultDirectory: 'defaultDirectory',
   initiativeId: 'initiativeId',
   done: 'completedAt',
+  doneWhen: PROJECT_CHECK_SELECTION,
+  metadata: METADATA_SELECTION,
 };
 
-export const FULL_UPDATE_PROJECT_SELECTION =
-  'id name description defaultDirectory initiativeId completedAt updatedAt';
+export const FULL_UPDATE_PROJECT_SELECTION = `id name description defaultDirectory initiativeId completedAt updatedAt ${PROJECT_GOAL_SELECTION}`;
 
 const UPDATE_INITIATIVE_PARTS: ReplyParts = {
   name: 'name',

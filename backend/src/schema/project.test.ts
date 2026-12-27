@@ -16,7 +16,7 @@ const MEMBERSHIP = {
   id: 'mem1',
   workspaceId: 'ws1',
   userId: 'user1',
-  role: 'OWNER' as const,
+  role: 'MEMBER' as const,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
