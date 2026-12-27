@@ -106,11 +106,9 @@ describe('S3 attachment storage', () => {
   });
 });
 
-it('presigns temporary PUTs and rejects mismatched object headers before buffering', async () => {
+it('rejects mismatched staging object headers before buffering', async () => {
   const presign = vi.fn(() => 'https://bucket.invalid/pending/id');
   const adapter = createS3Storage({ presign, write: vi.fn(), file: vi.fn(), delete: vi.fn() });
-  expect(adapter.signPut?.('pending/id', 600)).toBe('https://bucket.invalid/pending/id');
-  expect(presign).toHaveBeenCalledWith('pending/id', { method: 'PUT', expiresIn: 600 });
   const request = vi.spyOn(globalThis, 'fetch');
   try {
     for (const [type, length] of [

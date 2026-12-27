@@ -57,8 +57,7 @@ export async function prepare(
   input: Pick<AttachmentUpload, 'targetType' | 'targetId' | 'filename' | 'byteSize'>,
   workspaceId: string,
 ) {
-  const storage = getAttachmentStorage();
-  if (!storage) throw invalidInput('Storage unavailable');
+  if (!getAttachmentStorage()) throw invalidInput('Storage unavailable');
   const { filename, byteSize } = input;
   if (!filename.trim() || filename.length > 255 || /[\\/\p{Cc}]/u.test(filename))
     throw invalidInput('Give the file a name of up to 255 characters, with no path');
@@ -71,8 +70,7 @@ export async function prepare(
   const { mimeType } = type;
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ttl * 1000);
-  const uploadUrl =
-    storage.signPut?.(stageKey(id), ttl) ?? (await signedUrl('PUT', id, context.userId));
+  const uploadUrl = await signedUrl('PUT', id, context.userId);
   // Keep the stage scheduled even on success. The PUT can be replayed
   // until expiry, and a slow PUT may still be finishing then.
   await context.prisma.$transaction([

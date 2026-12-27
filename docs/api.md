@@ -122,13 +122,9 @@ Apply the Prisma migration with `bunx prisma migrate deploy` from backend, regen
 
 Set `PUBLIC_URL` to the externally reachable API origin and configure `JWT_SECRET`. Local development uses `ATTACHMENT_STORAGE_DIR=./.attachments` and defaults to localhost on PORT (4000). Production uses a private Tigris bucket with BUCKET_NAME, AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and optionally AWS_REGION. Grant the backend read, write and delete access to pending/ and attachments/. Keep pending/ private. Set a one-day expiration rule on pending/ as a fallback for late PUTs. Never expire attachments/ this way.
 
-Allow browser PUT preflights for Content-Type on the bucket. Include the actual web origin and the Electron renderer origin (typically null for file URLs). For example, adapt this S3 CORS rule to the deployed origins.
+Signed upload links point to the API. The API handles browser CORS preflights and stages the bytes in storage. The proxy must forward Content-Length and accept PUT bodies up to 10 MiB. After deploying this change, leave the bucket's existing CORS rule in place until any outstanding direct upload links expire (ten minutes). The bucket needs no CORS rule for new links.
 
-```json
-{"CORSRules":[{"AllowedOrigins":["https://app.example.org","null"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"],"MaxAgeSeconds":300}]}
-```
-
-Build web and desktop with `VITE_ATTACHMENT_ORIGIN` set to the exact HTTPS storage origin if different from the default Tigris wildcard. Redact query strings in proxy and storage access logs. Treat all signed URLs as secrets.
+Redact query strings in proxy and storage access logs. Treat all signed URLs as secrets.
 
 Finalization verifies workspace, user, parent, size, type and signature, then writes a snapshot under a fresh private key. Tigris can accept an oversized staging object, but Orca checks response headers before buffering and refuses finalization. The five-minute sweep removes staging objects and tickets one hour after expiry and unclaimed copies after one hour. Database triggers enqueue deleted files, including cascades, for the same sweep. Archiving retains the parent and its history.
 

@@ -13,7 +13,6 @@ export interface AttachmentStorage {
     size: number,
     mimeType: string,
   ): Promise<Uint8Array<ArrayBuffer> | null>;
-  signPut?(key: string, seconds: number): string;
   put(key: string, data: Blob, contentType: string): Promise<void>;
   /** The object's bytes, or null if there is no object at `key`. */
   get(key: string): Promise<Uint8Array<ArrayBuffer> | null>;
@@ -61,7 +60,7 @@ export function createFilesystemStorage(directory: string): AttachmentStorage {
 
 /** The part of Bun's S3 client this module uses, so tests can stub it. */
 interface S3ClientLike {
-  presign?(key: string, options: { method: 'GET' | 'PUT'; expiresIn: number }): string;
+  presign?(key: string, options: { method: 'GET'; expiresIn: number }): string;
   write(key: string, data: Blob, options: { type: string }): Promise<unknown>;
   file(key: string): { arrayBuffer(): Promise<ArrayBuffer> };
   delete(key: string): Promise<unknown>;
@@ -98,10 +97,6 @@ export function createS3Storage(client: S3ClientLike): AttachmentStorage {
       } catch {
         throw new Error('Unable to read staged file');
       }
-    },
-    signPut(key, seconds) {
-      if (!client.presign) throw new Error('Signing unavailable');
-      return client.presign(key, { method: 'PUT', expiresIn: seconds });
     },
     async put(key, data, contentType) {
       await client.write(key, data, { type: contentType });
