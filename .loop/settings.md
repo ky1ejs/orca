@@ -23,7 +23,7 @@
 
 ## Merge safeguards
 
-The harness defaults `merging-deploys` to no. Intake must write a parseable, goal-specific `- merging-deploys: yes` setting in GOAL.md when the human approves deployment-triggering merges.
+At intake, record whether a merge deploys with `- merging-deploys: yes` or `- merging-deploys: no` in GOAL.md, regardless of merge permission. The harness defaults a missing value to no. Record permission separately with `- may-merge-deploys: yes` only when the human explicitly authorizes deployment-triggering merges. Both settings must be yes for the merge gate to allow such a merge.
 - deny: `flyctl[[:space:]]+deploy` [inferred from .github/workflows/deploy-backend.yml]
 - deny: `(^|[[:space:]])(bunx|npx)[[:space:]]+wrangler(@[^[:space:]]+)?[[:space:]]+deploy|(^|[[:space:]])wrangler(@[^[:space:]]+)?[[:space:]]+deploy` [inferred from .github/workflows/deploy-web-app.yml]
 - gate-workflow: .github/workflows/auto-approve.yml [inferred from workflow behavior]
