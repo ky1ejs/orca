@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -127,4 +129,62 @@ it('rejects mismatched staging object headers before buffering', async () => {
   } finally {
     request.mockRestore();
   }
+});
+
+it('round-trips every accepted attachment type through the real Bun S3 client', async () => {
+  // Vitest runs on Node. Exercise Bun's client over HTTP so the headers here
+  // are the ones the storage service actually receives.
+  await promisify(execFile)('bun', [
+    '--eval',
+    `
+      import assert from 'node:assert/strict';
+      import { createS3Storage } from './src/attachments/storage.ts';
+      import accepted from './src/attachments/attachment-types.json';
+
+      const objects = new Map();
+      const server = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        async fetch(request) {
+          const path = new URL(request.url).pathname;
+          if (request.method === 'PUT') {
+            objects.set(path, {
+              data: await request.arrayBuffer(),
+              type: request.headers.get('content-type'),
+            });
+            return new Response();
+          }
+          const object = objects.get(path);
+          if (request.method !== 'GET' || !object) return new Response(null, { status: 404 });
+          return new Response(object.data, {
+            headers: {
+              'Content-Type': object.type,
+              'Content-Length': String(object.data.byteLength),
+            },
+          });
+        },
+      });
+
+      try {
+        const storage = createS3Storage(new Bun.S3Client({
+          endpoint: server.url.origin,
+          bucket: 'test-bucket',
+          accessKeyId: 'test',
+          secretAccessKey: 'test',
+          region: 'us-east-1',
+        }));
+        const bytes = new Uint8Array([1, 2, 3]);
+        for (const { mimeType, extensions } of accepted.types) {
+          for (const extension of extensions) {
+            const key = 'pending/sample.' + extension;
+            await storage.put(key, new Blob([bytes]), mimeType);
+            assert.deepEqual(await storage.readPending(key, bytes.length, mimeType), bytes, extension);
+          }
+        }
+        assert.equal(await storage.readPending('pending/sample.txt', bytes.length, 'application/pdf'), null);
+      } finally {
+        server.stop(true);
+      }
+    `,
+  ]);
 });
