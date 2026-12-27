@@ -50,8 +50,8 @@
   --fg-faint: #6c6c6a;
 
   /* Borders */
-  --edge: #252525;
-  --edge-subtle: #363635;
+  --edge: #363635;
+  --edge-subtle: #252525;
 
   /* Accent */
   --accent: #f3f3f2;
