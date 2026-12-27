@@ -110,6 +110,17 @@ function respond(operation: Operation): Source<unknown> {
           blockingDecisions: [syncEngine],
         },
       });
+    case 'ProjectActivity':
+      return result({
+        project: {
+          id: blockedProject.id,
+          activity: { edges: [], pageInfo: { endCursor: null, hasNextPage: false } },
+        },
+      });
+    case 'ProjectComments':
+      return result({ project: { id: blockedProject.id, comments: [] } });
+    case 'DecisionComments':
+      return result({ decision: { id: operation.variables.id, comments: [] } });
     case 'MyDecisions':
       return result({ myDecisions: [syncEngine, pillarBeta].filter((d) => d.status === 'OPEN') });
     case 'WorkspaceDecisions': {

@@ -154,6 +154,11 @@ for (const theme of ['light', 'dark'] as const) {
       const decisions = page.getByTestId('project-decisions');
       const decision = decisions.getByRole('button', { name: /Which sync engine/ });
       await expect(decision).toBeVisible();
+      expect(
+        await decision
+          .getByText('Which sync engine should the mail client use?')
+          .evaluate((question) => question.scrollWidth <= question.clientWidth),
+      ).toBe(true);
       await info.attach('project', {
         body: await page.screenshot({ fullPage: true }),
         contentType: 'image/png',

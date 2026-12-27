@@ -53,12 +53,16 @@ export function BlockingDecisionList({
             onClick={() =>
               navigate({ view: 'decision', id: decision.id, displayId: decision.displayId })
             }
-            className="group w-full text-left flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md transition-colors hover:bg-surface-hover/40 hover:border-edge"
+            className={`group w-full text-left flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md transition-colors hover:bg-surface-hover/40 hover:border-edge ${target === 'project' ? 'max-md:flex-wrap' : ''}`}
           >
             <span className="text-fg-muted font-mono text-code flex-shrink-0">
               {decision.displayId}
             </span>
-            <span className="text-fg text-body-sm truncate">{decision.question}</span>
+            <span
+              className={`text-fg text-body-sm truncate ${target === 'project' ? 'max-md:order-last max-md:basis-full max-md:whitespace-normal max-md:break-words' : ''}`}
+            >
+              {decision.question}
+            </span>
             <div className="flex-1" />
             {decision.status === DecisionStatus.Open && (
               <span className="text-label-sm text-fg-faint flex-shrink-0">
