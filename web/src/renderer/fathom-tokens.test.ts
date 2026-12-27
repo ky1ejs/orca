@@ -74,6 +74,7 @@ describe('Fathom redesign tokens', () => {
     expect(css).toContain(
       '@apply focus-visible:outline-2 focus-visible:outline-info focus-visible:outline-offset-2;',
     );
+    expect(css).toContain(':root[data-pointer-focus] .focus-ring:focus');
     expect(css).not.toContain('.focus-ring-offset');
   });
 

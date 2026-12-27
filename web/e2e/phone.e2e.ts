@@ -173,6 +173,42 @@ test('search and quick create open from the header', async ({ page }) => {
   expect(fontSize).toBeGreaterThanOrEqual(16);
 });
 
+for (const theme of ['light', 'dark'] as const) {
+  test(`quick create uses a keyboard-only focus ring in ${theme} mode`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto(`${PHONE_ORIGIN}/acme/my-tasks`);
+    await page.getByRole('button', { name: 'New task' }).click();
+    const title = page.getByPlaceholder('Task title');
+    const project = page.getByRole('combobox');
+    await project.focus();
+    await title.click();
+    await expect(title).toBeFocused();
+    await expect(title).toHaveCSS('outline-style', 'none');
+    await testInfo.attach(`task-title-pointer-${theme}`, {
+      body: await page.screenshot({ animations: 'disabled' }),
+      contentType: 'image/png',
+    });
+
+    await page.keyboard.press('Tab');
+    await expect(project).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(title).toBeFocused();
+    await expect(title).toHaveCSS('outline-style', 'solid');
+    await expect(title).toHaveCSS('outline-width', '2px');
+    await expect(title).toHaveCSS('outline-offset', '2px');
+    await expect(title).toHaveCSS(
+      'outline-color',
+      theme === 'dark' ? 'rgb(125, 211, 252)' : 'rgb(29, 78, 216)',
+    );
+    await testInfo.attach(`task-title-keyboard-${theme}`, {
+      body: await page.screenshot({ animations: 'disabled' }),
+      contentType: 'image/png',
+    });
+  });
+}
+
 test('a large field keeps its size when it takes focus', async ({ page }) => {
   await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
   const heading = page.getByRole('button', { name: 'Save the cart between visits' });

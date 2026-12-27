@@ -3,6 +3,37 @@ import { E2E_ORIGIN } from './origin.js';
 
 const PAGE = `${E2E_ORIGIN}/e2e/decisions/`;
 
+// These are the only changed tokens used by the Decisions list at main commit
+// 34013d1. The list's components and fake data are the same in both captures.
+const baselineTokens = {
+  light: '--warning-text: #a16207',
+  dark: '--fg-muted: #8d8d8b; --edge: #252525; --edge-subtle: #363635',
+};
+
+for (const width of [1440, 375]) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`ORCA-257 Decisions comparison at ${width}px in ${theme} mode`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(`${PAGE}#/orca/decisions`);
+      await expect(page.getByTestId('decision-row')).toHaveCount(4);
+
+      const baseline = await page.addStyleTag({ content: `:root { ${baselineTokens[theme]} }` });
+      await testInfo.attach(`before-${width}-${theme}`, {
+        body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
+        contentType: 'image/png',
+      });
+      await baseline.evaluate((style) => style.remove());
+      await testInfo.attach(`after-${width}-${theme}`, {
+        body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
+        contentType: 'image/png',
+      });
+    });
+  }
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`the decisions page lists what waits on you and on others in ${theme} mode`, async ({
     page,

@@ -84,3 +84,30 @@ test('images show as thumbnails, and a log and a PDF download as files', async (
     await expect(page.getByRole('button', { name: `Download ${filename}` })).toHaveText('Download');
   }
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`a failed thumbnail keeps a visible border in ${theme} mode`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.route(
+      (url) => url.pathname.startsWith('/attachments/'),
+      (route) => route.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' } }),
+    );
+    await page.goto(PAGE);
+
+    const retry = page.getByRole('button', { name: 'Retry loading attachment-1.png' });
+    await expect(retry).toBeEnabled();
+    await expect(retry).toHaveCSS('border-top-width', '1px');
+    await expect(retry).toHaveCSS(
+      'border-top-color',
+      theme === 'dark' ? 'rgb(108, 108, 106)' : 'rgb(125, 125, 123)',
+    );
+    await expect(retry).toHaveCSS(
+      'background-color',
+      theme === 'dark' ? 'rgb(37, 37, 37)' : 'rgb(230, 230, 228)',
+    );
+    await testInfo.attach(`failed-attachment-${theme}`, {
+      body: await page.screenshot({ animations: 'disabled' }),
+      contentType: 'image/png',
+    });
+  });
+}
