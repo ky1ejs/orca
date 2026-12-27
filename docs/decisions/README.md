@@ -36,3 +36,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0028](0028-proxy-signed-attachment-uploads.md) | Signed uploads go through the API so clients can allow only the Orca origin                     |
 | [0029](0029-project-goals.md)                   | A project holds its outcome as Done when checks and its run state as metadata                   |
 | [0030](0030-decisions-can-block-projects.md)    | A decision can block a project while its tasks keep their own blocking status                   |
+| [0031](0031-decision-kinds-and-titles.md)        | Decisions have optional kinds and short titles, with legacy kinds left unset                   |

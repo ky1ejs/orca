@@ -77,6 +77,13 @@ enum DecisionAskerType {
   BOT
 }
 
+enum DecisionKind {
+  CHOOSE
+  APPROVE
+  DO
+  CHECK
+}
+
 enum AuditAction {
   CREATED
   UPDATED
@@ -559,6 +566,10 @@ model Decision {
   number               Int
   /// What is being asked.
   question             String
+  /// Optional short summary; GraphQL resolves it to the question when absent.
+  title                String?
+  /// Optional classification. Unset legacy decisions are treated as CHOOSE.
+  kind                 DecisionKind?
   /// Markdown the decider needs to answer: what happened, what was tried.
   background           String?
   /// The choices, in order, as [{ key, title, consequence }]. Empty for an
