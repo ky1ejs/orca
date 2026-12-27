@@ -70,6 +70,8 @@ interface EmailDecision {
   question: string;
   workspaceName: string;
   askedBy: string;
+  blockedTasks: { displayId: string; title: string }[];
+  blockedProjects: { name: string }[];
 }
 
 /** Collapses whitespace and strips control characters, so a title stays on one line. */
@@ -124,6 +126,12 @@ export function buildNotificationEmail(
     for (const decision of decisions) {
       lines.push(`${decision.displayId}  ${oneLine(decision.question)}`);
       lines.push(`${oneLine(decision.workspaceName)}, asked by ${oneLine(decision.askedBy)}`);
+      for (const task of decision.blockedTasks) {
+        lines.push(`Waiting task: ${task.displayId} ${oneLine(task.title)}`);
+      }
+      for (const project of decision.blockedProjects) {
+        lines.push(`Waiting project: ${oneLine(project.name)}`);
+      }
       if (origin) lines.push(pageUrl(origin, decision, 'decisions'));
       lines.push('');
     }
@@ -204,6 +212,16 @@ function pendingRowsQuery(userIds: string[], now: Date) {
           status: true,
           askerName: true,
           createdBy: { select: { name: true } },
+          blockedTasks: {
+            where: { archivedAt: null },
+            select: { displayId: true, title: true },
+            orderBy: { sequenceNumber: 'asc' },
+          },
+          blockedProjects: {
+            where: { archivedAt: null },
+            select: { name: true },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          },
           workspace: workspaceSelect(userIds),
         },
       },
@@ -324,6 +342,8 @@ async function takeDueBatches(prisma: PrismaClient, now: Date): Promise<Batch[]>
           workspaceSlug: decision.workspace.slug,
           // An agent or bot asker has a name; a person asker is the account that filed it.
           askedBy: decision.askerName ?? decision.createdBy.name,
+          blockedTasks: decision.blockedTasks,
+          blockedProjects: decision.blockedProjects,
         });
       }
     }

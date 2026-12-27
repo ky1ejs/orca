@@ -135,3 +135,37 @@ test('a decision from another workspace opens in that workspace', async ({ page 
   );
   await expect(page).toHaveURL(/#\/pillar\/decisions\/PILLAR-D4$/);
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const width of [1440, 375]) {
+    test(`project and decision link both ways at ${width}px in ${theme}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(`${PAGE}#/orca/decisions/ORCA-D1`);
+      const project = page.getByRole('button', { name: 'Project Mail client' });
+      await expect(project).toBeVisible();
+      await info.attach('decision', {
+        body: await page.screenshot({ fullPage: true }),
+        contentType: 'image/png',
+      });
+      await project.click();
+      const decisions = page.getByTestId('project-decisions');
+      const decision = decisions.getByRole('button', { name: /Which sync engine/ });
+      await expect(decision).toBeVisible();
+      await info.attach('project', {
+        body: await page.screenshot({ fullPage: true }),
+        contentType: 'image/png',
+      });
+      expect(
+        await page.evaluate(() => {
+          const root = document.documentElement;
+          return root.scrollWidth <= root.clientWidth;
+        }),
+      ).toBe(true);
+      await decision.click();
+      await expect(project).toBeVisible();
+    });
+  }
+}

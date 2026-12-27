@@ -1,3 +1,4 @@
+import { BlockingDecisionList } from '../decisions/TaskDecisionList.js';
 import { ProjectAttachments } from './ProjectAttachments.js';
 import { ProjectDescription } from './ProjectDescription.js';
 import { useMemo, useState } from 'react';
@@ -205,6 +206,13 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
         attachments={project.attachments}
         refresh={() => refetch({ requestPolicy: 'network-only' })}
       />
+      <BlockingDecisionList
+        decisions={project.blockingDecisions
+          .filter(({ blockedProjects }) => blockedProjects.some(({ id }) => id === projectId))
+          .toSorted((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN'))}
+        target="project"
+      />
+
       <TaskTable
         projectId={projectId}
         tasks={project.tasks}

@@ -128,7 +128,7 @@
   },
   {
     "name": "create_decision",
-    "description": "Ask a workspace member to make a decision. Records what is asked, who asks (a person, an agent or a bot), the member who answers it (the decider), the options with an optional recommendation, and the tasks that wait on the answer. The decider sees it in Orca under Decisions.",
+    "description": "Ask a workspace member to make a decision. Records what is asked, who asks (a person, an agent or a bot), the member who answers it (the decider), the options with an optional recommendation, and the tasks and projects that wait on the answer. The decider sees it in Orca under Decisions.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -186,6 +186,13 @@
         },
         "blockedTaskIds": {
           "description": "IDs of tasks in the same workspace that wait on the answer",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blockedProjectIds": {
+          "description": "IDs of projects in the same workspace that wait on the answer",
           "type": "array",
           "items": {
             "type": "string"
@@ -922,7 +929,7 @@
   },
   {
     "name": "list_decisions",
-    "description": "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince, blockedTaskId and acknowledged; askerName with acknowledged false lists the answers to your own decisions that you haven't acted on yet. To page, pass the last ID of one page as `after` for the next.",
+    "description": "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince, blockedTaskId, blockedProjectId and acknowledged; askerName with acknowledged false lists the answers to your own decisions that you haven't acted on yet. To page, pass the last ID of one page as `after` for the next.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -949,6 +956,10 @@
         },
         "blockedTaskId": {
           "description": "Only decisions that block this task, by ID or display ID such as ORCA-12",
+          "type": "string"
+        },
+        "blockedProjectId": {
+          "description": "Only decisions that block this project ID",
           "type": "string"
         },
         "acknowledged": {
@@ -1459,6 +1470,20 @@
         },
         "removeBlockedTaskIds": {
           "description": "IDs of tasks that no longer wait on it",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "addBlockedProjectIds": {
+          "description": "IDs of projects that now wait on the answer",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "removeBlockedProjectIds": {
+          "description": "IDs of projects that no longer wait on it",
           "type": "array",
           "items": {
             "type": "string"

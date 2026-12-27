@@ -2905,6 +2905,86 @@ describe('server integration', () => {
     const text = async (res: Response) =>
       ((await res.json()) as { result: { content: Array<{ text: string }> } }).result.content[0]
         .text;
+    const call = async (name: string, args: Record<string, unknown>, token = authToken) =>
+      JSON.parse(await text(await callTool(name, args, token)));
+    const project = await call('create_project', { workspaceId, name: 'Remote MCP project' });
+    const projectTask = await call('create_task', {
+      workspaceId,
+      projectId: project.id,
+      title: 'Independent task',
+    });
+    const input = {
+      workspaceId,
+      question: 'Does the project wait?',
+      askerName: 'integration test',
+      deciderId: myId,
+    };
+    const older = await call('create_decision', {
+      ...input,
+      blockedProjectIds: [project.id, project.id],
+    });
+    expect(older.blockedProjects).toEqual([{ id: project.id, name: project.name }]);
+    const newer = await call('create_decision', input);
+    const outsiderToken = await loginAs('other@orca.local');
+    const foreignWorkspace = (
+      await gql(
+        `mutation { createWorkspace(input: { name: "External project blockers", slug: "external-project-blockers" }) { id } }`,
+        outsiderToken,
+      )
+    ).body.data as { createWorkspace: { id: string } };
+    try {
+      const foreign = await call(
+        'create_project',
+        {
+          workspaceId: foreignWorkspace.createWorkspace.id,
+          name: 'Another workspace',
+        },
+        outsiderToken,
+      );
+      const failure = await callTool('create_decision', {
+        ...input,
+        blockedProjectIds: [foreign.id],
+      });
+      expect(await text(failure)).toContain('not active in this workspace');
+      const rejected = await callTool('update_decision', {
+        id: newer.id,
+        addBlockedProjectIds: [project.id, foreign.id],
+      });
+      expect(await text(rejected)).toContain('not active in this workspace');
+      const add = await call('update_decision', {
+        id: newer.id,
+        addBlockedProjectIds: [project.id],
+      });
+      expect(add.blockedProjects).toEqual([{ id: project.id, name: project.name }]);
+      const hidden = await callTool('get_decision', { id: newer.id }, outsiderToken);
+      expect(await text(hidden)).toContain('not found');
+      const listed = await call('list_decisions', { workspaceId, blockedProjectId: project.id });
+      expect(listed.map(({ id }: { id: string }) => id)).toEqual([newer.id, older.id]);
+      expect((await call('get_task', { id: projectTask.id })).isBlocked).toBe(false);
+      await callTool('cancel_decision', { id: newer.id });
+      const fetchedProject = await call('get_project', { id: project.id });
+      expect(fetchedProject.blockingDecisions.map(({ id }: { id: string }) => id)).toEqual([
+        older.id,
+        newer.id,
+      ]);
+      const closed = await callTool('update_decision', {
+        id: newer.id,
+        removeBlockedProjectIds: [project.id],
+      });
+      expect(await text(closed)).toContain('Only an open decision can be changed');
+      const remove = await call('update_decision', {
+        id: older.id,
+        removeBlockedProjectIds: [project.id],
+      });
+      expect(remove.blockedProjects).toEqual([]);
+      expect((await call('get_task', { id: projectTask.id })).isBlocked).toBe(false);
+    } finally {
+      await gql(`mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, outsiderToken, {
+        operationName: 'Op',
+        variables: { id: foreignWorkspace.createWorkspace.id },
+      });
+    }
+
     const isBlocked = async (id: string) =>
       JSON.parse(await text(await callTool('get_task', { id, fields: ['isBlocked'] }))).isBlocked;
     await callTool('cancel_decision', { id: decision.id });

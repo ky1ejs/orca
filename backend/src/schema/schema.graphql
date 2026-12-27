@@ -212,6 +212,10 @@ type Project {
   doneWhen: [ProjectCheck!]!
   "Client-defined keys and values, ordered by key."
   metadata: [MetadataEntry!]!
+  """
+  Decisions linked to this project, open ones first.
+  """
+  blockingDecisions: [Decision!]!
   attachments: [ProjectAttachment!]!
   id: ID!
   name: String!
@@ -959,6 +963,7 @@ type Decision {
   "Answers it had before it was reopened, newest first."
   earlierAnswers: [DecisionAnswer!]!
   blockedTasks: [Task!]!
+  blockedProjects: [Project!]!
   activity(first: Int = 20, after: String): AuditEventConnection!
   "Its comments, newest first: at most `first` (50 by default, 200 at most), only those added after `since` when given."
   comments(first: Int = 50, since: DateTime): [Comment!]!
@@ -995,6 +1000,7 @@ input DecisionFilter {
   answeredSince: DateTime
   "Only decisions that block this task, by its ID or display ID such as ORCA-12."
   blockedTaskId: ID
+  blockedProjectId: ID
   "Only answered decisions whose answer the asker has (true) or hasn't (false) marked as read."
   acknowledged: Boolean
 }
@@ -1021,6 +1027,7 @@ input CreateDecisionInput {
   deciderId: ID!
   "Tasks in the same workspace that wait on the answer."
   blockedTaskIds: [ID!]
+  blockedProjectIds: [ID!]
 }
 
 input UpdateDecisionInput {
@@ -1034,6 +1041,8 @@ input UpdateDecisionInput {
   deciderId: ID
   addBlockedTaskIds: [ID!]
   removeBlockedTaskIds: [ID!]
+  addBlockedProjectIds: [ID!]
+  removeBlockedProjectIds: [ID!]
 }
 
 input AnswerDecisionInput {

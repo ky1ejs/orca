@@ -71,7 +71,8 @@
           "id": "cmxlmfqq600007dx1z5pd5xj7",
           "name": "Sam Rivera",
           "__typename": "User"
-        }
+        },
+        "blockedProjects": []
       }
     }
   },
@@ -603,7 +604,8 @@
             "pullRequestCount": 0,
             "labels": []
           }
-        ]
+        ],
+        "blockingDecisions": []
       }
     }
   },
@@ -623,7 +625,8 @@
         "createdAt": "2026-12-13T09:08:23.030Z",
         "updatedAt": "2026-12-13T09:08:23.030Z",
         "__typename": "Project",
-        "tasks": []
+        "tasks": [],
+        "blockingDecisions": []
       }
     }
   },

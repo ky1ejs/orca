@@ -5,6 +5,8 @@ import type { OperationDefinitionNode } from 'graphql';
 import '../../src/renderer/index.css';
 import { NavigationProvider, useNavigation } from '../../src/renderer/navigation/context.js';
 import { WorkspaceProvider, useWorkspace } from '../../src/renderer/workspace/context.js';
+import { WorkspaceDataProvider } from '../../src/renderer/workspace/workspace-data-context.js';
+import { ProjectDetail } from '../../src/renderer/components/projects/ProjectDetail.js';
 import { DecisionsView } from '../../src/renderer/components/decisions/DecisionsView.js';
 import { DecisionDetail } from '../../src/renderer/components/decisions/DecisionDetail.js';
 import { testDecision } from '../../src/renderer/components/decisions/test-decisions.js';
@@ -23,7 +25,8 @@ const kyle = user('u-kyle', 'Kyle');
 const orca = { __typename: 'Workspace' as const, id: 'ws-1', name: 'Orca', slug: 'orca' };
 const pillar = { __typename: 'Workspace' as const, id: 'ws-2', name: 'Pillar', slug: 'pillar' };
 
-let syncEngine = testDecision();
+const blockedProject = { __typename: 'Project' as const, id: 'p1', name: 'Mail client' };
+let syncEngine = testDecision({ blockedProjects: [blockedProject] });
 const pillarBeta = testDecision({
   id: 'd4',
   displayId: 'PILLAR-D4',
@@ -37,6 +40,7 @@ const pillarBeta = testDecision({
   },
   options: [],
   recommendedOption: null,
+  blockedProjects: [],
   blockedTasks: [],
   createdAt: ago(26),
 });
@@ -96,6 +100,16 @@ function respond(operation: Operation): Source<unknown> {
           { ...pillar, role: WorkspaceRole.Owner, createdAt: ago(900), updatedAt: ago(900) },
         ],
       });
+    case 'Project':
+      return result({
+        project: {
+          ...blockedProject,
+          completedAt: null,
+          attachments: [],
+          tasks: [],
+          blockingDecisions: [syncEngine],
+        },
+      });
     case 'MyDecisions':
       return result({ myDecisions: [syncEngine, pillarBeta].filter((d) => d.status === 'OPEN') });
     case 'WorkspaceDecisions': {
@@ -139,6 +153,7 @@ function Page() {
   if (current.view === 'decision') {
     return <DecisionDetail decisionRef={current.id ?? current.displayId ?? ''} />;
   }
+  if (current.view === 'project') return <ProjectDetail projectId={current.id} />;
   return <DecisionsView />;
 }
 
@@ -160,7 +175,9 @@ localStorage.clear();
 createRoot(document.getElementById('root')!).render(
   <Provider value={client}>
     <WorkspaceProvider>
-      <Shell />
+      <WorkspaceDataProvider>
+        <Shell />
+      </WorkspaceDataProvider>
     </WorkspaceProvider>
   </Provider>,
 );

@@ -12,10 +12,11 @@ const DECISION_FIELDS = `id displayId number question background status
   earlierAnswers { attachments { id filename mimeType kind byteSize } chosenOption chosenOptionTitle answer noneOfTheOptions answeredBy { id name } answeredAt
     reopenedBy { id name } reopenedAt }
   blockedTasks { id displayId title status isExternal }
+  blockedProjects { id name }
   workspace { id slug } createdAt updatedAt`;
 
 const DECISION_LIST_FIELDS = `id displayId question status askedBy { type name } decider { id name }
-  chosenOption noneOfTheOptions answeredAt acknowledgedAt blockedTasks { id displayId }
+  chosenOption noneOfTheOptions answeredAt acknowledgedAt blockedTasks { id displayId } blockedProjects { id name }
   workspace { id slug } createdAt`;
 
 const DECISION_STATUS_FIELDS =
@@ -41,7 +42,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'create_decision',
     {
       description:
-        'Ask a workspace member to make a decision. Records what is asked, who asks (a person, an agent or a bot), the member who answers it (the decider), the options with an optional recommendation, and the tasks that wait on the answer. The decider sees it in Orca under Decisions.',
+        'Ask a workspace member to make a decision. Records what is asked, who asks (a person, an agent or a bot), the member who answers it (the decider), the options with an optional recommendation, and the tasks and projects that wait on the answer. The decider sees it in Orca under Decisions.',
       inputSchema: {
         workspaceId: z.string().describe('The workspace ID'),
         question: z.string().describe('What is being asked, as one question'),
@@ -72,6 +73,10 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .array(z.string())
           .optional()
           .describe('IDs of tasks in the same workspace that wait on the answer'),
+        blockedProjectIds: z
+          .array(z.string())
+          .optional()
+          .describe('IDs of projects in the same workspace that wait on the answer'),
       },
     },
     async ({ askerType, ...input }) =>
@@ -110,7 +115,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'list_decisions',
     {
       description:
-        "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince, blockedTaskId and acknowledged; askerName with acknowledged false lists the answers to your own decisions that you haven't acted on yet. To page, pass the last ID of one page as `after` for the next.",
+        "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince, blockedTaskId, blockedProjectId and acknowledged; askerName with acknowledged false lists the answers to your own decisions that you haven't acted on yet. To page, pass the last ID of one page as `after` for the next.",
       inputSchema: {
         workspaceId: z.string().optional().describe('The workspace ID'),
         status: z
@@ -132,6 +137,10 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .string()
           .optional()
           .describe('Only decisions that block this task, by ID or display ID such as ORCA-12'),
+        blockedProjectId: z
+          .string()
+          .optional()
+          .describe('Only decisions that block this project ID'),
         acknowledged: z
           .boolean()
           .optional()
@@ -238,6 +247,14 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .array(z.string())
           .optional()
           .describe('IDs of tasks that no longer wait on it'),
+        addBlockedProjectIds: z
+          .array(z.string())
+          .optional()
+          .describe('IDs of projects that now wait on the answer'),
+        removeBlockedProjectIds: z
+          .array(z.string())
+          .optional()
+          .describe('IDs of projects that no longer wait on it'),
       },
     },
     async ({ id, ...input }) => {

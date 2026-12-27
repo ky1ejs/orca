@@ -10,6 +10,12 @@ const CONFIG = { signingKey: 'k'.repeat(32), allowPrivateUrls: false };
 
 const mockDb = (webhooks = [{ id: 'w1', workspace: { slug: 'orca' } }]) => ({
   outgoingWebhook: { findMany: vi.fn().mockResolvedValue(webhooks) },
+  decision: {
+    findUniqueOrThrow: vi.fn().mockResolvedValue({
+      blockedTasks: [{ id: 't1', displayId: 'ORCA-1' }],
+      blockedProjects: [{ id: 'p1' }],
+    }),
+  },
   outgoingWebhookDelivery: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
   // The lock finds every webhook the lookup did unless a test says otherwise.
   $queryRaw: vi.fn().mockResolvedValue(webhooks.map(({ id }) => ({ id }))),
@@ -129,6 +135,10 @@ describe('enqueueChanges', () => {
     ]);
     expect(JSON.parse(rows[1].payload).data).toEqual({ id: 'x1', workspaceId: 'ws1' });
     expect(JSON.parse(rows[2].payload).data.completedAt).toBe(completedAt.toISOString());
+    expect(JSON.parse(rows[4].payload).data).toMatchObject({
+      blockedTasks: [{ id: 't1', displayId: 'ORCA-1' }],
+      blockedProjects: [{ id: 'p1' }],
+    });
   });
 
   it('queues nothing while webhooks are off', async () => {

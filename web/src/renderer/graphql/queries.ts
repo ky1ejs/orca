@@ -241,6 +241,19 @@ export const InitiativeQueryDocument = /* GraphQL */ `
 export const ProjectQueryDocument = /* GraphQL */ `
   query Project($id: ID!) {
     project(id: $id) {
+      blockingDecisions {
+        id
+        displayId
+        question
+        status
+        decider {
+          id
+          name
+        }
+        blockedProjects {
+          id
+        }
+      }
       attachments {
         id
         filename
@@ -615,6 +628,10 @@ export const WorkspaceDecisionsQueryDocument = /* GraphQL */ `
 export const DecisionDetailFragmentDocument = /* GraphQL */ `
   fragment DecisionDetail on Decision {
     ...DecisionSummary
+    blockedProjects {
+      id
+      name
+    }
     number
     attachments {
       id

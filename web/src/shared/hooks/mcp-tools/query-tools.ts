@@ -422,6 +422,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           project(id: $id) {
             id name description defaultDirectory workspaceId initiativeId completedAt
             ${PROJECT_GOAL_SELECTION}
+            blockingDecisions { id displayId question status decider { id name } }
             attachments { id filename mimeType kind byteSize createdAt reference }
             initiative { id name }
             tasks { ${taskListSelection({ summary, descriptionTail })} }

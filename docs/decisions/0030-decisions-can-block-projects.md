@@ -1,0 +1,20 @@
+# 0030: Decisions can block projects
+
+- **Date:** 2026-12-27
+- **Status:** accepted, extends [0008](0008-decisions-are-their-own-entity.md)
+
+## Context
+
+An answer can hold up an entire project. Linking the decision to a task that represents the project makes the dependency harder to find and requires a task solely to hold the link.
+
+## Decision
+
+A decision can link to projects in its workspace as well as individual tasks. A project lists its linked decisions with open ones first. The decision page links back to each waiting project. Individual tasks keep their own blocking status, even when their project waits on a decision.
+
+## Reason
+
+The decision belongs on the project when the answer governs the project's outcome. Tasks within that project may still be ready to work on.
+
+## Would reopen it
+
+A need to suspend all work in a project that is waiting on an answer.

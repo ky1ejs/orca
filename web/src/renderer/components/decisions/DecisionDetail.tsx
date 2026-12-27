@@ -27,6 +27,7 @@ import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 import { TaskLinkRow } from '../tasks/TaskLinkRow.js';
 import { CommentsSection } from '../comments/CommentsSection.js';
 import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
+import { useNavigation } from '../../navigation/context.js';
 import type { CombinedError } from 'urql';
 
 /** A decision's page, by its ID or display ID. */
@@ -102,6 +103,8 @@ export function DecisionDetailContent({
   /** Shown after the decision's own sections, such as its comments. */
   children?: ReactNode;
 } & DecisionActions) {
+  const { navigate } = useNavigation();
+  const blockedCount = decision.blockedProjects.length + decision.blockedTasks.length;
   const isDecider = meId !== null && decision.decider.id === meId;
   // Only a person who asked acknowledges here. An agent or bot files through
   // someone's account, often its decider's, and acknowledges through its own
@@ -263,10 +266,23 @@ export function DecisionDetailContent({
           </section>
         )}
 
-        {decision.blockedTasks.length > 0 && (
+        {blockedCount > 0 && (
           <section>
-            <TaskSectionHeading title="Waiting on this" count={decision.blockedTasks.length} />
+            <TaskSectionHeading title="Waiting on this" count={blockedCount} />
             <div className="space-y-1.5">
+              {decision.blockedProjects.map((project) => (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() =>
+                    navigate({ view: 'project', id: project.id, projectName: project.name })
+                  }
+                  className="w-full text-left px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md hover:bg-surface-hover/40 hover:border-edge"
+                >
+                  <span className="text-fg-muted text-label-sm mr-2">Project</span>{' '}
+                  <span className="text-fg text-body-sm break-words">{project.name}</span>
+                </button>
+              ))}
               {decision.blockedTasks.map((task) => (
                 <TaskLinkRow key={task.id} task={task} />
               ))}

@@ -179,17 +179,21 @@ export async function enqueueChanges(
   // One lookup per workspace and event type, however many changes share them.
   const groups = new Map<
     string,
-    { workspaceId: string; eventType: WebhookEventType; data: EventData[] }
+    {
+      workspaceId: string;
+      eventType: WebhookEventType;
+      items: { data: EventData; change: Change }[];
+    }
   >();
   for (const change of changes) {
     const [eventType, workspaceId, data] = describeChange(change);
     const key = `${workspaceId}:${eventType}`;
-    const group = groups.get(key) ?? { workspaceId, eventType, data: [] };
-    group.data.push(data);
+    const group = groups.get(key) ?? { workspaceId, eventType, items: [] };
+    group.items.push({ data, change });
     groups.set(key, group);
   }
   const rows: Prisma.OutgoingWebhookDeliveryCreateManyInput[] = [];
-  for (const { workspaceId, eventType, data } of groups.values()) {
+  for (const { workspaceId, eventType, items } of groups.values()) {
     const webhooks = await db.outgoingWebhook.findMany({
       where: {
         workspaceId,
@@ -203,8 +207,27 @@ export async function enqueueChanges(
     if (webhooks.length === 0) continue;
     const type = WIRE_EVENT_NAMES[eventType];
     const slug = webhooks[0].workspace.slug;
-    for (const item of data) {
-      const payload = eventBody(type, resolveEventData(item, slug), now);
+    for (const { data, change } of items) {
+      const fields = resolveEventData(data, slug);
+      const blockers =
+        change.topic === 'decisionChanged'
+          ? await db.decision.findUniqueOrThrow({
+              where: { id: change.event.id },
+              select: {
+                blockedTasks: {
+                  where: { archivedAt: null },
+                  select: { id: true, displayId: true },
+                  orderBy: { sequenceNumber: 'asc' },
+                },
+                blockedProjects: {
+                  where: { archivedAt: null },
+                  select: { id: true },
+                  orderBy: [{ name: 'asc' }, { id: 'asc' }],
+                },
+              },
+            })
+          : {};
+      const payload = eventBody(type, { ...fields, ...blockers }, now);
       for (const webhook of webhooks)
         rows.push({ webhookId: webhook.id, eventType: type, payload });
     }

@@ -9,6 +9,7 @@ import type {
   DecisionStatus,
   Prisma,
   PrismaClient,
+  Project,
   Task,
   Workspace,
 } from '../__generated__/prisma/client.js';
@@ -47,7 +48,7 @@ const MAX_OPTION_CONSEQUENCE_LENGTH = 2_000;
 const MAX_ASKER_NAME_LENGTH = 100;
 const MAX_REASON_LENGTH = 5_000;
 const MAX_ANSWER_LENGTH = 20_000;
-const MAX_BLOCKED_TASKS = 50;
+const MAX_BLOCKED_TARGETS = 50;
 const MAX_LIST_SIZE = 200;
 const MAX_LOOKUP = 50;
 
@@ -134,14 +135,34 @@ async function requireTasksInWorkspace(
 ): Promise<Task[]> {
   const ids = [...new Set(taskIds)];
   if (ids.length === 0) return [];
-  if (ids.length > MAX_BLOCKED_TASKS) {
-    throw invalidInput(`A decision can block at most ${MAX_BLOCKED_TASKS} tasks`);
+  if (ids.length > MAX_BLOCKED_TARGETS) {
+    throw invalidInput(`A decision can block at most ${MAX_BLOCKED_TARGETS} tasks`);
   }
   const tasks = await prisma.task.findMany({ where: { id: { in: ids }, workspaceId } });
   if (tasks.length !== ids.length) {
     throw invalidInput('One or more blocked tasks are not in this workspace');
   }
   return tasks;
+}
+
+/** The active projects, all in the workspace, with duplicates dropped. */
+async function requireProjectsInWorkspace(
+  prisma: PrismaClient,
+  workspaceId: string,
+  projectIds: readonly string[],
+): Promise<Project[]> {
+  const ids = [...new Set(projectIds)];
+  if (ids.length === 0) return [];
+  if (ids.length > MAX_BLOCKED_TARGETS) {
+    throw invalidInput(`A decision can block at most ${MAX_BLOCKED_TARGETS} projects`);
+  }
+  const projects = await prisma.project.findMany({
+    where: { id: { in: ids }, workspaceId, archivedAt: null },
+  });
+  if (projects.length !== ids.length) {
+    throw invalidInput('One or more blocked projects are not active in this workspace');
+  }
+  return projects;
 }
 
 /**
@@ -217,18 +238,20 @@ function requireOpen(decision: Decision, action: string): void {
 /**
  * Changes the decision only while it still has `status`, so two people
  * answering or cancelling at once can't both succeed. The guarded update
- * locks the row until the blocked tasks change with it.
+ * locks the row until the linked blockers change with it.
  */
 async function updateIfStatus(
   context: Pick<ServerContext, 'prisma' | 'pubsub'>,
   decision: Decision,
   data: Prisma.DecisionUncheckedUpdateManyInput,
   {
-    blockedTasks,
+    blockers,
     guard = {},
     alongside,
   }: {
-    blockedTasks?: Prisma.DecisionUpdateInput['blockedTasks'];
+    blockers?: (
+      tx: Prisma.TransactionClient,
+    ) => Promise<Pick<Prisma.DecisionUpdateInput, 'blockedTasks' | 'blockedProjects'>>;
     guard?: Prisma.DecisionWhereInput;
     /** Other writes that must land with this change or not at all. */
     alongside?: (tx: Prisma.TransactionClient) => Promise<unknown>;
@@ -241,8 +264,8 @@ async function updateIfStatus(
     });
     if (count === 0) throw invalidInput('The decision changed while you were acting on it');
     if (alongside) await alongside(tx);
-    if (blockedTasks) {
-      return tx.decision.update({ where: { id: decision.id }, data: { blockedTasks } });
+    if (blockers) {
+      return tx.decision.update({ where: { id: decision.id }, data: await blockers(tx) });
     }
     return tx.decision.findUniqueOrThrow({ where: { id: decision.id } });
   });
@@ -274,6 +297,28 @@ function change(field: string, oldValue: string | null, newValue: string | null)
 async function userName(context: ServerContext, userId: string | null): Promise<string | null> {
   if (!userId) return null;
   return (await context.loaders.userById.load(userId))?.name ?? null;
+}
+
+/** The relation delta and the new activity entries, based on the locked decision. */
+function blockerDelta<T extends { id: string }>(
+  field: string,
+  current: readonly T[],
+  added: readonly T[],
+  removedIds: ReadonlySet<string>,
+  label: (item: T) => string,
+  changes: AuditChange[],
+) {
+  const currentIds = new Set(current.map(({ id }) => id));
+  const connect = added.filter(({ id }) => !currentIds.has(id));
+  const disconnect = current.filter(({ id }) => removedIds.has(id));
+  if (connect.length) changes.push(...change(`${field}Added`, null, connect.map(label).join(', ')));
+  if (disconnect.length) {
+    changes.push(...change(`${field}Removed`, disconnect.map(label).join(', '), null));
+  }
+  return {
+    connect: connect.map(({ id }) => ({ id })),
+    disconnect: disconnect.map(({ id }) => ({ id })),
+  };
 }
 
 /**
@@ -319,6 +364,10 @@ function filterWhere(filter: DecisionFilter | null | undefined): Prisma.Decision
         },
       },
     });
+  }
+  const blockedProjectId = filter.blockedProjectId?.trim();
+  if (blockedProjectId) {
+    where.push({ blockedProjects: { some: { id: blockedProjectId, archivedAt: null } } });
   }
   return where;
 }
@@ -480,6 +529,11 @@ export const decisionResolvers = {
         input.blockedTaskIds ?? [],
       );
 
+      const blockedProjects = await requireProjectsInWorkspace(
+        context.prisma,
+        workspaceId,
+        input.blockedProjectIds ?? [],
+      );
       const decision = await writeChange(context, 'decisionChanged', async (tx) => {
         // The atomic increment locks the workspace row, so concurrent creates
         // get different numbers.
@@ -501,6 +555,7 @@ export const decisionResolvers = {
             createdById: context.userId,
             deciderId: input.deciderId,
             blockedTasks: { connect: blockedTasks.map((task) => ({ id: task.id })) },
+            blockedProjects: { connect: blockedProjects.map(({ id }) => ({ id })) },
           },
         });
       });
@@ -518,7 +573,6 @@ export const decisionResolvers = {
       requireOpen(existing, 'changed');
 
       const data: Prisma.DecisionUncheckedUpdateManyInput = {};
-      let blockedTasks: Prisma.DecisionUpdateInput['blockedTasks'];
       const changes: AuditChange[] = [];
 
       if (input.question != null) {
@@ -586,35 +640,55 @@ export const decisionResolvers = {
         existing.workspaceId,
         input.addBlockedTaskIds ?? [],
       );
-      const removedIds = [...new Set(input.removeBlockedTaskIds ?? [])];
-      if (added.length || removedIds.length) {
-        const current = await context.prisma.decision
-          .findUniqueOrThrow({ where: { id: existing.id } })
-          .blockedTasks({ select: { id: true, displayId: true } });
-        const currentIds = new Set(current.map((task) => task.id));
-        const newlyAdded = added.filter((task) => !currentIds.has(task.id));
-        const removed = current.filter((task) => removedIds.includes(task.id));
-        blockedTasks = {
-          connect: newlyAdded.map((task) => ({ id: task.id })),
-          disconnect: removed.map((task) => ({ id: task.id })),
-        };
-        if (newlyAdded.length) {
-          changes.push({
-            field: 'blockedTasksAdded',
-            oldValue: null,
-            newValue: newlyAdded.map((task) => task.displayId).join(', '),
-          });
-        }
-        if (removed.length) {
-          changes.push({
-            field: 'blockedTasksRemoved',
-            oldValue: removed.map((task) => task.displayId).join(', '),
-            newValue: null,
-          });
-        }
-      }
+      const removedIds = new Set(input.removeBlockedTaskIds ?? []);
+      const addedProjects = await requireProjectsInWorkspace(
+        context.prisma,
+        existing.workspaceId,
+        input.addBlockedProjectIds ?? [],
+      );
+      const removedProjectIds = new Set(input.removeBlockedProjectIds ?? []);
+      const changesBlockers =
+        added.length > 0 ||
+        removedIds.size > 0 ||
+        addedProjects.length > 0 ||
+        removedProjectIds.size > 0;
+      const decision = await updateIfStatus(context, existing, data, {
+        blockers: changesBlockers
+          ? async (tx) => {
+              const blockers: Pick<Prisma.DecisionUpdateInput, 'blockedTasks' | 'blockedProjects'> =
+                {};
+              if (added.length || removedIds.size) {
+                const current = await tx.decision
+                  .findUniqueOrThrow({ where: { id: existing.id } })
+                  .blockedTasks({ select: { id: true, displayId: true } });
+                blockers.blockedTasks = blockerDelta(
+                  'blockedTasks',
+                  current,
+                  added,
+                  removedIds,
+                  (task) => task.displayId,
+                  changes,
+                );
+              }
 
-      const decision = await updateIfStatus(context, existing, data, { blockedTasks });
+              if (addedProjects.length || removedProjectIds.size) {
+                const current = await tx.decision
+                  .findUniqueOrThrow({ where: { id: existing.id } })
+                  .blockedProjects({ select: { id: true, name: true } });
+                blockers.blockedProjects = blockerDelta(
+                  'blockedProjects',
+                  current,
+                  addedProjects,
+                  removedProjectIds,
+                  (project) => project.name,
+                  changes,
+                );
+              }
+
+              return blockers;
+            }
+          : undefined,
+      });
       afterChange(context, decision, 'UPDATED', changes);
       if (decision.deciderId !== existing.deciderId) {
         await queueDecisionEmail(context, decision.id, decision.deciderId);
@@ -853,6 +927,11 @@ export const decisionResolvers = {
       context.prisma.decision
         .findUniqueOrThrow({ where: { id: parent.id } })
         .blockedTasks({ orderBy: { sequenceNumber: 'asc' } }),
+    blockedProjects: (parent, _args, context) =>
+      context.prisma.project.findMany({
+        where: { archivedAt: null, blockingDecisions: { some: { id: parent.id } } },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
     activity: (parent, args, context) =>
       queryAuditEvents(
         context.prisma,
