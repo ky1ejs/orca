@@ -23,10 +23,11 @@
 
 ## Merge safeguards
 
-- `- merging-deploys: no` [repository default; confirm per goal]
+The harness defaults `merging-deploys` to no. Intake must write a parseable, goal-specific `- merging-deploys: yes` setting in GOAL.md when the human approves deployment-triggering merges.
 - deny: `flyctl[[:space:]]+deploy` [inferred from .github/workflows/deploy-backend.yml]
-- deny: `wrangler[[:space:]]+deploy` [inferred from .github/workflows/deploy-web-app.yml]
+- deny: `(^|[[:space:]])(bunx|npx)[[:space:]]+wrangler(@[^[:space:]]+)?[[:space:]]+deploy|(^|[[:space:]])wrangler(@[^[:space:]]+)?[[:space:]]+deploy` [inferred from .github/workflows/deploy-web-app.yml]
 - gate-workflow: .github/workflows/auto-approve.yml [inferred from workflow behavior]
+- gate-workflow: .github/workflows/ci.yml [inferred from the required status check]
 - Check required CI and review resolution with the merge gate before each merge. Branch rules currently require `status` but do not require review threads to be resolved or prevent the repository administrator from bypassing rules.
 
 ## Verification
