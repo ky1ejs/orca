@@ -3,15 +3,27 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.js';
 import { PHONE_BACKEND_ORIGIN, PHONE_ORIGIN } from './origin.js';
 import { useFakeBackend } from './phone/fake-backend.js';
+import type {
+  AnswerDecisionInput,
+  HomeOverviewQueryVariables,
+  UndoDecisionInput,
+} from '../src/renderer/graphql/__generated__/generated.js';
 
 const FIXTURES = new URL('./phone/graphql-fixtures.json', import.meta.url);
 const fixtures = JSON.parse(readFileSync(FIXTURES, 'utf8'));
 const workspaces = fixtures['Workspaces {}'].data.workspaces;
-const [personal, acme] = workspaces;
+const acme = workspaces[1];
 const existing = fixtures['Decision {"id":"ACME-D1"}'].data.decision;
 const now = '2026-12-27T09:00:00.000Z';
 const answeredAt = '2026-12-27T10:00:00.000Z';
 const reopenedAt = '2026-12-27T10:01:00.000Z';
+
+type RequestVariables = Partial<HomeOverviewQueryVariables> & {
+  id?: string;
+  input?: AnswerDecisionInput & { quickAnswer?: boolean };
+  undo?: UndoDecisionInput;
+  visitToken?: string;
+};
 
 function decision(
   number: number,
@@ -100,7 +112,7 @@ async function fakeHome(page: Page) {
     quiet,
     completions,
     visits: [] as string[],
-    mutations: [] as { operationName: string; variables: Record<string, unknown> }[],
+    mutations: [] as { operationName: string; variables: RequestVariables }[],
     acknowledged: new Set<string>(),
     answerError: null as { message: string; extensions?: { code: string } } | null,
     homeError: false,
@@ -111,7 +123,7 @@ async function fakeHome(page: Page) {
   await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, async (route) => {
     const body = route.request().postDataJSON() as {
       operationName: string;
-      variables: Record<string, unknown>;
+      variables: RequestVariables;
     };
     const { operationName, variables } = body;
     const fail = (message: string, code?: string) =>
@@ -122,7 +134,7 @@ async function fakeHome(page: Page) {
       });
     if (operationName === 'HomeOverview') {
       if (state.homeError) return fail('Could not read Home');
-      const { workspaceId, limit } = variables as { workspaceId?: string; limit: number };
+      const { workspaceId, limit = 5 } = variables;
       const inScope = (id: string) => !workspaceId || id === workspaceId;
       const open = (rows: typeof approvals) =>
         rows.filter(({ decision }) => inScope(decision.workspace.id) && decision.status === 'OPEN');
@@ -160,7 +172,8 @@ async function fakeHome(page: Page) {
       });
     }
     if (operationName === 'RecordHomeVisit') {
-      state.visits.push(variables.visitToken as string);
+      if (!variables.visitToken) return fail('Missing visit proof');
+      state.visits.push(variables.visitToken);
       return route.fulfill({ json: { data: { recordHomeVisit: true } } });
     }
     const rows = [...state.approvals, ...state.actions];
@@ -188,7 +201,8 @@ async function fakeHome(page: Page) {
     const row = rows.find(({ decision }) => decision.id === variables.id);
     if (!row) return fail('Decision not found', 'NOT_FOUND');
     if (operationName === 'AnswerDecision') {
-      const input = variables.input as { quickAnswer?: boolean; ifUpdatedAt?: string };
+      const input = variables.input;
+      if (!input) return fail('Missing answer input');
       if (state.answerError) return route.fulfill({ json: { errors: [state.answerError] } });
       if (input.quickAnswer && row.blockedTaskCount >= 5)
         return fail('Open this decision first', 'DECISION_REVIEW_REQUIRED');
@@ -201,7 +215,8 @@ async function fakeHome(page: Page) {
       Object.assign(row.decision, { status: 'ANSWERED', answeredAt, updatedAt: answeredAt });
       return route.fulfill({ json: { data: { answerDecision: row.decision } } });
     }
-    const undo = variables.undo as { answeredAt: string; allowAcknowledged: boolean };
+    const undo = variables.undo;
+    if (!undo) return fail('Missing Undo input');
     if (undo.answeredAt !== row.decision.answeredAt) return fail('The answer changed', 'CONFLICT');
     if (state.acknowledged.has(row.decision.id) && !undo.allowAcknowledged) {
       return fail('Already acknowledged', 'ANSWER_ACKNOWLEDGED');
