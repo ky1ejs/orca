@@ -38,6 +38,17 @@ async function fakeGoal(page: Page) {
         name: 'Launch a smoother checkout',
         description: 'Customers can see shipping costs before they pay.',
         tasks,
+        attachments: [
+          {
+            __typename: 'ProjectAttachment',
+            id: 'goal-brief',
+            filename: 'rollout.txt',
+            mimeType: 'text/plain',
+            kind: 'TEXT',
+            byteSize: 25,
+            reference: 'http://127.0.0.1:5177/attachments/goal-brief',
+          },
+        ],
         doneWhen: [
           { __typename: 'ProjectCheck', text: 'Shipping costs appear before payment', met: true },
           { __typename: 'ProjectCheck', text: 'Pilot team confirms the purchase flow', met: false },
