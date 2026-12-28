@@ -97,7 +97,7 @@ export function WorkspaceSettings() {
 
       {selectedTab === 'labels' && <LabelManager />}
 
-      {selectedTab === 'integrations' && <IntegrationsSettings />}
+      {selectedTab === 'integrations' && <IntegrationsSettings key={currentWorkspace.id} />}
 
       {selectedTab === 'apiKeys' && (
         // Keyed by workspace so a switch drops all state, including a one-time key.

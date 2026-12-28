@@ -19,7 +19,7 @@ export function IntegrationsSettings() {
   const workspace = data?.workspace;
   const isOwner = workspace?.role === 'OWNER';
 
-  if (!workspace) return null;
+  if (!workspace || workspace.id !== currentWorkspace?.id) return null;
 
   return (
     <div className="space-y-8">
