@@ -232,17 +232,17 @@ test('a decision answer stays above the tabs while the document scrolls', async 
 });
 
 test('a decision for another member has no fixed answer action', async ({ page }) => {
-  test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses a different decider');
+  test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses a different signed-in member');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   missingFixtures = await useFakeBackend(page, (operation, answer) => {
-    if (operation === 'Decision') {
-      const fixture = answer as { data: { decision: { decider: { id: string; name: string } } } };
-      Object.assign(fixture.data.decision.decider, { id: 'other-member', name: 'Another member' });
+    if (operation === 'Me') {
+      const fixture = answer as { data: { me: { id: string; name: string } } };
+      Object.assign(fixture.data.me, { id: 'other-member', name: 'Another member' });
     }
     return answer;
   });
   await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
-  await expect(page.getByText('Waiting on Another member to decide.')).toBeVisible();
+  await expect(page.getByText('Waiting on Sam Rivera to decide.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Answer and open next' })).toHaveCount(0);
 });
 
