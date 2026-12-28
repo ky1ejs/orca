@@ -30,6 +30,43 @@ async function fakeGoal(page: Page, previousBackend = false) {
     // Edits made after completion must not determine the Done order.
     updatedAt: index === 5 ? '2026-12-27T12:00:00.000Z' : fixtureDate,
   }));
+  const goalProject = {
+    name: 'Launch a smoother checkout',
+    description: 'Customers can see shipping costs before they pay.',
+    tasks,
+    attachments: [
+      {
+        __typename: 'ProjectAttachment',
+        id: 'goal-brief',
+        filename: 'rollout.txt',
+        mimeType: 'text/plain',
+        kind: 'TEXT',
+        byteSize: 25,
+        reference: 'http://127.0.0.1:5177/attachments/goal-brief',
+      },
+    ],
+    doneWhen: [
+      { __typename: 'ProjectCheck', text: 'Shipping costs appear before payment', met: true },
+      { __typename: 'ProjectCheck', text: 'Pilot team confirms the purchase flow', met: false },
+    ],
+  };
+
+  // The sidebar and detail queries share normalized Project fields. Every
+  // recorded response must agree on this project's data regardless of order.
+  function applyGoalFixture(value: unknown): void {
+    if (!value || typeof value !== 'object') return;
+    if (
+      '__typename' in value &&
+      value.__typename === 'Project' &&
+      'id' in value &&
+      value.id === projectId
+    ) {
+      Object.assign(value, goalProject);
+      return;
+    }
+    for (const child of Object.values(value)) applyGoalFixture(child);
+  }
+
   const missing = await useFakeBackend(page, (operation, result) => {
     if (operation === 'Me') {
       viewerId = (result as { data: { me: { id: string } } }).data.me.id;
@@ -42,28 +79,7 @@ async function fakeGoal(page: Page, previousBackend = false) {
       ).data;
       for (const decision of task.blockingDecisions) decision.activeBlockedTaskCount = 'Decision';
     }
-    if (operation === 'Project') {
-      Object.assign((result as { data: { project: object } }).data.project, {
-        name: 'Launch a smoother checkout',
-        description: 'Customers can see shipping costs before they pay.',
-        tasks,
-        attachments: [
-          {
-            __typename: 'ProjectAttachment',
-            id: 'goal-brief',
-            filename: 'rollout.txt',
-            mimeType: 'text/plain',
-            kind: 'TEXT',
-            byteSize: 25,
-            reference: 'http://127.0.0.1:5177/attachments/goal-brief',
-          },
-        ],
-        doneWhen: [
-          { __typename: 'ProjectCheck', text: 'Shipping costs appear before payment', met: true },
-          { __typename: 'ProjectCheck', text: 'Pilot team confirms the purchase flow', met: false },
-        ],
-      });
-    }
+    applyGoalFixture(result);
     return result;
   });
   await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
