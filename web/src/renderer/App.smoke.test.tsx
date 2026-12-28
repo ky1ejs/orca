@@ -357,18 +357,20 @@ describe('App smoke test', () => {
     let failedCatchUp = false;
     vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
       const body = args[1]?.body;
-      const isDecisionQuery = typeof body === 'string' && body.includes('query MyDecisions');
-      if (failCatchUp && isDecisionQuery) {
+      const isCountQuery = typeof body === 'string' && body.includes('query HomeNeedCount');
+      if (failCatchUp && isCountQuery) {
         failCatchUp = false;
         failedCatchUp = true;
         return new Response('Temporarily unavailable', { status: 503 });
       }
-      const hold = originalQuery && isDecisionQuery;
+      const hold = originalQuery && isCountQuery;
       if (hold) originalQuery = false;
       const response = await realFetch(...args);
       if (hold) {
-        const snapshot = (await response.clone().json()) as { data: { myDecisions: unknown[] } };
-        expect(snapshot.data.myDecisions).toEqual([]);
+        const snapshot = (await response.clone().json()) as {
+          data: { home: { needsYou: { totalCount: number } } };
+        };
+        expect(snapshot.data.home.needsYou.totalCount).toBe(0);
         await new Promise<void>((resolve) => {
           releaseInitialResponse = resolve;
         });
@@ -382,7 +384,12 @@ describe('App smoke test', () => {
     const { default: App } = await import('./App.js');
     const app = render(<App />);
     try {
-      const badge = 'Decisions waiting on you';
+      const homeNav = () =>
+        within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', {
+          name: 'Home',
+        });
+      const expectHomeCount = (count: number) =>
+        expect(homeNav()).toHaveAccessibleDescription(`${count} need you across all workspaces`);
       const waiting = () => within(screen.getByTestId('decisions-waiting-on-you'));
       async function create(question: string) {
         const { createDecision } = await api<{ createDecision: { id: string } }>(
@@ -410,7 +417,7 @@ describe('App smoke test', () => {
       releaseInitialResponse!();
       await waiting().findByText(startup, undefined, { timeout: 5000 });
       expect(waiting().getByText(startup)).toBeInTheDocument();
-      await waitFor(() => expect(screen.getByTitle(badge)).toHaveTextContent('1'), {
+      await waitFor(() => expectHomeCount(1), {
         timeout: 5000,
       });
       await api(
@@ -418,7 +425,7 @@ describe('App smoke test', () => {
         { id: startupId },
         writer.token,
       );
-      await waitFor(() => expect(screen.queryByTitle(badge)).not.toBeInTheDocument(), {
+      await waitFor(() => expectHomeCount(0), {
         timeout: 5000,
       });
 
@@ -435,14 +442,14 @@ describe('App smoke test', () => {
         const id = await create(question);
         await waiting().findByText(question, undefined, { timeout: 5000 });
         expect(waiting().getByText(question)).toBeInTheDocument();
-        await waitFor(() => expect(screen.getByTitle(badge)).toHaveTextContent('1'), {
+        await waitFor(() => expectHomeCount(1), {
           timeout: 5000,
         });
         await api(`mutation ($id: ID!) { ${mutation} { id } }`, { id }, token);
         await waitFor(
           () => {
             expect(waiting().queryByText(question)).not.toBeInTheDocument();
-            expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
+            expectHomeCount(0);
           },
           { timeout: 5000 },
         );
@@ -457,13 +464,13 @@ describe('App smoke test', () => {
       const missed = 'Decision during reconnect';
       await create(missed);
       expect(waiting().queryByText(missed)).not.toBeInTheDocument();
-      expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
+      expectHomeCount(0);
       holdSubscription = false;
       failCatchUp = true;
       sendSubscription!();
       await waiting().findByText(missed, undefined, { timeout: 5000 });
       expect(waiting().getByText(missed)).toBeInTheDocument();
-      await waitFor(() => expect(screen.getByTitle(badge)).toHaveTextContent('1'), {
+      await waitFor(() => expectHomeCount(1), {
         timeout: 5000,
       });
       expect(failedCatchUp).toBe(true);
@@ -477,7 +484,7 @@ describe('App smoke test', () => {
       await waitFor(
         () => {
           expect(waiting().queryByText(missed)).not.toBeInTheDocument();
-          expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
+          expectHomeCount(0);
         },
         { timeout: 5000 },
       );
