@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from 'urql';
 import {
   DecisionStatus,
@@ -29,6 +29,10 @@ type Overview = HomeOverviewQuery['home'];
 type Completion = Overview['sinceLastVisit']['items'][number];
 export type HomeReceipt = DecisionAnswerReceipt & { workspaceId: string };
 
+function completionKey({ kind, id }: Completion) {
+  return `${kind}:${id}`;
+}
+
 function plural(count: number, word: string) {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
@@ -51,42 +55,6 @@ export function HomeView({
   const [completionLimit, setCompletionLimit] = useState(PAGE_SIZE);
   const workspaceId = workspaces.some(({ id }) => id === filter) ? filter : undefined;
   const [, recordVisit] = useMutation(RecordHomeVisitDocument);
-
-  const remember = useCallback(
-    (home: Overview) => {
-      // Keep completions we've shown for the duration of this Home visit. The
-      // first acknowledgement moves the server's baseline for later reads.
-      setCompletions((previous) => {
-        const latest = home.sinceLastVisit.items;
-        if (!latest.length) return previous;
-        const keys = new Set(latest.map(({ kind, id }) => `${kind}:${id}`));
-        return [...latest, ...previous.filter(({ kind, id }) => !keys.has(`${kind}:${id}`))].sort(
-          (a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt),
-        );
-      });
-
-      const { items, totalCount } = home.sinceLastVisit;
-      // The visit token advances the entire global snapshot. Keep its old
-      // baseline until all of this snapshot's completions fit in the view.
-      if (
-        !acknowledged.current &&
-        home.visitToken &&
-        items.length === totalCount &&
-        totalCount <= completionLimit
-      ) {
-        acknowledged.current = true;
-        void recordVisit({ visitToken: home.visitToken }).then(
-          (result) => {
-            if (!result.data?.recordHomeVisit) acknowledged.current = false;
-          },
-          () => {
-            acknowledged.current = false;
-          },
-        );
-      }
-    },
-    [completionLimit, recordVisit],
-  );
 
   const [decisionLimit, setDecisionLimit] = useState(PAGE_SIZE);
   const [actionLimit, setActionLimit] = useState(PAGE_SIZE);
@@ -115,17 +83,50 @@ export function HomeView({
   }, [refresh]);
 
   useEffect(() => {
-    if (home && !stale && !error) remember(home);
-  }, [home, stale, error, remember]);
+    const latest = home?.sinceLastVisit.items;
+    if (!latest?.length || stale || error) return;
+    // Retain the completions from this visit after the server advances its baseline.
+    setCompletions((previous) => {
+      const keys = new Set(latest.map(completionKey));
+      return [...latest, ...previous.filter((item) => !keys.has(completionKey(item)))].sort(
+        (a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt),
+      );
+    });
+  }, [home, stale, error]);
+
+  const scopedCompletions = useMemo(
+    () =>
+      completions.filter((item) =>
+        workspaceId
+          ? item.workspaceId === workspaceId
+          : workspaces.some(({ id }) => id === item.workspaceId),
+      ),
+    [completions, workspaceId, workspaces],
+  );
+
+  useEffect(() => {
+    if (stale || error || acknowledged.current || !home?.visitToken) return;
+    const { items, totalCount } = home.sinceLastVisit;
+    if (items.length !== totalCount || totalCount > completionLimit) return;
+    // The proof advances the whole snapshot. Only send it after the render
+    // has every completion in view, including any beyond the first page.
+    const shown = new Set(scopedCompletions.slice(0, completionLimit).map(completionKey));
+    if (!items.every((item) => shown.has(completionKey(item)))) return;
+
+    acknowledged.current = true;
+    void recordVisit({ visitToken: home.visitToken }).then(
+      (result) => {
+        if (!result.data?.recordHomeVisit) acknowledged.current = false;
+      },
+      () => {
+        acknowledged.current = false;
+      },
+    );
+  }, [home, stale, error, completionLimit, scopedCompletions, recordVisit]);
 
   const needsYou = home?.needsYou.totalCount;
   const visibleReceipts = receipts.filter(
     (receipt) => !workspaceId || receipt.workspaceId === workspaceId,
-  );
-  const scopedCompletions = completions.filter((item) =>
-    workspaceId
-      ? item.workspaceId === workspaceId
-      : workspaces.some(({ id }) => id === item.workspaceId),
   );
   const openRows = (items: HomeDecisionRowFragment[]) =>
     items.filter(
