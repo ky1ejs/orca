@@ -187,6 +187,28 @@ describe('Home GraphQL against Postgres', () => {
       actions: { totalCount: 1, items: [{ decision: { id: older.id } }] },
     });
 
+    const full = await query(`{
+      home(limit: 1, includeFullDecisionQueue: true) {
+        needsYou { totalCount items { blockedTaskCount decision { id } } }
+        decisions { items { decision { id } } }
+        actions { items { decision { id } } }
+      }
+    }`);
+    expect(full.errors).toBeUndefined();
+    expect(full.data?.home).toEqual({
+      needsYou: {
+        totalCount: 4,
+        items: [
+          { decision: { id: top.id }, blockedTaskCount: 2 },
+          { decision: { id: older.id }, blockedTaskCount: 1 },
+          { decision: { id: newer.id }, blockedTaskCount: 1 },
+          { decision: { id: across.id }, blockedTaskCount: 0 },
+        ],
+      },
+      decisions: { items: [{ decision: { id: top.id } }] },
+      actions: { items: [{ decision: { id: older.id } }] },
+    });
+
     const filtered = await query(
       'query($id: ID) { home(workspaceId: $id) { waitingTotal needsYou { totalCount } } }',
       { id: workspaces.second },

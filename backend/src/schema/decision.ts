@@ -747,7 +747,14 @@ export const decisionResolvers = {
         : null;
       const answer = optionalText(args.input.answer, 'The answer', MAX_ANSWER_LENGTH) ?? null;
       const noneOfTheOptions = args.input.noneOfTheOptions === true;
-      checkAnswer(options.length > 0, { chosenOption, answer, noneOfTheOptions });
+      // A DO or CHECK can be marked done with words, even when an older
+      // caller supplied options. Explicit choices still use the usual validation.
+      const action = existing.kind === 'DO' || existing.kind === 'CHECK';
+      checkAnswer(options.length > 0 && (!action || !!chosenOption || noneOfTheOptions), {
+        chosenOption,
+        answer,
+        noneOfTheOptions,
+      });
 
       // Guarded on the decider too, so an answer can't land after the
       // decision was handed to someone else.
