@@ -166,7 +166,7 @@ export const TaskSubTaskList = memo(function TaskSubTaskList({
             value={mode}
             onChange={(e) => setMode(e.target.value as AddMode)}
             aria-label="Sub-task source"
-            className="px-2 py-1.5 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm focus:outline-none focus:border-accent"
+            className="px-2 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm focus:outline-none focus:border-accent"
           >
             <option value="new">New task</option>
             <option value="existing">Existing task</option>
@@ -181,7 +181,7 @@ export const TaskSubTaskList = memo(function TaskSubTaskList({
             }}
             placeholder={mode === 'new' ? 'Sub-task title' : 'WORKSPACE-123'}
             aria-label={mode === 'new' ? 'Sub-task title' : 'Existing task ID'}
-            className="flex-1 px-3 py-1.5 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm placeholder-fg-faint focus:outline-none focus:border-accent"
+            className="flex-1 px-3 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm placeholder-fg-faint focus:outline-none focus:border-accent"
             autoFocus
           />
           <button

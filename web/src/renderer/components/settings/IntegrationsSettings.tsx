@@ -226,7 +226,7 @@ function GitHubConnectionSection({
                 {oauthUrlData?.githubOAuthUrl && (
                   <button
                     onClick={handleUseExisting}
-                    className="px-4 py-2 text-label-md text-fg-muted border border-edge-subtle hover:bg-surface-raised rounded transition-colors"
+                    className="px-4 py-2 text-label-md text-fg-muted border border-edge-control hover:bg-surface-raised rounded transition-colors"
                   >
                     Use existing installation
                   </button>
@@ -250,7 +250,7 @@ function GitHubConnectionSection({
                   value={manualInstallationId}
                   onChange={(e) => setManualInstallationId(e.target.value)}
                   placeholder="Installation ID"
-                  className="px-3 py-2 bg-surface-inset border border-edge-subtle rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle w-48"
+                  className="px-3 py-2 bg-surface-inset border border-edge-control rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-control w-48"
                 />
                 <button
                   onClick={handleManualComplete}

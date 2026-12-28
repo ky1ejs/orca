@@ -10,7 +10,9 @@
  *
  * Usage:
  *   Colors   → bg-gray-950, text-gray-400, etc. (neutral gray overrides)
- *   Surface  → bg-surface-base, bg-surface-primary, bg-surface-overlay
+ *   Surface  → bg-surface, bg-surface-raised, bg-surface-band, bg-surface-overlay
+ *   Foreground → text-fg, text-fg-secondary, text-fg-muted, text-fg-faint
+ *   Borders  → border-edge, border-edge-subtle, border-edge-control, border-permission-edge
  *   Accent   → bg-accent, text-on-accent, hover:bg-accent-hover
  *   Semantic → bg-success-muted, text-error, border-warning, etc.
  *   Radius   → rounded-sm, rounded-md, rounded-lg
@@ -20,7 +22,7 @@
  *   Shadows  → shadow-xs, shadow-sm, shadow-dropdown, shadow-modal
  *   Z-index  → z-sticky, z-dropdown, z-modal-backdrop, z-modal, z-tooltip, z-toast
  *   Motion   → animate-fade-in, animate-scale-in, duration-fast, ease-default
- *   Focus    → .focus-ring, .focus-ring-offset (utility classes)
+ *   Focus    → .focus-ring (keyboard-only utility class)
  *   Spacing  → standard Tailwind scale (p-4, gap-2, m-6, etc.)
  * =================================================================
  */
@@ -39,6 +41,7 @@
   /* Surfaces */
   --surface: #0e0e0e;
   --surface-raised: #161616;
+  --surface-band: #1c1c1c;
   --surface-overlay: #252525;
   --surface-inset: #252525;
   --surface-hover: #363635;
@@ -46,12 +49,14 @@
 
   /* Foreground */
   --fg: #f5f5f4;
-  --fg-muted: #8d8d8b;
+  --fg-secondary: #c9c9c7;
+  --fg-muted: #a3a3a0;
   --fg-faint: #6c6c6a;
 
   /* Borders */
-  --edge: #252525;
-  --edge-subtle: #363635;
+  --edge: #363635;
+  --edge-subtle: #252525;
+  --edge-control: #6c6c6a;
 
   /* Accent */
   --accent: #f3f3f2;
@@ -82,6 +87,7 @@
   /* Permission (orange) */
   --permission-text: #fb923c;
   --permission-muted: #28190b;
+  --permission-edge: #5c3a1c;
   --permission-dot: #fb923c;
 
   /* Merged (purple) — PR merged state */
@@ -132,6 +138,7 @@
     /* Surfaces */
     --surface: #f5f5f4;
     --surface-raised: #ffffff;
+    --surface-band: #ffffff;
     --surface-overlay: #ffffff;
     --surface-inset: #e6e6e4;
     --surface-hover: #e6e6e4;
@@ -139,12 +146,14 @@
 
     /* Foreground */
     --fg: #0e0e0e;
+    --fg-secondary: #363635;
     --fg-muted: #4f4f4d;
     --fg-faint: #8d8d8b;
 
     /* Borders */
     --edge: #c9c9c7;
     --edge-subtle: #e6e6e4;
+    --edge-control: #7d7d7b;
 
     /* Accent */
     --accent: #161616;
@@ -163,7 +172,7 @@
     /* Semantic colors — darker text for light backgrounds */
     --success-text: #15803d;
     --error-text: #b91c1c;
-    --warning-text: #a16207;
+    --warning-text: #854d0e;
     --info-text: #1d4ed8;
 
     /* Semantic muted backgrounds */
@@ -175,6 +184,7 @@
     /* Permission (orange) */
     --permission-text: #c2410c;
     --permission-muted: #ffedd5;
+    --permission-edge: #fdba74;
     --permission-dot: #ea580c;
 
     /* Merged (purple) */
@@ -225,6 +235,7 @@
   /* Surfaces */
   --surface: #f5f5f4;
   --surface-raised: #ffffff;
+  --surface-band: #ffffff;
   --surface-overlay: #ffffff;
   --surface-inset: #e6e6e4;
   --surface-hover: #e6e6e4;
@@ -232,12 +243,14 @@
 
   /* Foreground */
   --fg: #0e0e0e;
+  --fg-secondary: #363635;
   --fg-muted: #4f4f4d;
   --fg-faint: #8d8d8b;
 
   /* Borders */
   --edge: #c9c9c7;
   --edge-subtle: #e6e6e4;
+  --edge-control: #7d7d7b;
 
   /* Accent */
   --accent: #161616;
@@ -256,7 +269,7 @@
   /* Semantic colors — darker text for light backgrounds */
   --success-text: #15803d;
   --error-text: #b91c1c;
-  --warning-text: #a16207;
+  --warning-text: #854d0e;
   --info-text: #1d4ed8;
 
   /* Semantic muted backgrounds */
@@ -268,6 +281,7 @@
   /* Permission (orange) */
   --permission-text: #c2410c;
   --permission-muted: #ffedd5;
+  --permission-edge: #fdba74;
   --permission-dot: #ea580c;
 
   /* Merged (purple) */
@@ -489,15 +503,19 @@
 @theme inline {
   --color-surface: var(--surface);
   --color-surface-raised: var(--surface-raised);
+  --color-surface-band: var(--surface-band);
   --color-surface-overlay: var(--surface-overlay);
   --color-surface-inset: var(--surface-inset);
   --color-surface-hover: var(--surface-hover);
   --color-surface-active: var(--surface-active);
   --color-fg: var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
   --color-fg-muted: var(--fg-muted);
   --color-fg-faint: var(--fg-faint);
   --color-edge: var(--edge);
   --color-edge-subtle: var(--edge-subtle);
+  --color-edge-control: var(--edge-control);
+  --color-permission-edge: var(--permission-edge);
   --color-terminal-bg: var(--terminal-bg);
   --color-terminal-fg: var(--terminal-fg);
   --color-terminal-cursor: var(--terminal-cursor);
@@ -805,15 +823,14 @@
 /* -------------------------------------------------------------------
  * Focus Ring Utilities
  *
- * Standardizes the two focus patterns used across the app:
- *   .focus-ring        → inline elements (inputs, buttons)
- *   .focus-ring-offset → elevated elements (cards, modals)
+ * Shows one keyboard-only focus pattern on inline and elevated controls.
  * ------------------------------------------------------------------- */
 @layer utilities {
   .focus-ring {
-    @apply focus:outline-none focus:ring-1 focus:ring-gray-500 focus:border-gray-500;
+    @apply focus-visible:outline-2 focus-visible:outline-info focus-visible:outline-offset-2;
   }
-  .focus-ring-offset {
-    @apply focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 focus:ring-offset-surface;
+
+  :root[data-pointer-focus] .focus-ring:focus {
+    outline: none;
   }
 }

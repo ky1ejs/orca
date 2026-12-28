@@ -99,7 +99,7 @@ export function LabelManager() {
           onChange={(e) => setName(e.target.value)}
           placeholder="Label name"
           maxLength={MAX_LABEL_NAME_LENGTH}
-          className="flex-1 min-w-0 bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
+          className="flex-1 min-w-0 bg-surface-inset border border-edge-control rounded px-3 py-1.5 text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-control"
           data-testid="label-name-input"
           required
         />
@@ -107,7 +107,7 @@ export function LabelManager() {
           type="color"
           value={color}
           onChange={(e) => setColor(e.target.value)}
-          className="w-8 h-8 bg-transparent border border-edge-subtle rounded cursor-pointer"
+          className="w-8 h-8 bg-transparent border border-edge-control rounded cursor-pointer"
           data-testid="label-color-input"
         />
         <button
@@ -133,7 +133,7 @@ export function LabelManager() {
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                   maxLength={MAX_LABEL_NAME_LENGTH}
-                  className="flex-1 bg-surface-inset border border-edge-subtle rounded px-2 py-1 text-sm text-fg focus:outline-none focus:border-edge-subtle"
+                  className="flex-1 bg-surface-inset border border-edge-control rounded px-2 py-1 text-sm text-fg focus:outline-none focus:border-edge-control"
                   autoFocus
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleUpdate(label.id);
@@ -144,7 +144,7 @@ export function LabelManager() {
                   type="color"
                   value={editColor}
                   onChange={(e) => setEditColor(e.target.value)}
-                  className="w-7 h-7 bg-transparent border border-edge-subtle rounded cursor-pointer"
+                  className="w-7 h-7 bg-transparent border border-edge-control rounded cursor-pointer"
                 />
                 <button
                   onClick={() => handleUpdate(label.id)}

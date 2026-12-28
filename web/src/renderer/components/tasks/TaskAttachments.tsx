@@ -248,7 +248,7 @@ function AttachmentFileRow({ attachment }: { attachment: TaskAttachmentItem }) {
 
   return (
     <li
-      className="flex items-center gap-2 rounded-md border border-edge-subtle bg-surface-inset px-3 py-2"
+      className="flex items-center gap-2 rounded-md border border-edge-control bg-surface-inset px-3 py-2"
       data-testid={`attachment-${attachment.id}`}
     >
       <FileText className={`${iconSize.sm} shrink-0 text-fg-faint`} aria-hidden="true" />
@@ -357,7 +357,7 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
                     }
                   }}
                   disabled={!url && !failed}
-                  className="block w-32 h-32 rounded-md border border-edge-subtle bg-surface-inset overflow-hidden hover:border-edge transition-colors disabled:cursor-default"
+                  className="block w-32 h-32 rounded-md border border-edge-control bg-surface-inset overflow-hidden hover:border-edge transition-colors disabled:cursor-default"
                   aria-label={
                     failed ? `Retry loading ${attachment.filename}` : `Open ${attachment.filename}`
                   }

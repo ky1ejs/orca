@@ -177,7 +177,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
             <select
               value={type}
               onChange={(e) => setType(e.target.value as TaskRelationshipType)}
-              className="px-2 py-1.5 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm focus:outline-none focus:border-accent"
+              className="px-2 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm focus:outline-none focus:border-accent"
             >
               {MANUAL_RELATIONSHIP_TYPES.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -194,7 +194,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
                 if (e.key === 'Escape') handleCancel();
               }}
               placeholder="WORKSPACE-123"
-              className="flex-1 px-3 py-1.5 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm placeholder-fg-faint focus:outline-none focus:border-accent"
+              className="flex-1 px-3 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm placeholder-fg-faint focus:outline-none focus:border-accent"
               autoFocus
             />
             <button

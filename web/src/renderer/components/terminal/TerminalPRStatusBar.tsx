@@ -55,7 +55,7 @@ export function TerminalPRStatusBar({ taskId }: TerminalPRStatusBarProps) {
               if (e.key === 'Escape') handleCancel();
             }}
             placeholder="https://github.com/owner/repo/pull/123"
-            className="w-72 px-2 py-0.5 bg-surface-inset border border-edge-subtle rounded text-fg text-label-sm placeholder-fg-faint focus:outline-none focus:border-accent"
+            className="w-72 px-2 py-0.5 bg-surface-inset border border-edge-control rounded text-fg text-label-sm placeholder-fg-faint focus:outline-none focus:border-accent"
             autoFocus
           />
           <button

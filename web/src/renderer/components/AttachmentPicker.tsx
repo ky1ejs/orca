@@ -35,7 +35,7 @@ export function AttachmentPicker({
 }) {
   return (
     <div className="my-2 text-body-sm text-fg-muted">
-      <label className="inline-flex cursor-pointer rounded-md border border-edge-subtle px-2 py-1 hover:bg-surface-hover focus-within:ring-2">
+      <label className="inline-flex cursor-pointer rounded-md border border-edge-control px-2 py-1 hover:bg-surface-hover focus-within:ring-2">
         Attach files
         <input
           type="file"

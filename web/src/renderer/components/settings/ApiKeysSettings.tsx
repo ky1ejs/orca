@@ -125,7 +125,7 @@ export function ApiKeysSettings() {
               value={newKey.key}
               onFocus={(e) => e.target.select()}
               aria-label="New API key"
-              className="flex-1 font-mono text-code-sm bg-surface border border-edge-subtle rounded px-3 py-1.5 text-fg"
+              className="flex-1 font-mono text-code-sm bg-surface border border-edge-control rounded px-3 py-1.5 text-fg"
               data-testid="api-key-value"
             />
             <button
@@ -154,7 +154,7 @@ export function ApiKeysSettings() {
             onChange={(e) => setName(e.target.value)}
             placeholder="Key name, e.g. cut-api"
             maxLength={64}
-            className="flex-1 min-w-0 bg-surface-inset border border-edge-subtle rounded px-3 py-1.5 text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
+            className="flex-1 min-w-0 bg-surface-inset border border-edge-control rounded px-3 py-1.5 text-sm text-fg placeholder-fg-faint focus:outline-none focus:border-edge-control"
             data-testid="api-key-name-input"
             required
           />

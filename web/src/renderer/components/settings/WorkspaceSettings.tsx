@@ -166,7 +166,7 @@ function GeneralSettings() {
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
+            className="w-full px-3 py-2 bg-surface-inset border border-edge-control rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-control"
           />
         </div>
 
@@ -176,7 +176,7 @@ function GeneralSettings() {
             type="text"
             value={slug}
             onChange={(e) => setSlug(e.target.value.toLowerCase())}
-            className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-subtle"
+            className="w-full px-3 py-2 bg-surface-inset border border-edge-control rounded text-label-md text-fg placeholder-fg-faint focus:outline-none focus:border-edge-control"
           />
           <p className="text-label-sm text-fg-faint mt-1">
             Lowercase letters, numbers, and hyphens. 3-64 characters. Changing this will update all

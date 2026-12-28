@@ -91,7 +91,7 @@ export function LoginScreen({ onLogin, onRegister, sessionExpired }: LoginScreen
               autoFocus
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded border border-edge-subtle bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-subtle focus:outline-none focus:ring-1 focus:ring-edge-subtle"
+              className="w-full rounded border border-edge-control bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-control focus:outline-none focus:ring-1 focus:ring-edge-subtle"
               placeholder="you@example.com"
             />
           </div>
@@ -108,7 +108,7 @@ export function LoginScreen({ onLogin, onRegister, sessionExpired }: LoginScreen
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded border border-edge-subtle bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-subtle focus:outline-none focus:ring-1 focus:ring-edge-subtle"
+              className="w-full rounded border border-edge-control bg-surface-raised px-3 py-2 text-body-sm text-fg placeholder-fg-faint focus:border-edge-control focus:outline-none focus:ring-1 focus:ring-edge-subtle"
               placeholder="Password"
             />
           </div>

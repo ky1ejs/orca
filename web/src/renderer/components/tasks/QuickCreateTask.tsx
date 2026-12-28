@@ -99,14 +99,14 @@ export function QuickCreateTask({ isOpen, onClose, projects }: QuickCreateTaskPr
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={submitting}
-          className="w-full px-3 py-2 bg-surface-inset border border-edge-subtle rounded-md text-fg placeholder-fg-faint text-body-sm focus-ring"
+          className="w-full px-3 py-2 bg-surface-inset border border-edge-control rounded-md text-fg placeholder-fg-faint text-body-sm focus-ring"
           autoFocus
         />
         <div className="mt-3 flex items-center gap-3">
           <select
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
-            className="flex-1 min-w-0 px-3 py-2 bg-surface-inset border border-edge-subtle rounded-md text-fg text-body-sm focus-ring"
+            className="flex-1 min-w-0 px-3 py-2 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm focus-ring"
           >
             <option value="">No project (Inbox)</option>
             {projects.map((p) => (
