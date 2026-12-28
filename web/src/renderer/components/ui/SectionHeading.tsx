@@ -72,7 +72,7 @@ function SectionHeadingContent({
   const Chevron = open ? ChevronDown : ChevronRight;
   const label = (
     <>
-      <span>{title}</span>{' '}
+      <span className="font-semibold">{title}</span>{' '}
       {(showZero ? count !== undefined : !!count) && (
         <span className="text-label-sm text-fg-muted">{count}</span>
       )}

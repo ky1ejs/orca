@@ -3,6 +3,18 @@ import { E2E_ORIGIN } from './origin.js';
 
 const gallery = `${E2E_ORIGIN}/e2e/component-gallery/`;
 
+test('SectionHeading titles are semibold and counts stay regular', async ({ page }) => {
+  await page.goto(gallery);
+
+  for (const title of ['Attachments', 'Related tasks']) {
+    const heading = page.getByRole('heading', { name: title, exact: false });
+    await expect(heading.locator('span').first()).toHaveCSS('font-weight', '600');
+  }
+  await expect(
+    page.getByRole('heading', { name: 'Attachments 2' }).locator('span').nth(1),
+  ).toHaveCSS('font-weight', '400');
+});
+
 for (const width of [1440, 375]) {
   test(`Fathom gallery at ${width}px`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
