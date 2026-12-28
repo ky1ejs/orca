@@ -83,3 +83,22 @@ mutation HomeVisited($visitToken: String!) {
   recordHomeVisit(visitToken: $visitToken)
 }
 ```
+
+## Home screen
+
+Open Home from the navigation or at `/:workspace/home`. The workspace root
+continues to open the initiatives and projects page. Home starts with Everywhere
+and its workspace selector scopes every section to one workspace.
+
+Home refetches after decision changes, every 15 seconds while visible, and when
+the window comes back into focus. It acknowledges the first successful
+all-workspace snapshot and keeps the completions already shown in that visit on
+screen while refreshing. A filtered read never acknowledges completions.
+
+Quick answers send the version shown on Home and use the guarded answer input.
+A decision with five or more active blocked tasks opens in the decision detail
+before it can be answered. The server evaluates the threshold again when the
+answer is submitted. During backend rollout an unsupported quick answer opens
+the decision without recording an answer. The receipt for each recorded answer
+uses its exact answer timestamp for Undo and requires confirmation if the
+asker has already acknowledged that answer.

@@ -1,5 +1,8 @@
+import { Button } from '../ui/Button.js';
+import { IconButton } from '../ui/IconButton.js';
 import { useState, useRef, useCallback } from 'react';
 import {
+  House,
   Box,
   PanelLeft,
   ChevronRight,
@@ -316,6 +319,12 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
             <PanelLeft className={iconSize.sm} />
           </button>
           <NotificationBell />
+          <IconButton
+            label="Home"
+            icon={<House />}
+            onClick={() => navigate({ view: 'home' })}
+            aria-current={current.view === 'home' ? 'page' : undefined}
+          />
         </div>
         {activeTerminals.length > 0 && (
           <div className="py-2" data-testid="active-terminals-collapsed">
@@ -371,6 +380,14 @@ export function Sidebar({ collapsed, onToggleCollapse, onLogout, inDrawer }: Sid
         onClose={handleCloseActiveTerminal}
       />
       <nav className="flex-1 p-2 overflow-y-auto min-h-0">
+        <Button
+          variant="quiet"
+          onClick={() => navigate({ view: 'home' })}
+          aria-current={current.view === 'home' ? 'page' : undefined}
+          className="mb-2 w-full justify-items-start aria-[current=page]:bg-surface-inset"
+        >
+          Home
+        </Button>
         <div className="mb-2">
           <button
             onClick={() => navigate({ view: 'my-tasks' })}

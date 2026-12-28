@@ -1,10 +1,21 @@
-import { useState, useEffect, useCallback, useMemo, useRef, memo, lazy, Suspense } from 'react';
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  memo,
+  lazy,
+  Suspense,
+  type ReactNode,
+} from 'react';
 import { Download } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { isActiveSessionStatus, SessionStatus } from '../../../shared/session-status.js';
 import { Sidebar } from './Sidebar.js';
 import { LoadBoundary } from '../shared/LoadBoundary.js';
 import { useNavigation } from '../../navigation/context.js';
+import { HomeView, type HomeReceipt } from '../home/HomeView.js';
 import { InitiativeList } from '../initiatives/InitiativeList.js';
 import { InitiativeDetail } from '../initiatives/InitiativeDetail.js';
 import { ProjectList } from '../projects/ProjectList.js';
@@ -50,12 +61,15 @@ interface AppShellProps {
 interface MainContentProps {
   sessions: TerminalSessionInfo[];
   refreshSessions: () => void;
+  home: ReactNode;
 }
 
-function MainContent({ sessions, refreshSessions }: MainContentProps) {
+function MainContent({ sessions, refreshSessions, home }: MainContentProps) {
   const { current } = useNavigation();
 
   switch (current.view) {
+    case 'home':
+      return home;
     case 'initiatives':
       return <InitiativeList />;
     case 'initiative':
@@ -222,6 +236,7 @@ export function AppShell({ onLogout }: AppShellProps) {
 
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [showQuickCreate, setShowQuickCreate] = useState(false);
+  const [homeReceipts, setHomeReceipts] = useState<HomeReceipt[]>([]);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
 
@@ -526,7 +541,20 @@ export function AppShell({ onLogout }: AppShellProps) {
           {/* Clipped sideways, not scrolled, so it can't widen the page and
               stays out of the way of sticky content inside it. */}
           <main className="flex-1 overflow-x-clip pb-[env(safe-area-inset-bottom)]">
-            <MainContent sessions={sessions} refreshSessions={refresh} />
+            <MainContent
+              sessions={sessions}
+              refreshSessions={refresh}
+              home={
+                <HomeView
+                  onNewTask={() => setShowQuickCreate(true)}
+                  receipts={homeReceipts}
+                  onAnswer={(receipt) => setHomeReceipts((items) => [...items, receipt])}
+                  onUndo={(receipt) =>
+                    setHomeReceipts((items) => items.filter((item) => item !== receipt))
+                  }
+                />
+              }
+            />
           </main>
           {showTerminal && (
             <div

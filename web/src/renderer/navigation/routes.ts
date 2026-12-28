@@ -8,6 +8,7 @@ import { getPlatform } from '../platform/usePlatform.js';
  */
 
 type ViewType =
+  | 'home'
   | 'initiatives'
   | 'initiative'
   | 'projects'
@@ -98,6 +99,8 @@ export function toPath(workspaceSlug: string, entry: NavigationState): string {
   const base = `/${enc(workspaceSlug)}`;
   const e = normalizeEntry(entry);
   switch (e.view) {
+    case 'home':
+      return `${base}/home`;
     case 'initiatives':
       return base;
     case 'initiative':
@@ -153,6 +156,8 @@ export function fromPath(path: string): ParsedLocation {
   switch (section) {
     case undefined:
       return at(HOME);
+    case 'home':
+      return at(ref === undefined ? { view: 'home' } : HOME);
     case 'initiatives':
       if (tab !== undefined) return at(HOME);
       return at(ref ? { view: 'initiative', id: ref } : HOME);

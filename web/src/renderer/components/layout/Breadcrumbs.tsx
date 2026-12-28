@@ -17,6 +17,9 @@ export function Breadcrumbs({ compact = false }: BreadcrumbsProps) {
   const segments: BreadcrumbSegment[] = [];
 
   switch (current.view) {
+    case 'home':
+      segments.push({ label: 'Home' });
+      break;
     case 'initiatives':
       segments.push({ label: 'Initiatives & Projects' });
       break;

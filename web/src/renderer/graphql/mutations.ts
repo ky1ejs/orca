@@ -458,3 +458,9 @@ export const AddCommentDocument = /* GraphQL */ `
     }
   }
 `;
+
+export const RecordHomeVisitDocument = /* GraphQL */ `
+  mutation RecordHomeVisit($visitToken: String!) {
+    recordHomeVisit(visitToken: $visitToken)
+  }
+`;
