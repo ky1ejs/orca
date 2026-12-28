@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, Flag } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { TaskPriority } from '../../graphql/__generated__/generated.js';
 import { PRIORITY_LABELS, PRIORITY_ORDER } from '../../utils/task-status.js';
@@ -22,9 +22,13 @@ export function PriorityChip({
 
   const trigger = (
     <>
-      <PriorityIcon priority={priority} className={iconSize.sm} />
+      {isNone ? (
+        <Flag className={`${iconSize.sm} text-fg-muted`} />
+      ) : (
+        <PriorityIcon priority={priority} className={iconSize.sm} />
+      )}
       <span className={`truncate ${isNone ? 'text-fg-muted' : ''}`}>
-        {PRIORITY_LABELS[priority]}
+        {isNone ? 'Set priority' : PRIORITY_LABELS[priority]}
       </span>
     </>
   );
@@ -48,7 +52,11 @@ export function PriorityChip({
               }}
               testId={`priority-option-${p}`}
             >
-              <PriorityIcon priority={p} className={iconSize.sm} />
+              {p === TaskPriority.None ? (
+                <Flag className={`${iconSize.sm} text-fg-muted`} />
+              ) : (
+                <PriorityIcon priority={p} className={iconSize.sm} />
+              )}
               <span className="flex-1">{PRIORITY_LABELS[p]}</span>
               {p === priority && <Check className={`${iconSize.xs} text-fg-muted`} />}
             </ChipPopoverItem>

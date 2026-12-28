@@ -22,6 +22,8 @@ describe('StatusIcon', () => {
     const { container } = render(<StatusIcon status={TaskStatus.InReview} />);
     const svg = container.querySelector('svg');
     expect(svg?.getAttribute('aria-label')).toBe('Status: In Review');
+    expect(svg?.getAttribute('class')).toContain('text-info');
+    expect(svg?.getAttribute('class')).not.toContain('text-warning');
   });
 
   it('renders a DONE icon with aria-label and checkmark', () => {

@@ -46,7 +46,7 @@ export function AssigneeChip({
         <Avatar name={assignee.name} />
       )}
       <span className={`truncate ${isUnassigned ? 'text-fg-muted' : ''}`}>
-        {assignee?.name ?? 'Unassigned'}
+        {assignee?.name ?? 'Assign someone'}
       </span>
     </>
   );

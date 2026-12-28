@@ -17,9 +17,9 @@ interface ChipPopoverProps {
 
 const VARIANT_TRIGGER_CLASSES: Record<ChipPopoverVariant, string> = {
   default:
-    'focus-ring group inline-flex h-9 w-full min-w-0 items-center gap-1.5 rounded-md border border-edge-control bg-surface-raised px-2 text-body-sm text-fg transition-colors hover:bg-surface-hover touch:min-h-11',
+    'group inline-flex min-h-10 w-full min-w-0 items-center gap-1.5 rounded-md border border-edge-control bg-surface-raised px-2 text-body-sm text-fg transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-info focus-visible:outline-offset-2 data-[state=open]:bg-surface-hover max-sm:min-h-11 touch:min-h-11',
   inline:
-    'group inline-flex max-w-full min-w-0 items-center gap-1.5 px-2 py-1 rounded-full bg-surface-inset border border-edge-control text-label-md text-fg hover:bg-surface-hover focus:outline-none focus:ring-1 focus:ring-edge transition-colors',
+    'group inline-flex max-w-full min-w-0 items-center gap-1.5 px-2 py-1 rounded-full bg-surface-inset border border-edge-control text-label-md text-fg hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-info focus-visible:outline-offset-2 data-[state=open]:bg-surface-hover transition-colors',
 };
 
 const CONTENT_CLASSES =

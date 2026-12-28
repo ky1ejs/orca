@@ -1,5 +1,9 @@
 import type { Page } from '@playwright/test';
-import type { TaskQuery } from '../src/renderer/graphql/__generated__/generated.js';
+import type {
+  LabelsQuery,
+  TaskQuery,
+  UpdateTaskMutationVariables,
+} from '../src/renderer/graphql/__generated__/generated.js';
 import {
   CheckStatus,
   PullRequestStatus,
@@ -8,7 +12,7 @@ import {
   TaskStatus,
 } from '../src/renderer/graphql/__generated__/generated.js';
 import { expect, test } from './fixtures.js';
-import { PHONE_ORIGIN } from './origin.js';
+import { PHONE_BACKEND_ORIGIN, PHONE_ORIGIN } from './origin.js';
 import { useFakeBackend } from './phone/fake-backend.js';
 
 type Task = NonNullable<TaskQuery['task']>;
@@ -173,7 +177,99 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('tab', { name: 'Graph' })).toHaveAttribute('aria-selected', 'true');
     expect(missing).toEqual([]);
   });
+
+  test(`task properties are editable fields on desktop and phone in ${theme}`, async ({ page }) => {
+    const missing = await open(page, () => {}, 1440, theme);
+    const fields = [
+      page.getByRole('button', { name: 'Change status' }),
+      page.getByRole('button', { name: 'Change priority' }),
+      page.getByRole('button', { name: 'Change project' }),
+      page.getByTestId('assignee-select'),
+      page.getByRole('button', { name: 'Labels' }),
+    ];
+    for (const field of fields) {
+      const box = await field.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(40);
+      await expect(field).toHaveCSS('border-style', 'solid');
+    }
+
+    const status = fields[0]!;
+    await status.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+
+    const labels = fields[4]!;
+    await expect(labels).toContainText('bug');
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const field of fields) {
+      await expect(field).toBeVisible();
+      expect((await field.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(missing).toEqual([]);
+  });
 }
+
+test('saves quick label selections together while the first request is delayed', async ({
+  page,
+}) => {
+  let task: Task | null = null;
+  let available: LabelsQuery['labels'] = [];
+  let releaseFirstSave!: () => void;
+  const firstSave = new Promise<void>((resolve) => {
+    releaseFirstSave = resolve;
+  });
+  const requests: string[][] = [];
+  const missing = await useFakeBackend(page, (operation, answer) => {
+    if (operation === 'Task') task = (answer as { data: TaskQuery }).data.task;
+    if (operation === 'Labels') available = (answer as { data: LabelsQuery }).data.labels;
+    return answer;
+  });
+  await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const { operationName, variables } = route.request().postDataJSON() as {
+      operationName: string;
+      variables: UpdateTaskMutationVariables;
+    };
+    if (operationName !== 'UpdateTask') return route.fallback();
+    const ids = (variables.input.labelIds ?? []).map(String);
+    requests.push(ids);
+    if (requests.length === 1) await firstSave;
+    await route.fulfill({
+      json: {
+        data: { updateTask: { ...task, labels: available.filter(({ id }) => ids.includes(id)) } },
+      },
+    });
+  });
+
+  await page.goto(TASK_ADDRESS);
+  const field = page.getByRole('button', { name: 'Labels' });
+  await field.waitFor();
+  await expect(field).toHaveAccessibleDescription('bug');
+  await field.click();
+  const customer = page.getByRole('menuitemcheckbox', { name: 'customer' });
+  const design = page.getByRole('menuitemcheckbox', { name: 'design' });
+  await customer.click();
+  await expect.poll(() => requests.length).toBe(1);
+  await design.click();
+  await expect(customer).toHaveAttribute('aria-checked', 'true');
+  await expect(design).toHaveAttribute('aria-checked', 'true');
+  const ids = (names: string[]) =>
+    names.map((name) => available.find((label) => label.name === name)!.id);
+  expect(requests).toEqual([ids(['bug', 'customer'])]);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.request().postDataJSON().variables?.input?.labelIds?.length === 3,
+  );
+  releaseFirstSave();
+  await saved;
+  expect(requests[1]).toEqual(ids(['bug', 'customer', 'design']));
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveAccessibleDescription('bug, customer, design');
+  expect(missing).toEqual([]);
+});
 
 test('shows a description near 900 words in full', async ({ page }) => {
   const nearLimit = description(900);

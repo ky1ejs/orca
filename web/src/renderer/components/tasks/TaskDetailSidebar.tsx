@@ -2,8 +2,7 @@ import { useState, memo, type ReactNode } from 'react';
 import { Trash, FolderOpen, GitBranch, Code, Pencil } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { TaskStatus, TaskPriority } from '../../graphql/__generated__/generated.js';
-import type { UpdateTaskInput } from '../../graphql/__generated__/generated.js';
-import { LabelBadge } from '../labels/LabelBadge.js';
+import type { useUpdateTask } from '../../hooks/useGraphQL.js';
 import { LabelPicker } from '../labels/LabelPicker.js';
 import { useWorktree } from '../../hooks/useWorktree.js';
 import { useHasVscode } from '../../hooks/useHasVscode.js';
@@ -32,7 +31,7 @@ interface TaskDetailSidebarProps {
     assignee?: { id: string; name: string } | null;
     labels: { id: string; name: string; color: string }[];
   };
-  updateTask: (id: string, input: UpdateTaskInput) => Promise<unknown>;
+  updateTask: ReturnType<typeof useUpdateTask>['updateTask'];
   handleStatusChange: (status: TaskStatus) => Promise<void>;
   handleArchive: () => Promise<void>;
   workspaceProjects: { id: string; name: string }[];
@@ -76,55 +75,48 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
         <SectionHeading title="Properties" />
         <div className="space-y-1.5">
           <PropertyRow label="Status">
-            <StatusChip status={task.status} onChange={handleStatusChange} />
-            {task.isBlocked && <BlockedTag className="text-label-sm" />}
+            <div className="flex min-w-0 items-center gap-2">
+              <StatusChip status={task.status} onChange={handleStatusChange} />
+              {task.isBlocked && <BlockedTag className="shrink-0 text-label-sm" />}
+            </div>
           </PropertyRow>
           <PropertyRow label="Priority">
             <PriorityChip
               priority={task.priority}
-              onChange={(priority) => updateTask(task.id, { priority })}
+              onChange={async (priority) => {
+                await updateTask(task.id, { priority });
+              }}
             />
           </PropertyRow>
           <PropertyRow label="Project">
             <ProjectChip
               projectId={task.projectId}
               projects={workspaceProjects}
-              onChange={(projectId) => updateTask(task.id, { projectId })}
+              onChange={async (projectId) => {
+                await updateTask(task.id, { projectId });
+              }}
             />
           </PropertyRow>
           <PropertyRow label="Assignee">
             <AssigneeChip
               assignee={task.assignee ?? null}
               members={workspaceMembers}
-              onChange={(assigneeId) => updateTask(task.id, { assigneeId })}
+              onChange={async (assigneeId) => {
+                await updateTask(task.id, { assigneeId });
+              }}
               testId="assignee-select"
             />
           </PropertyRow>
           <PropertyRow label="Labels">
-            <div className="flex items-center gap-1 flex-wrap">
-              {task.labels.map((label) => (
-                <LabelBadge
-                  key={label.id}
-                  name={label.name}
-                  color={label.color}
-                  onRemove={() =>
-                    updateTask(task.id, {
-                      labelIds: task.labels.filter((l) => l.id !== label.id).map((l) => l.id),
-                    })
-                  }
-                />
-              ))}
-              {currentWorkspaceId && (
-                <LabelPicker
-                  workspaceId={currentWorkspaceId}
-                  selectedLabelIds={task.labels.map((l) => l.id)}
-                  onChange={(labelIds) => updateTask(task.id, { labelIds })}
-                />
-              )}
-              {task.labels.length === 0 && !currentWorkspaceId && (
-                <span className="text-fg-faint text-label-sm italic">No labels</span>
-              )}
-            </div>
+            <LabelPicker
+              key={task.id}
+              workspaceId={currentWorkspaceId}
+              selectedLabels={task.labels}
+              onChange={async (labelIds) => {
+                const result = await updateTask(task.id, { labelIds });
+                if (result.error) throw result.error;
+              }}
+            />
           </PropertyRow>
         </div>
       </section>
