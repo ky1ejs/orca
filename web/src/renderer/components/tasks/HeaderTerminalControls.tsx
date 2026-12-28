@@ -17,14 +17,14 @@ import { usePlatform } from '../../platform/usePlatform.js';
 import { ExternalAgentStartDialog } from './ExternalAgentStartDialog.js';
 
 function RegisterTaskStart({ taskId, invoke }: { taskId: string; invoke: () => void }) {
-  const action = useTaskStartAction();
+  const actionRef = useTaskStartAction();
   useEffect(() => {
-    if (!action) return;
-    action.current = { taskId, invoke };
+    if (!actionRef) return;
+    actionRef.current = { taskId, invoke };
     return () => {
-      action.current = null;
+      actionRef.current = null;
     };
-  }, [action, taskId, invoke]);
+  }, [actionRef, taskId, invoke]);
   return null;
 }
 
