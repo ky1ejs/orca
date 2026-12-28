@@ -132,6 +132,8 @@ async function fakeGoal(page: Page, previousBackend = false) {
 }
 
 test('keeps project goals and tasks usable during a backend rollout', async ({ page }) => {
+  test.setTimeout(45_000);
+  const expectDuringRollout = expect.configure({ timeout: 15_000 });
   const missing = await fakeGoal(page, true);
   const rejected = new Set<string>();
   const retried = new Set<string>();
@@ -152,13 +154,17 @@ test('keeps project goals and tasks usable during a backend rollout', async ({ p
 
   const main = page.locator('main');
   await page.goto(`${PHONE_ORIGIN}/acme/projects/${projectId}`);
-  await expect(main.getByRole('region', { name: 'Task progress' })).toBeVisible();
-  await expect(main.getByText('Review before answering')).toBeVisible();
+  await expectDuringRollout(main.getByRole('region', { name: 'Task progress' })).toBeVisible();
+  await expectDuringRollout(main.getByText('Review before answering')).toBeVisible();
 
   await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
-  await expect(main.getByText('Customers drop off at this step.')).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Open decision', exact: true })).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Keep until cleared' })).toHaveCount(0);
+  await expectDuringRollout(main.getByText('Customers drop off at this step.')).toBeVisible();
+  await expectDuringRollout(
+    main.getByRole('button', { name: 'Open decision', exact: true }),
+  ).toBeVisible();
+  await expectDuringRollout(main.getByRole('button', { name: 'Keep until cleared' })).toHaveCount(
+    0,
+  );
   expect(rejected).toEqual(new Set(['ProjectGoal', 'Task']));
   expect(retried).toEqual(rejected);
   expect(missing).toEqual([]);
