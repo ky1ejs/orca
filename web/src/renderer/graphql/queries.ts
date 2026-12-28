@@ -997,3 +997,108 @@ export const ProjectGoalQueryDocument = /* GraphQL */ `
     }
   }
 `;
+
+export const HomeOverviewDocument = /* GraphQL */ `
+  query HomeOverview($workspaceId: ID, $limit: Int!) {
+    home(workspaceId: $workspaceId, limit: $limit) {
+      asOf
+      visitToken
+      waitingTotal
+      needsYou {
+        totalCount
+      }
+      decisions {
+        totalCount
+        items {
+          ...HomeDecisionRow
+        }
+      }
+      actions {
+        totalCount
+        items {
+          ...HomeDecisionRow
+        }
+      }
+      moving {
+        items {
+          projectId
+          workspaceId
+          name
+          doneCount
+          taskCount
+          latestTask {
+            displayId
+            title
+            status
+          }
+        }
+      }
+      goneQuiet {
+        items {
+          id
+          workspaceId
+          kind
+          title
+          quietForSeconds
+          doneCount
+          taskCount
+          displayId
+          status
+        }
+      }
+      sinceLastVisit {
+        totalCount
+        items {
+          id
+          workspaceId
+          kind
+          title
+          completedAt
+          number
+          url
+        }
+      }
+    }
+  }
+
+  fragment HomeDecisionRow on HomeDecision {
+    blockedTaskCount
+    decision {
+      id
+      displayId
+      ...DecisionMetadata
+      status
+      updatedAt
+      createdAt
+      recommendationReason
+      recommendedOption
+      options {
+        key
+        title
+      }
+      workspace {
+        id
+        slug
+        name
+      }
+    }
+  }
+`;
+
+export const HomeCompletionPageDocument = /* GraphQL */ `
+  query HomeCompletionPage($workspaceId: ID, $after: String) {
+    homeCompletionPage(workspaceId: $workspaceId, after: $after) {
+      nextCursor
+      visitToken
+      items {
+        id
+        workspaceId
+        kind
+        title
+        completedAt
+        number
+        url
+      }
+    }
+  }
+`;

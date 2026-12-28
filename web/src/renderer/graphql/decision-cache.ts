@@ -8,6 +8,14 @@ export const decisionKeys: KeyingConfig = {
   Home: () => null,
   HomeDecisionList: () => null,
   HomeDecision: () => null,
+  HomeMovingList: () => null,
+  HomeMovingProject: () => null,
+  HomeTaskActivity: () => null,
+  HomeQuietList: () => null,
+  HomeQuietItem: () => null,
+  HomeCompletionList: () => null,
+  HomeCompletionPage: () => null,
+  HomeCompletion: () => null,
   MyDecisionChange: () => null,
 };
 
