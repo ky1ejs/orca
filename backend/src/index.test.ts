@@ -2418,7 +2418,14 @@ describe('server integration', () => {
         }>(authToken, `mutation Op($id: ID!) { reopenDecision(id: $id) { ${historyFields} } }`, {
           id,
         });
-      const reopened = await reopen(decision.id);
+      const undo = (token: string, answeredAt: string, allowAcknowledged = false) =>
+        run<{ reopenDecision: DecisionData & { earlierAnswers: Array<Record<string, unknown>> } }>(
+          token,
+          `mutation Op($id: ID!, $undo: UndoDecisionInput!) { reopenDecision(id: $id, undo: $undo) { ${historyFields} } }`,
+          { id: decision.id, undo: { answeredAt, allowAcknowledged } },
+        );
+      const answerVersion = answered.data!.answerDecision.answeredAt!;
+      const reopened = await undo(otherToken, answerVersion, true);
       expect(reopened.data!.reopenDecision).toMatchObject({
         images: [],
 
@@ -2437,7 +2444,7 @@ describe('server integration', () => {
             noneOfTheOptions: false,
             answeredBy: { id: otherId },
             answeredAt: answered.data!.answerDecision.answeredAt,
-            reopenedBy: { id: meId },
+            reopenedBy: { id: otherId },
           },
         ],
       });

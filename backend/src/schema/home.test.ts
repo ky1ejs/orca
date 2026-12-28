@@ -135,6 +135,58 @@ describe('Home GraphQL against Postgres', () => {
     await prisma.$disconnect();
   });
 
+  it('reports consequence edits since reopening even behind a full activity page', async () => {
+    const item = await decision('Which route?', 'member', {
+      options: [{ key: 'A', title: 'Ship', consequence: 'Deploy Tuesday' }],
+    });
+    await prisma.decisionAnswer.create({
+      data: { decisionId: item.id, answeredAt: new Date(cutoff.getTime() - 1), reopenedAt: cutoff },
+    });
+    const event = {
+      workspaceId: item.workspaceId,
+      entityType: 'DECISION',
+      entityId: item.id,
+      actorType: 'USER',
+      actorId: userId,
+      action: 'UPDATED',
+    } as const;
+    await prisma.auditEvent.createMany({
+      data: [
+        { ...event, createdAt: new Date(cutoff.getTime() - 1), changes: [{ field: 'title' }] },
+        { ...event, actorId: otherUserId, createdAt: now, changes: [{ field: 'question' }] },
+        ...Array.from({ length: 101 }, () => ({
+          ...event,
+          createdAt: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000),
+          changes: [{ field: 'status' }],
+        })),
+      ],
+    });
+    const blockedTask = await task('Waiting for the route');
+    const blockedProject = await project('Route rollout');
+    const result = await query(
+      `mutation ($id: ID!, $task: ID!, $project: ID!) {
+        updateDecision(id: $id, input: {
+          options: [{ title: "Ship", consequence: "Deploy Friday" }]
+          addBlockedTaskIds: [$task]
+          addBlockedProjectIds: [$project]
+        }) { askerChangedFieldsSinceReopen }
+      }`,
+      { id: item.id, task: blockedTask.id, project: blockedProject.id },
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.updateDecision).toEqual({
+      askerChangedFieldsSinceReopen: [
+        'status',
+        'options',
+        'blockedTasksAdded',
+        'blockedProjectsAdded',
+      ],
+    });
+    await prisma.decision.delete({ where: { id: item.id } });
+    await prisma.task.delete({ where: { id: blockedTask.id } });
+    await prisma.project.delete({ where: { id: blockedProject.id } });
+  });
+
   it('ranks and counts the whole queue across workspaces, deduplicating blockers at each level', async () => {
     const blocked = await project('Waiting project');
     const shared = await task('Shared', 'member', { projectId: blocked.id });
@@ -185,6 +237,28 @@ describe('Home GraphQL against Postgres', () => {
         items: [top, newer, across].map(({ id }) => ({ decision: { id } })),
       },
       actions: { totalCount: 1, items: [{ decision: { id: older.id } }] },
+    });
+
+    const full = await query(`{
+      home(limit: 1, includeFullDecisionQueue: true) {
+        needsYou { totalCount items { blockedTaskCount decision { id } } }
+        decisions { items { decision { id } } }
+        actions { items { decision { id } } }
+      }
+    }`);
+    expect(full.errors).toBeUndefined();
+    expect(full.data?.home).toEqual({
+      needsYou: {
+        totalCount: 4,
+        items: [
+          { decision: { id: top.id }, blockedTaskCount: 2 },
+          { decision: { id: older.id }, blockedTaskCount: 1 },
+          { decision: { id: newer.id }, blockedTaskCount: 1 },
+          { decision: { id: across.id }, blockedTaskCount: 0 },
+        ],
+      },
+      decisions: { items: [{ decision: { id: top.id } }] },
+      actions: { items: [{ decision: { id: older.id } }] },
     });
 
     const filtered = await query(

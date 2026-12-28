@@ -29,7 +29,11 @@ function page<T>(rows: Counted<T>[]) {
   };
 }
 
-async function needsYou({ tx, workspaces, limit }: ReadScope, userId: string) {
+async function needsYou(
+  { tx, workspaces, limit }: ReadScope,
+  userId: string,
+  includeFullQueue: boolean,
+) {
   const rows = await tx.$queryRaw<
     {
       id: string;
@@ -83,7 +87,7 @@ async function needsYou({ tx, workspaces, limit }: ReadScope, userId: string) {
              )
     )
     SELECT *, (SELECT count(DISTINCT task_id)::int FROM targets) AS "waitingTotal"
-    FROM ranked WHERE rank <= ${limit} OR "sectionRank" <= ${limit}
+    FROM ranked WHERE ${includeFullQueue} OR rank <= ${limit} OR "sectionRank" <= ${limit}
     ORDER BY rank
   `;
 
@@ -103,7 +107,7 @@ async function needsYou({ tx, workspaces, limit }: ReadScope, userId: string) {
   return {
     waitingTotal: rows[0]?.waitingTotal ?? 0,
     needsYou: {
-      items: rows.filter((row) => row.rank <= limit).map(item),
+      items: rows.filter((row) => includeFullQueue || row.rank <= limit).map(item),
       totalCount: rows[0]?.totalCount ?? 0,
     },
     decisions: section(false),
@@ -256,7 +260,7 @@ export const homeResolvers = {
               select: { lastHomeVisitAt: true, homeCompletionSnapshot: true },
             });
           const [decisions, movingProjects, quiet, sinceLastVisit] = await Promise.all([
-            needsYou(scope, userId),
+            needsYou(scope, userId, args.includeFullDecisionQueue === true),
             moving(scope, cutoff),
             goneQuiet(scope, cutoff, asOf),
             completions(scope, homeCompletionSnapshot),

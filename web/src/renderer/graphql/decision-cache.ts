@@ -4,6 +4,9 @@ import type { Cache, KeyingConfig } from '@urql/exchange-graphcache';
 export const decisionKeys: KeyingConfig = {
   DecisionAsker: () => null,
   DecisionOption: () => null,
+  Home: () => null,
+  HomeDecisionList: () => null,
+  HomeDecision: () => null,
   MyDecisionChange: () => null,
 };
 
@@ -24,7 +27,7 @@ export function invalidateForDecision(cache: Cache, decision: ChangedDecision | 
   for (const field of cache.inspectFields('Query')) {
     // Removed targets are absent from the event. Refresh task views so their badges clear too.
     if (
-      ['decisions', 'myDecisions', 'workspace', 'workspaces', 'project', 'task'].includes(
+      ['decisions', 'myDecisions', 'home', 'workspace', 'workspaces', 'project', 'task'].includes(
         field.fieldName,
       )
     ) {
@@ -32,7 +35,9 @@ export function invalidateForDecision(cache: Cache, decision: ChangedDecision | 
     }
   }
   if (decision.id) {
-    cache.invalidate({ __typename: 'Decision', id: decision.id }, 'blockedProjects');
+    const entity = { __typename: 'Decision', id: decision.id };
+    cache.invalidate(entity, 'blockedProjects');
+    cache.invalidate(entity, 'askerChangedFieldsSinceReopen');
   }
   for (const task of decision.blockedTasks) {
     cache.invalidate({ __typename: 'Task', id: task.id }, 'blockingDecisions');

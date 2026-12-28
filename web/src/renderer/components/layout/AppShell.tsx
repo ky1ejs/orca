@@ -13,7 +13,6 @@ import { TaskDetail } from '../tasks/TaskDetail.js';
 import { TaskAddressLookup } from '../tasks/TaskAddressLookup.js';
 import { MyTasksView } from '../tasks/MyTasksView.js';
 import { DecisionsView } from '../decisions/DecisionsView.js';
-import { DecisionDetail } from '../decisions/DecisionDetail.js';
 import { WorkspaceSettings } from '../settings/WorkspaceSettings.js';
 import { WorktreeListView } from '../worktrees/WorktreeListView.js';
 import { useWorkspace } from '../../workspace/context.js';
@@ -66,11 +65,8 @@ function MainContent({ sessions, refreshSessions }: MainContentProps) {
     case 'my-tasks':
       return <MyTasksView />;
     case 'decisions':
-      return <DecisionsView />;
-    case 'decision': {
-      const ref = current.id ?? current.displayId;
-      return ref ? <DecisionDetail key={ref} decisionRef={ref} /> : <DecisionsView />;
-    }
+    case 'decision':
+      return <DecisionsView decisionRef={current.displayId ?? current.id} />;
     case 'worktrees':
       return <WorktreeListView />;
     case 'project':

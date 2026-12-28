@@ -16,12 +16,19 @@ vi.mock('../../workspace/context.js', () => ({
 }));
 
 let mine: ReturnType<typeof testDecision>[] = [];
+const refresh = vi.fn();
+vi.mock('./DecisionDetail.js', () => ({
+  DecisionDetail: ({ decisionRef }: { decisionRef: string }) => <h1>{decisionRef}</h1>,
+}));
 let open: ReturnType<typeof testDecision>[] = [];
 let answered: ReturnType<typeof testDecision>[] = [];
 
 vi.mock('../../hooks/useGraphQL.js', () => ({
+  useDecisionQueue: () => ({
+    items: mine.map((decision) => ({ decision, blockedTaskCount: 6 })),
+    refetch: refresh,
+  }),
   useMe: () => ({ data: { me: { id: 'u-kyle', name: 'Kyle' } } }),
-  useMyOpenDecisions: () => ({ data: { myDecisions: mine } }),
   useWorkspaceDecisions: (_workspaceId: string, status: DecisionStatus) => ({
     data: { decisions: status === DecisionStatus.Open ? open : answered },
   }),
@@ -58,15 +65,15 @@ describe('DecisionsView', () => {
     render(<DecisionsView />);
 
     const yours = screen.getByTestId('decisions-waiting-on-you');
-    expect(within(yours).getAllByTestId('decision-row')).toHaveLength(2);
-    expect(yours).toHaveTextContent('Pillar');
-    expect(yours).toHaveTextContent('Blocks 1 task');
+    expect(within(yours).getAllByTestId('queue-decision')).toHaveLength(2);
+    expect(within(yours).getAllByText(/6 tasks held up/)).toHaveLength(2);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(ownHere.displayId);
 
     const others = screen.getByTestId('decisions-waiting-on-others');
     expect(others).toContainOneByTestId('decision-row');
     expect(others).toHaveTextContent('Rename the tracker?');
     expect(others).toHaveTextContent('Sam decides');
-    expect(screen.queryByTestId('decisions-answered')).not.toBeInTheDocument();
+    expect(screen.getByTestId('decisions-answered')).toHaveTextContent('No recent answers');
 
     await userEvent.click(within(yours).getByText('Beta release'));
     expect(mockNavigate).toHaveBeenCalledWith({
@@ -83,13 +90,11 @@ describe('DecisionsView', () => {
     render(<DecisionsView />);
 
     expect(screen.getByTestId('decisions-answered')).toHaveTextContent('Answered');
-    expect(screen.getByTestId('decisions-waiting-on-you')).toHaveTextContent(
-      'Nothing is waiting on you.',
-    );
+    expect(screen.getByText('You’re all caught up')).toBeInTheDocument();
   });
 
   it('explains the page when there are no decisions', () => {
     render(<DecisionsView />);
-    expect(screen.getByText('No decisions yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'See your to-dos' })).toBeInTheDocument();
   });
 });

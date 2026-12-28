@@ -9,6 +9,8 @@ interface TaskLinkRowProps {
   task: { id: string; displayId: string; title: string; status: TaskStatus; isBlocked: boolean };
   /** Give the title its own wrapping line at every width. */
   fullTitle?: boolean;
+  /** Selects the linked task’s workspace before navigating. */
+  onBeforeOpen?: () => void;
   /** Left out for a row with no remove button. */
   onRemove?: () => void;
   removeDisabled?: boolean;
@@ -26,13 +28,17 @@ interface TaskLinkRowProps {
 export function TaskLinkRow({
   task,
   fullTitle = false,
+  onBeforeOpen,
   onRemove,
   removeDisabled,
   removeTitle,
   removeLabel,
 }: TaskLinkRowProps) {
   const { navigate } = useNavigation();
-  const open = () => navigate({ view: 'task', id: task.id });
+  const open = () => {
+    onBeforeOpen?.();
+    navigate({ view: 'task', id: task.id });
+  };
 
   return (
     <div

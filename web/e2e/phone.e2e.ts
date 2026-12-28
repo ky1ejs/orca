@@ -85,7 +85,7 @@ const PAGES = [
   ['home', '/acme', 'Relaunch the website'],
   ['projects', '/acme/projects', 'Support inbox'],
   ['my tasks', '/acme/my-tasks', 'My Tasks'],
-  ['decisions', '/acme/decisions', 'Waiting on you'],
+  ['decisions', '/acme/decisions', '2 decisions left'],
   ['decision', '/acme/decisions/ACME-D1', 'Keep until cleared'],
   ['task', '/acme/tasks/ACME-1', 'Customers drop off at this step.'],
   ['task graph', '/acme/tasks/ACME-1/graph', '2 links'],
@@ -416,6 +416,7 @@ test('a decision’s task shows its title in full and that it is blocked', async
   page,
 }, testInfo) => {
   await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
+  await page.getByText('Read the details').click();
   const row = page.locator('main').getByRole('button', { name: /Save the cart between visits/ });
   await expect(row.getByText('Blocked', { exact: true })).toBeVisible();
   const title = row.getByText('Save the cart between visits');
@@ -600,7 +601,7 @@ for (const target of ['PROJECT', 'TASK'] as const) {
 
 test('keeps valid files in an answer when another dropped file is rejected', async ({ page }) => {
   await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
-  const answer = page.getByRole('textbox', { name: 'Your answer' });
+  const answer = page.getByRole('textbox', { name: 'Add a note (optional)' });
   await expect(answer).toBeVisible();
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer();

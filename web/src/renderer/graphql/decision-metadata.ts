@@ -29,10 +29,25 @@ export const decisionMetadataExchange = mapExchange({
     );
     if (!metadata) return operation;
 
+    const decisionList = operation.query.definitions.some(
+      (node) =>
+        node.kind === Kind.OPERATION_DEFINITION &&
+        (node.name?.value === 'MyDecisions' || node.name?.value === 'DecisionQueue'),
+    );
     const request = operation.context.fetch ?? fetch;
     return makeOperation(operation.kind, operation, {
       fetch: async (input, init) => {
-        const response = await request(input, init);
+        let response = await request(input, init);
+        // A reconnect can serve cached decision data that masks a failed refresh.
+        // Give this read one retry before handing the response back to the cache.
+        if (
+          decisionList &&
+          response.status === 503 &&
+          !response.headers.has('retry-after') &&
+          !init?.signal?.aborted
+        ) {
+          response = await request(input, init);
+        }
         const contentType = response.headers.get('content-type');
         if (typeof init?.body !== 'string' || !contentType?.includes('json')) return response;
 

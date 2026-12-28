@@ -408,9 +408,11 @@ describe('App smoke test', () => {
       sendSubscription!();
       await waitFor(() => expect(readinessCount).toBe(1));
       releaseInitialResponse!();
-      await screen.findByText(startup, undefined, { timeout: 5000 });
+      await waiting().findByText(startup, undefined, { timeout: 5000 });
       expect(waiting().getByText(startup)).toBeInTheDocument();
-      expect(screen.getByTitle(badge)).toHaveTextContent('1');
+      await waitFor(() => expect(screen.getByTitle(badge)).toHaveTextContent('1'), {
+        timeout: 5000,
+      });
       await api(
         'mutation ($id: ID!) { cancelDecision(id: $id) { id } }',
         { id: startupId },
@@ -431,13 +433,15 @@ describe('App smoke test', () => {
       ]) {
         const question = `Remote decision to ${action}`;
         const id = await create(question);
-        await screen.findByText(question, undefined, { timeout: 5000 });
+        await waiting().findByText(question, undefined, { timeout: 5000 });
         expect(waiting().getByText(question)).toBeInTheDocument();
-        expect(screen.getByTitle(badge)).toHaveTextContent('1');
+        await waitFor(() => expect(screen.getByTitle(badge)).toHaveTextContent('1'), {
+          timeout: 5000,
+        });
         await api(`mutation ($id: ID!) { ${mutation} { id } }`, { id }, token);
         await waitFor(
           () => {
-            expect(screen.queryByText(question)).not.toBeInTheDocument();
+            expect(waiting().queryByText(question)).not.toBeInTheDocument();
             expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
           },
           { timeout: 5000 },
@@ -452,15 +456,17 @@ describe('App smoke test', () => {
       await waitFor(() => expect(sendSubscription).toBeDefined(), { timeout: 5000 });
       const missed = 'Decision during reconnect';
       await create(missed);
-      expect(screen.queryByText(missed)).not.toBeInTheDocument();
+      expect(waiting().queryByText(missed)).not.toBeInTheDocument();
       expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
       holdSubscription = false;
       failCatchUp = true;
       sendSubscription!();
-      await screen.findByText(missed, undefined, { timeout: 5000 });
-      expect(failedCatchUp).toBe(true);
+      await waiting().findByText(missed, undefined, { timeout: 5000 });
       expect(waiting().getByText(missed)).toBeInTheDocument();
-      expect(screen.getByTitle(badge)).toHaveTextContent('1');
+      await waitFor(() => expect(screen.getByTitle(badge)).toHaveTextContent('1'), {
+        timeout: 5000,
+      });
+      expect(failedCatchUp).toBe(true);
       expect(window.location.hash).toBe(`#/${active.slug}/decisions`);
 
       await api(
@@ -470,7 +476,7 @@ describe('App smoke test', () => {
       );
       await waitFor(
         () => {
-          expect(screen.queryByText(missed)).not.toBeInTheDocument();
+          expect(waiting().queryByText(missed)).not.toBeInTheDocument();
           expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
         },
         { timeout: 5000 },

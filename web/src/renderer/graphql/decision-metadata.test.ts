@@ -142,6 +142,15 @@ describe('decision metadata during a backend rollout', () => {
     }
   });
 
+  it('retries a temporary unavailable response while refreshing the decision list', async () => {
+    const { client, request } = mockServer(current);
+    request.mockResolvedValueOnce(new Response('Temporarily unavailable', { status: 503 }));
+    const result = await client.query(MyDecisionsDocument, { status: DecisionStatus.Open });
+    expect(result.error).toBeUndefined();
+    expect(result.data?.myDecisions).toHaveLength(1);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it('surfaces unrelated errors without retrying', async () => {
     const request = vi.fn<typeof fetch>(async () =>
       json({ errors: [{ message: 'Permission denied', extensions: { code: 'FORBIDDEN' } }] }),

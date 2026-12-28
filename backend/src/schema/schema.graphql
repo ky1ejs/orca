@@ -765,7 +765,12 @@ type Query {
   """
   Read Home without advancing the person's visit timestamp.
   """
-  home(workspaceId: ID, limit: Int = 5): Home!
+  home(
+    workspaceId: ID
+    limit: Int = 5
+    "Return all ranked items in needsYou. Other Home sections keep the given limit."
+    includeFullDecisionQueue: Boolean = false
+  ): Home!
 
   attachmentDownloadUrl(id: ID!): String!
   "One project attachment's details, without its content."
@@ -1080,6 +1085,8 @@ type Decision {
   acknowledgedBy: User
   "Answers it had before it was reopened, newest first."
   earlierAnswers: [DecisionAnswer!]!
+  "The fields the asker edited since the decision was last reopened."
+  askerChangedFieldsSinceReopen: [String!]!
   blockedTasks: [Task!]!
   blockedProjects: [Project!]!
   activity(first: Int = 20, after: String): AuditEventConnection!
@@ -1180,7 +1187,7 @@ input AnswerDecisionInput {
   "Required with uploadIds. The updatedAt the decider saw before uploading."
   ifUpdatedAt: DateTime
   uploadIds: [ID!]
-  "The key of the chosen option. A decision with options needs this or `noneOfTheOptions`."
+  "The key of the chosen option. A choice with options needs this or `noneOfTheOptions`."
   chosenOption: String
   "The answer in words, or a note on the chosen option. Required when no option is chosen."
   answer: String

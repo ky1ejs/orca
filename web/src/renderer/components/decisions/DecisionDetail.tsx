@@ -6,16 +6,18 @@ import {
   ComposerDropSlots,
   useAttachmentDrop,
 } from '../attachments/AttachmentDrop.js';
-import { useRef, useEffect, useState, type ReactNode } from 'react';
-import { LoaderCircle } from 'lucide-react';
-import { iconSize } from '../../tokens/icon-size.js';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   DecisionAskerType,
+  DecisionKind,
+  DecisionEditsDocument,
+  TaskStatus,
   DecisionProjectLinksDocument,
   type DecisionProjectLinksQuery,
   DecisionStatus,
   type AnswerDecisionInput,
   type DecisionDetailFragment,
+  type DecisionMetadataFragment,
 } from '../../graphql/__generated__/generated.js';
 import {
   useAcknowledgeDecision,
@@ -29,7 +31,8 @@ import { useWorkspace } from '../../workspace/context.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
-import { CollapsibleContent } from '../shared/CollapsibleContent.js';
+import { Button } from '../ui/Button.js';
+import { OptionCard } from '../ui/OptionCard.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskLinkRow } from '../tasks/TaskLinkRow.js';
 import { CommentsSection } from '../comments/CommentsSection.js';
@@ -38,7 +41,24 @@ import { useNavigation } from '../../navigation/context.js';
 import { useQuery, type CombinedError } from 'urql';
 
 /** A decision's page, by its ID or display ID. */
-export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
+export function DecisionDetail({
+  decisionRef,
+  followWorkspace = true,
+  blockedTaskCount,
+  onSkip,
+  onAnswered,
+}: {
+  decisionRef: string;
+  followWorkspace?: boolean;
+  blockedTaskCount?: number;
+  onSkip?: (id: string) => void;
+  onAnswered?: (receipt: {
+    id: string;
+    displayId: string;
+    title: string;
+    answeredAt: string;
+  }) => void;
+}) {
   const { data, fetching, error } = useDecision(decisionRef);
   const { data: meData } = useMe();
   const { answerDecision } = useAnswerDecision();
@@ -53,14 +73,25 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
     variables: { id: decision?.id ?? '' },
     pause: !decision,
   });
-  // A decision from another workspace (from "Waiting on you" or a link) opens
-  // in its own workspace, so its tasks, members and live updates are its own.
+  const earlier = decision?.earlierAnswers[0];
+  const [{ data: edits }] = useQuery({
+    query: DecisionEditsDocument,
+    variables: { id: decision?.id ?? '' },
+    pause: !earlier || decision?.status !== DecisionStatus.Open,
+    requestPolicy: 'cache-and-network',
+  });
+  // An addressed decision belongs to its own workspace. The queue's automatic
+  // selection keeps the workspace where the decider opened the queue.
   const decisionSlug = decision?.workspace.slug;
-  useEffect(() => {
-    if (decisionSlug && currentWorkspace && decisionSlug !== currentWorkspace.slug) {
+  const workspaceSlug = currentWorkspace?.slug;
+  const ensureDecisionWorkspace = useCallback(() => {
+    if (decisionSlug && workspaceSlug && decisionSlug !== workspaceSlug) {
       switchWorkspace(decisionSlug);
     }
-  }, [decisionSlug, currentWorkspace, switchWorkspace]);
+  }, [decisionSlug, workspaceSlug, switchWorkspace]);
+  useEffect(() => {
+    if (followWorkspace) ensureDecisionWorkspace();
+  }, [ensureDecisionWorkspace, followWorkspace]);
 
   if (!decision) {
     if (fetching || (!data && !error)) {
@@ -84,7 +115,29 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
       decision={decision}
       blockedProjects={links?.decision?.blockedProjects}
       meId={meData?.me?.id ?? null}
-      onAnswer={async (input) => failure(await answerDecision(decision.id, input))}
+      blockedTaskCount={blockedTaskCount}
+      changedFields={[
+        ...new Set(
+          (edits?.decision?.askerChangedFieldsSinceReopen ?? [])
+            .map((field) => editLabels[field])
+            .filter(Boolean),
+        ),
+      ]}
+      onSkip={onSkip && (() => onSkip(decision.id))}
+      onOpenTarget={ensureDecisionWorkspace}
+      onAnswer={async (input) => {
+        const result = await answerDecision(decision.id, input);
+        const answeredAt = result.data?.answerDecision.answeredAt;
+        if (!result.error && answeredAt) {
+          onAnswered?.({
+            id: decision.id,
+            displayId: decision.displayId,
+            title: decision.title,
+            answeredAt,
+          });
+        }
+        return failure(result);
+      }}
       onCancel={async () => failure(await cancelDecision(decision.id))}
       onReopen={async () => failure(await reopenDecision(decision.id))}
       onAcknowledge={async () => failure(await acknowledgeDecision(decision.id))}
@@ -93,6 +146,21 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
     </DecisionDetailContent>
   );
 }
+
+const editLabels: Record<string, string> = {
+  question: 'question',
+  title: 'title',
+  background: 'background',
+  options: 'options',
+  recommendedOption: 'recommendation',
+  recommendationReason: 'recommendation',
+  kind: 'type of decision',
+  decider: 'decider',
+  blockedTasksAdded: 'blocked tasks',
+  blockedTasksRemoved: 'blocked tasks',
+  blockedProjectsAdded: 'blocked projects',
+  blockedProjectsRemoved: 'blocked projects',
+};
 
 /** Each action resolves to the server's error message, or null when it worked. */
 interface DecisionActions {
@@ -108,32 +176,56 @@ const NONE_OF_THESE = 'none';
 export function DecisionDetailContent({
   decision,
   blockedProjects = [],
+  blockedTaskCount,
+  changedFields = [],
   meId,
   children,
+  onSkip,
+  onOpenTarget,
   ...actions
 }: {
-  decision: DecisionDetailFragment;
+  decision: DecisionDetailFragment & DecisionMetadataFragment;
   blockedProjects?: NonNullable<DecisionProjectLinksQuery['decision']>['blockedProjects'];
+  blockedTaskCount?: number;
+  changedFields?: string[];
   meId: string | null;
-  /** Shown after the decision's own sections, such as its comments. */
   children?: ReactNode;
+  onSkip?: () => void;
+  onOpenTarget?: () => void;
 } & DecisionActions) {
   const { navigate } = useNavigation();
-  const blockedCount = blockedProjects.length + decision.blockedTasks.length;
+  const activeTasks = decision.blockedTasks.filter(
+    ({ status }) => status !== TaskStatus.Done && status !== TaskStatus.Cancelled,
+  );
+  const blockedCount = blockedTaskCount ?? activeTasks.length;
   const isDecider = meId !== null && decision.decider.id === meId;
-  // Only a person who asked acknowledges here. An agent or bot files through
-  // someone's account, often its decider's, and acknowledges through its own
-  // tools; a click here would take the answer off its list before it acts.
+  // An agent files through a person's account and acknowledges through its own tools.
   const isAsker =
     meId !== null &&
     decision.askedBy.type === DecisionAskerType.Person &&
     decision.askedBy.user?.id === meId;
   const isOpen = decision.status === DecisionStatus.Open;
-  const [selection, setSelection] = useState<{ key: string | null; version: string } | null>(null);
-  const chosen = selection?.version === decision.updatedAt ? selection.key : null;
-  const setChosen = (key: string | null) => setSelection({ key, version: decision.updatedAt });
+  const isAction = decision.kind === DecisionKind.Do || decision.kind === DecisionKind.Check;
+  const recommended = decision.options.find(({ key }) => key === decision.recommendedOption)?.key;
+  const optionMeaning = (key: string) => {
+    const options =
+      key === NONE_OF_THESE
+        ? decision.options
+        : decision.options.filter((option) => option.key === key);
+    return JSON.stringify(options.map(({ key, title, consequence }) => [key, title, consequence]));
+  };
+  const [selection, setSelection] = useState<{ key: string; meaning: string } | null | 'changed'>(
+    () => (recommended ? { key: recommended, meaning: optionMeaning(recommended) } : null),
+  );
+  if (selection && selection !== 'changed' && selection.meaning !== optionMeaning(selection.key)) {
+    setSelection('changed');
+  }
+  const selectionInvalid = selection === 'changed';
+  const chosen = selectionInvalid ? null : (selection?.key ?? null);
+  const selectOption = (key: string) => setSelection({ key, meaning: optionMeaning(key) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const optionGroup = useId();
 
   const run = async (action: () => Promise<string | null>) => {
     setBusy(true);
@@ -144,314 +236,284 @@ export function DecisionDetailContent({
     return message;
   };
 
-  const canChoose = isOpen && isDecider && decision.options.length > 0;
+  const canChoose = isOpen && isDecider && !isAction && decision.options.length > 0;
+  const taskCountLabel = `${blockedCount} ${blockedCount === 1 ? 'task' : 'tasks'}`;
 
   return (
-    <div className="px-4 max-md:pt-4 md:px-6 pb-10 max-w-3xl" data-testid="decision-detail">
-      <div className="flex items-center gap-2 mb-2">
-        <span className="text-fg-muted font-mono text-code">{decision.displayId}</span>
-        <DecisionStatusBadge status={decision.status} />
-      </div>
-      <h1 className="text-heading-lg font-semibold text-fg mb-4">{decision.question}</h1>
-
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-body-sm mb-8">
-        <dt className="text-fg-faint">Asked by</dt>
-        <dd className="text-fg">
-          <DecisionAsker asker={decision.askedBy} />
-          {decision.askedBy.user && decision.askedBy.user.name !== decision.askedBy.name && (
-            <span className="text-fg-faint"> for {decision.askedBy.user.name}</span>
+    <article data-testid="decision-detail" className="space-y-5 wrap-anywhere">
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-center gap-x-2 text-label-md text-fg-muted">
+          {isOpen && (
+            <span className={isDecider && blockedCount > 0 ? 'text-permission' : ''}>
+              {blockedCount > 0 ? `Holds up ${taskCountLabel}` : 'Holds up no tasks'}
+            </span>
           )}
-          <span className="text-fg-faint"> · {formatRelativeTime(decision.createdAt)}</span>
-        </dd>
-        <dt className="text-fg-faint">Decider</dt>
-        <dd className="text-fg">
-          {isDecider ? `${decision.decider.name} (you)` : decision.decider.name}
-        </dd>
-      </dl>
-
-      <div className="space-y-8">
-        {decision.background && (
-          <section>
-            <SectionHeading title="Background" />
-            <CollapsibleContent key={decision.id} toggleClassName="mt-1">
-              <MarkdownRenderer content={decision.background} />
-            </CollapsibleContent>
-          </section>
-        )}
-
-        {decision.options.length > 0 && (
-          <section>
-            <SectionHeading title="Options" count={decision.options.length} />
-            <div
-              role={canChoose ? 'radiogroup' : 'list'}
-              aria-label="Options"
-              className="space-y-2"
+          {blockedProjects.map((project) => (
+            <Button
+              key={project.id}
+              variant="quiet"
+              size="sm"
+              aria-label={`Project ${project.name}`}
+              onClick={() => {
+                onOpenTarget?.();
+                navigate({ view: 'project', id: project.id, projectName: project.name });
+              }}
             >
-              {decision.options.map((option) => (
-                <DecisionOptionCard
-                  key={option.key}
-                  option={option}
-                  recommended={option.key === decision.recommendedOption}
-                  chosen={
-                    decision.status === DecisionStatus.Answered &&
-                    option.key === decision.chosenOption
-                  }
-                  selectable={canChoose}
-                  selected={chosen === option.key}
-                  onSelect={() => setChosen(option.key)}
-                />
-              ))}
-              {canChoose && (
-                <DecisionOptionCard
-                  option={{ key: '', title: 'None of these', consequence: null }}
-                  recommended={false}
-                  chosen={false}
-                  selectable
-                  selected={chosen === NONE_OF_THESE}
-                  onSelect={() => setChosen(NONE_OF_THESE)}
-                />
-              )}
-            </div>
-            {decision.recommendedOption && decision.recommendationReason && (
-              <p className="mt-3 text-body-sm text-fg-muted">
-                <span className="font-medium text-fg">Why {decision.recommendedOption}: </span>
-                {decision.recommendationReason}
+              {project.name}
+            </Button>
+          ))}
+          <span>· asked {formatRelativeTime(decision.createdAt)}</span>
+          {!isOpen && <DecisionStatusBadge status={decision.status} />}
+        </div>
+        <h1 className="text-heading-lg font-semibold text-fg">{decision.title}</h1>
+        {decision.title !== decision.question && (
+          <p className="text-body text-fg-secondary">{decision.question}</p>
+        )}
+      </header>
+
+      {decision.earlierAnswers.length > 0 && (
+        <section
+          data-testid="decision-earlier-answers"
+          className="space-y-3 rounded-lg bg-surface-band p-4"
+        >
+          <SectionHeading title="Earlier answers" count={decision.earlierAnswers.length} />
+          {decision.earlierAnswers.map((earlier) => (
+            <div key={earlier.id}>
+              <AnswerSummary decision={decision} answer={earlier} />
+              <p className="text-body-sm text-fg-muted">
+                Reopened by {earlier.reopenedBy?.name ?? 'someone'} ·{' '}
+                {formatRelativeTime(earlier.reopenedAt)}
               </p>
-            )}
-          </section>
-        )}
-
-        {isOpen ? (
-          <OpenDecisionActions
-            decision={decision}
-            isDecider={isDecider}
-            chosen={chosen}
-            busy={busy}
-            onAnswer={async (answer, files) => {
-              const message = await run(async () =>
-                actions.onAnswer({
-                  ...(chosen === NONE_OF_THESE
-                    ? { noneOfTheOptions: true }
-                    : chosen && { chosenOption: chosen }),
-                  ...(answer && { answer }),
-                  ...(files?.length && {
-                    ifUpdatedAt: decision.updatedAt,
-                    uploadIds: await uploadFiles('DECISION_ANSWER', decision.id, files),
-                  }),
-                }),
-              );
-              // An answered decision shows its outcome; a reopened one starts with no pick.
-              if (!message) setChosen(null);
-            }}
-            onCancel={() => run(actions.onCancel)}
-          />
-        ) : (
-          <ClosedDecision
-            decision={decision}
-            isAsker={isAsker}
-            busy={busy}
-            onReopen={() => run(actions.onReopen)}
-            onAcknowledge={() => run(actions.onAcknowledge)}
-          />
-        )}
-
-        {error && (
-          <p className="text-body-sm text-error" role="alert">
-            {error}
-          </p>
-        )}
-
-        {decision.earlierAnswers.length > 0 && (
-          <section data-testid="decision-earlier-answers">
-            <SectionHeading title="Earlier answers" count={decision.earlierAnswers.length} />
-            <div className="space-y-2">
-              {decision.earlierAnswers.map((earlier) => (
-                <div
-                  key={earlier.id}
-                  className="rounded-md border border-edge-subtle px-4 py-3 space-y-2"
-                >
-                  <AnswerSummary decision={decision} answer={earlier} />
-                  <p className="text-body-sm text-fg-faint">
-                    Reopened by {earlier.reopenedBy?.name ?? 'someone'} ·{' '}
-                    {formatRelativeTime(earlier.reopenedAt)}
-                  </p>
-                </div>
-              ))}
             </div>
-          </section>
-        )}
+          ))}
+          {!!changedFields.length && (
+            <p className="text-body text-fg-secondary">
+              {decision.askedBy.name} changed the {new Intl.ListFormat('en').format(changedFields)}{' '}
+              since reopening.
+            </p>
+          )}
+        </section>
+      )}
 
-        {blockedCount > 0 && (
-          <section>
-            <SectionHeading title="Waiting on this" count={blockedCount} />
-            <div className="space-y-1.5">
-              {blockedProjects.map((project) => (
-                <button
-                  key={project.id}
-                  type="button"
-                  onClick={() =>
-                    navigate({ view: 'project', id: project.id, projectName: project.name })
-                  }
-                  className="w-full text-left px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md hover:bg-surface-hover/40 hover:border-edge"
-                >
-                  <span className="text-fg-muted text-label-sm mr-2">Project</span>{' '}
-                  <span className="text-fg text-body-sm break-words">{project.name}</span>
-                </button>
+      {isAction && decision.background && (
+        <section aria-label="Steps">
+          <SectionHeading title="Steps" />
+          <MarkdownRenderer content={decision.background} />
+        </section>
+      )}
+
+      {!isAction && decision.options.length > 0 && (
+        <section>
+          <SectionHeading title={canChoose ? 'Your answer' : 'Options'} />
+          {canChoose ? (
+            <div role="radiogroup" aria-label="Your answer options" className="space-y-2">
+              {decision.options.map((option) => (
+                <OptionCard
+                  key={option.key}
+                  name={optionGroup}
+                  value={option.key}
+                  title={option.title}
+                  detail={option.consequence ?? undefined}
+                  recommended={option.key === recommended}
+                  recommendationReason={decision.recommendationReason ?? ''}
+                  checked={chosen === option.key}
+                  disabled={busy}
+                  onChange={selectOption}
+                />
               ))}
+              <OptionCard
+                name={optionGroup}
+                value={NONE_OF_THESE}
+                title="None of these"
+                detail="Say what you want instead."
+                checked={chosen === NONE_OF_THESE}
+                disabled={busy}
+                onChange={selectOption}
+              />
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {decision.options.map((option) => (
+                <li
+                  key={option.key}
+                  className="rounded-lg border border-edge bg-surface-raised p-3"
+                >
+                  <p className="text-label-md">
+                    {option.title}
+                    {decision.status === DecisionStatus.Answered &&
+                      option.key === decision.chosenOption && (
+                        <span className="ml-2 text-success">Chosen</span>
+                      )}
+                  </p>
+                  {option.consequence && (
+                    <p className="text-body text-fg-secondary">{option.consequence}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {canChoose && selectionInvalid && (
+        <p role="status" className="text-body text-fg-secondary">
+          The options changed. Choose an option again before answering.
+        </p>
+      )}
+
+      {isOpen ? (
+        <OpenDecisionActions
+          key={isAction ? 'action' : decision.options.length ? 'choice' : 'text'}
+          decision={decision}
+          isDecider={isDecider}
+          isAction={isAction}
+          chosen={chosen}
+          busy={busy}
+          onSkip={onSkip}
+          onAnswer={(answer, files) =>
+            run(async () =>
+              actions.onAnswer({
+                ...(!isAction &&
+                  chosen &&
+                  (chosen === NONE_OF_THESE
+                    ? { noneOfTheOptions: true }
+                    : { chosenOption: chosen })),
+                ...(answer && { answer }),
+                ifUpdatedAt: decision.updatedAt,
+                ...(files.length > 0 && {
+                  uploadIds: await uploadFiles('DECISION_ANSWER', decision.id, files),
+                }),
+              }),
+            )
+          }
+          onCancel={() => run(actions.onCancel)}
+        />
+      ) : (
+        <ClosedDecision
+          decision={decision}
+          isAsker={isAsker}
+          busy={busy}
+          onReopen={() => run(actions.onReopen)}
+          onAcknowledge={() => run(actions.onAcknowledge)}
+        />
+      )}
+
+      {error && (
+        <p className="text-body text-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <details className="space-y-4 border-t border-edge pt-3">
+        <summary className="cursor-pointer py-2 text-label-md">Read the details</summary>
+        <p className="text-body-sm text-fg-muted">
+          {decision.displayId} · Asked by <DecisionAsker asker={decision.askedBy} /> · Decider:{' '}
+          {isDecider ? `${decision.decider.name} (you)` : decision.decider.name}
+        </p>
+        {!isAction && decision.background && <MarkdownRenderer content={decision.background} />}
+        {decision.blockedTasks.length > 0 && (
+          <section>
+            <SectionHeading title="Linked tasks" count={decision.blockedTasks.length} />
+            <div className="space-y-1.5">
               {decision.blockedTasks.map((task) => (
-                <TaskLinkRow key={task.id} task={task} />
+                <TaskLinkRow key={task.id} task={task} onBeforeOpen={onOpenTarget} />
               ))}
             </div>
           </section>
         )}
         {children}
-      </div>
-    </div>
+        {isOpen && isDecider && (
+          <Button variant="danger" onClick={() => void run(actions.onCancel)} disabled={busy}>
+            Cancel decision
+          </Button>
+        )}
+      </details>
+    </article>
   );
 }
-
-function DecisionOptionCard({
-  option,
-  recommended,
-  chosen,
-  selectable,
-  selected,
-  onSelect,
-}: {
-  option: DecisionDetailFragment['options'][number];
-  recommended: boolean;
-  chosen: boolean;
-  selectable: boolean;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const body = (
-    <>
-      <span className="flex items-center gap-2">
-        {option.key && <span className="font-mono text-code text-fg-muted">{option.key}</span>}
-        <span className="text-body-sm font-medium text-fg">{option.title}</span>
-        {recommended && (
-          <span className="text-label-xs font-medium text-info bg-info-muted rounded-full px-1.5 py-0.5">
-            Recommended
-          </span>
-        )}
-        {chosen && (
-          <span className="text-label-xs font-medium text-success bg-success-muted rounded-full px-1.5 py-0.5">
-            Chosen
-          </span>
-        )}
-      </span>
-      {option.consequence && (
-        <span className="block mt-1 ml-6 text-body-sm text-fg-muted">{option.consequence}</span>
-      )}
-    </>
-  );
-  const border = selected || chosen ? 'border-accent' : 'border-edge-subtle';
-
-  if (!selectable) {
-    return (
-      <div role="listitem" className={`px-3 py-2.5 bg-surface-raised border rounded-md ${border}`}>
-        {body}
-      </div>
-    );
-  }
-  return (
-    <label
-      className={`flex items-start gap-3 px-3 py-2.5 bg-surface-raised border rounded-md cursor-pointer transition-colors hover:bg-surface-hover/40 ${border}`}
-    >
-      <input
-        type="radio"
-        name="decision-option"
-        checked={selected}
-        onChange={onSelect}
-        className="mt-1 accent-accent"
-      />
-      <span className="flex-1">{body}</span>
-    </label>
-  );
-}
-
-const SECONDARY_BUTTON =
-  'px-3 py-1.5 text-label-md rounded-md border border-edge text-fg-muted hover:text-fg hover:bg-surface-hover transition-colors disabled:opacity-50';
-const PRIMARY_BUTTON =
-  'px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5';
 
 function OpenDecisionActions({
   decision,
   isDecider,
+  isAction,
   chosen,
   busy,
   onAnswer,
   onCancel,
+  onSkip,
 }: {
-  decision: DecisionDetailFragment;
+  decision: DecisionDetailFragment & DecisionMetadataFragment;
   isDecider: boolean;
+  isAction: boolean;
   chosen: string | null;
   busy: boolean;
-  onAnswer: (answer: string, files: File[]) => Promise<void>;
+  onAnswer: (answer: string, files: File[]) => Promise<string | null>;
   onCancel: () => void;
+  onSkip?: () => void;
 }) {
   const picker = useAttachmentPicker();
+  const fieldId = useId();
   const [answer, setAnswer] = useState('');
   const dropTarget = useRef<HTMLDivElement>(null);
   const drag = useAttachmentDrop(dropTarget, picker.select, busy || !isDecider);
-  const hasOptions = decision.options.length > 0;
+  const hasOptions = !isAction && decision.options.length > 0;
   const trimmed = answer.trim();
   const noneOfThese = chosen === NONE_OF_THESE;
-  // With options, an answer names one or says none fits, so the asker never
-  // has to guess which option words alone mean.
-  const ready = hasOptions ? chosen !== null && (!noneOfThese || trimmed !== '') : trimmed !== '';
-  const hint = !hasOptions
-    ? null
-    : chosen === null && trimmed !== ''
-      ? 'Which option does your answer mean? Pick one above, or None of these.'
-      : noneOfThese && trimmed === ''
-        ? 'Say why none of the options fits.'
-        : null;
+  const ready =
+    isAction || (hasOptions ? chosen !== null && (!noneOfThese || !!trimmed) : !!trimmed);
 
   if (!isDecider) {
     return (
-      <section className="flex items-center justify-between gap-4 rounded-md bg-surface-inset px-4 py-3">
-        <p className="text-body-sm text-fg-muted">Waiting on {decision.decider.name} to decide.</p>
-        <button type="button" onClick={onCancel} disabled={busy} className={SECONDARY_BUTTON}>
+      <section className="flex flex-wrap items-center gap-4 rounded-md bg-surface-band px-4 py-3">
+        <p className="text-body text-fg-secondary">Waiting on {decision.decider.name} to decide.</p>
+        <Button variant="danger" onClick={onCancel} disabled={busy}>
           Cancel decision
-        </button>
+        </Button>
       </section>
     );
   }
 
   return (
     <section>
-      <SectionHeading title="Your answer" />
+      <label htmlFor={fieldId} className="mb-2 block text-label-md text-fg-secondary">
+        {hasOptions && noneOfThese
+          ? 'Add a note (required)'
+          : hasOptions || isAction
+            ? 'Add a note (optional)'
+            : 'Your answer'}
+      </label>
       <div ref={dropTarget} data-file-composer>
         <textarea
+          id={fieldId}
           value={answer}
           onChange={(e) => setAnswer(e.target.value)}
-          aria-label="Your answer"
-          placeholder={
-            hasOptions ? 'Add a note, or say why none of the options fits' : 'Your answer'
-          }
-          rows={3}
-          className="w-full px-3 py-2 bg-surface-raised border border-edge-control rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
+          disabled={busy}
+          required={noneOfThese || (!hasOptions && !isAction)}
+          rows={2}
+          className="focus-ring w-full rounded-md border border-edge-control bg-surface-raised px-3 py-2 text-body text-fg"
         />
-        <ComposerDropSlots drag={drag} />
         <AttachmentPicker picker={picker} disabled={busy} />
+        <ComposerDropSlots drag={drag} />
         <AttachmentDropHighlight target={dropTarget} drag={drag} name="your answer" />
       </div>
-      {hint && <p className="mt-1 text-body-sm text-fg-muted">{hint}</p>}
-      <div className="mt-3 flex items-center gap-2">
-        <button
-          type="button"
-          disabled={!ready || busy}
-          onClick={() => void onAnswer(trimmed, picker.files)}
-          className={PRIMARY_BUTTON}
+      {hasOptions && noneOfThese && !trimmed && (
+        <p className="mt-1 text-body text-fg-secondary">Say why none of the options fits.</p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button
+          size="lg"
+          disabled={!ready}
+          busy={busy}
+          onClick={() => void onAnswer(trimmed || (isAction ? 'Done' : ''), picker.files)}
+          className="max-md:h-12 max-md:w-full"
         >
-          {busy && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
-          {chosen && !noneOfThese ? `Choose ${chosen}` : 'Record answer'}
-        </button>
-        <button type="button" onClick={onCancel} disabled={busy} className={SECONDARY_BUTTON}>
-          Cancel decision
-        </button>
+          {isAction ? 'Done' : 'Answer and open next'}
+        </Button>
+        {onSkip && (
+          <Button variant="quiet" disabled={busy} onClick={onSkip}>
+            Come back to this
+          </Button>
+        )}
       </div>
     </section>
   );
@@ -476,9 +538,9 @@ function ClosedDecision({
       <SectionHeading
         title={answered ? 'Decision' : 'Cancelled'}
         action={
-          <button type="button" onClick={onReopen} disabled={busy} className={SECONDARY_BUTTON}>
+          <Button variant="secondary" onClick={onReopen} busy={busy}>
             Reopen
-          </button>
+          </Button>
         }
       />
       {answered ? (
@@ -497,14 +559,9 @@ function ClosedDecision({
               <>
                 <p>Not yet acknowledged by {decision.askedBy.name}</p>
                 {isAsker && (
-                  <button
-                    type="button"
-                    onClick={onAcknowledge}
-                    disabled={busy}
-                    className={SECONDARY_BUTTON}
-                  >
+                  <Button variant="secondary" onClick={onAcknowledge} busy={busy}>
                     Acknowledge
-                  </button>
+                  </Button>
                 )}
               </>
             )}

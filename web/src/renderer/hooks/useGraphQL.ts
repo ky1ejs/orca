@@ -1,3 +1,4 @@
+import type { OperationContext, UseQueryState } from 'urql';
 import { useQuery, useMutation, useSubscription, useClient } from 'urql';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DECISION_STREAM_READY } from '../graphql/client.js';
@@ -62,6 +63,7 @@ import {
   CancelDecisionDocument,
   ReopenDecisionDocument,
   UndoDecisionDocument,
+  DecisionQueueDocument,
   AcknowledgeDecisionDocument,
   MyDecisionChangedDocument,
   DecisionStatus,
@@ -208,15 +210,61 @@ export function useLabels(workspaceId: string) {
  * Open decisions waiting on the signed-in user, across workspaces. Decision
  * events update the cache, and returning to the window refetches as a fallback.
  */
-export function useMyOpenDecisions() {
+export function useMyOpenDecisions(pause = false) {
   const [result, reexecute] = useQuery({
     query: MyDecisionsDocument,
     variables: { status: DecisionStatus.Open },
+    pause,
     requestPolicy: 'cache-and-network',
   });
+  useDecisionQueryRefresh(result, reexecute, pause);
+  return { ...result, refetch: reexecute };
+}
+
+export function useDecisionQueue() {
+  const [result, reexecute] = useQuery({
+    query: DecisionQueueDocument,
+    requestPolicy: 'cache-and-network',
+  });
+  useDecisionQueryRefresh(result, reexecute);
+  const errors = result.error?.graphQLErrors;
+  const unsupported =
+    !result.data &&
+    !!errors?.length &&
+    errors.every(
+      ({ path, message }) =>
+        !path &&
+        /^Unknown argument "includeFullDecisionQueue" on field "Query.home"\./.test(message),
+    );
+  const [legacyBackend, setLegacyBackend] = useState(false);
+  useLayoutEffect(() => {
+    if (unsupported || result.data) setLegacyBackend(unsupported);
+  }, [unsupported, result.data]);
+  const useLegacy = !result.data && (unsupported || legacyBackend);
+  const legacy = useMyOpenDecisions(!useLegacy);
+  if (useLegacy) {
+    const items = legacy.data?.myDecisions
+      .map((decision) => ({ decision, blockedTaskCount: decision.blockedTasks.length }))
+      .sort(
+        (a, b) =>
+          b.blockedTaskCount - a.blockedTaskCount ||
+          a.decision.createdAt.localeCompare(b.decision.createdAt) ||
+          a.decision.id.localeCompare(b.decision.id),
+      );
+    return { items, error: legacy.error, refetch: legacy.refetch };
+  }
+  return { items: result.data?.home.needsYou.items, error: result.error, refetch: reexecute };
+}
+
+function useDecisionQueryRefresh(
+  result: Pick<UseQueryState, 'fetching' | 'stale' | 'error'>,
+  reexecute: (context?: Partial<OperationContext>) => void,
+  pause = false,
+) {
   const [readiness, setReadiness] = useState(0);
   const catchUp = useRef({ generation: 0, retryDelay: 0 });
   useLayoutEffect(() => {
+    if (pause) return;
     const refetch = () => reexecute({ requestPolicy: 'network-only' });
     const markReady = () => setReadiness((previous) => previous + 1);
     window.addEventListener('focus', refetch);
@@ -225,11 +273,12 @@ export function useMyOpenDecisions() {
       window.removeEventListener('focus', refetch);
       window.removeEventListener(DECISION_STREAM_READY, markReady);
     };
-  }, [reexecute]);
+  }, [pause, reexecute]);
   useEffect(() => {
+    if (pause) return;
     // urql deduplicates an in-flight query. Let that response finish, then make
     // a new request even if readiness arrived before the cache had any data.
-    if (result.fetching || result.stale) return;
+    if (result.fetching || (result.stale && !result.error)) return;
     const attempt = catchUp.current;
     if (attempt.generation !== readiness) {
       catchUp.current = { generation: readiness, retryDelay: 250 };
@@ -247,9 +296,9 @@ export function useMyOpenDecisions() {
       }, attempt.retryDelay);
       return () => window.clearTimeout(retry);
     }
-    attempt.retryDelay = 0;
-  }, [readiness, result.fetching, result.stale, result.error, reexecute]);
-  return { ...result, refetch: reexecute };
+    // A later transient failure in this connection still needs a retry.
+    attempt.retryDelay = 250;
+  }, [pause, readiness, result.fetching, result.stale, result.error, reexecute]);
 }
 
 /** A workspace's decisions, newest first: at most `first` of them (200 by default). */

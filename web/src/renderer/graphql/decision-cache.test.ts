@@ -18,6 +18,7 @@ describe('invalidateForDecision', () => {
       { fieldName: 'decisions', arguments: { workspaceId: 'ws-1', status: 'ANSWERED' } },
       { fieldName: 'workspace', arguments: { slug: 'orca' } },
       { fieldName: 'workspaces', arguments: null },
+      { fieldName: 'home', arguments: { includeFullDecisionQueue: true } },
     ]);
 
     invalidateForDecision(cache, { blockedTasks: [{ id: 't1' }, { id: 't2' }] });
@@ -27,6 +28,7 @@ describe('invalidateForDecision', () => {
       ['Query', 'decisions', { workspaceId: 'ws-1', status: 'ANSWERED' }],
       ['Query', 'workspace', { slug: 'orca' }],
       ['Query', 'workspaces', null],
+      ['Query', 'home', { includeFullDecisionQueue: true }],
       [{ __typename: 'Task', id: 't1' }, 'blockingDecisions'],
       [{ __typename: 'Task', id: 't2' }, 'blockingDecisions'],
     ]);
@@ -37,6 +39,7 @@ describe('invalidateForDecision', () => {
     invalidateForDecision(cache, { id: 'd2', blockedTasks: [] });
     expect(cache.invalidate.mock.calls).toEqual([
       [{ __typename: 'Decision', id: 'd2' }, 'blockedProjects'],
+      [{ __typename: 'Decision', id: 'd2' }, 'askerChangedFieldsSinceReopen'],
     ]);
   });
 

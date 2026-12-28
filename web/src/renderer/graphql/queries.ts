@@ -684,6 +684,7 @@ export const MyDecisionsQueryDocument = /* GraphQL */ `
   query MyDecisions($status: DecisionStatus) {
     myDecisions(status: $status, first: 200) {
       ...DecisionSummary
+      updatedAt
     }
   }
 `;
@@ -692,6 +693,34 @@ export const WorkspaceDecisionsQueryDocument = /* GraphQL */ `
   query WorkspaceDecisions($workspaceId: ID!, $status: DecisionStatus, $first: Int) {
     decisions(workspaceId: $workspaceId, status: $status, first: $first) {
       ...DecisionSummary
+    }
+  }
+`;
+
+export const DecisionQueueQueryDocument = /* GraphQL */ `
+  query DecisionQueue {
+    home(includeFullDecisionQueue: true) {
+      needsYou {
+        items {
+          blockedTaskCount
+          decision {
+            id
+            displayId
+            ...DecisionMetadata
+            status
+            updatedAt
+          }
+        }
+      }
+    }
+  }
+`;
+
+export const DecisionEditsQueryDocument = /* GraphQL */ `
+  query DecisionEdits($id: ID!) {
+    decision(id: $id) {
+      id
+      askerChangedFieldsSinceReopen
     }
   }
 `;

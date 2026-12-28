@@ -25,7 +25,7 @@ import type {
 import { writeChange } from '../changes.js';
 import type { ServerContext } from '../context.js';
 import { requireWorkspaceAccess, workspaceScopedSubscription } from '../auth/workspace.js';
-import { recordAuditEvent } from '../audit/record-event.js';
+import { insertAuditEvent, recordAuditEvent } from '../audit/record-event.js';
 import { invalidInput } from './errors.js';
 import { queryAuditEvents } from './audit-event.js';
 import { decisionDisplayId, parseDecisionDisplayId } from './decision-display-id.js';
@@ -273,11 +273,11 @@ async function updateIfStatus(
       data: { ...data, updatedAt: new Date() },
     });
     if (count === 0) throw invalidInput('The decision changed while you were acting on it');
+    const updated = blockers
+      ? await tx.decision.update({ where: { id: decision.id }, data: await blockers(tx) })
+      : await tx.decision.findUniqueOrThrow({ where: { id: decision.id } });
     if (alongside) await alongside(tx);
-    if (blockers) {
-      return tx.decision.update({ where: { id: decision.id }, data: await blockers(tx) });
-    }
-    return tx.decision.findUniqueOrThrow({ where: { id: decision.id } });
+    return updated;
   });
 }
 
@@ -289,15 +289,24 @@ function afterChange(
   changes: AuditChange[] = [],
 ): void {
   if (action === 'UPDATED' && changes.length === 0) return;
-  recordAuditEvent(context.prisma, {
-    entityType: 'DECISION',
+  recordAuditEvent(context.prisma, decisionAudit(context, decision, action, changes));
+}
+
+function decisionAudit(
+  context: ServerContext,
+  decision: Decision,
+  action: 'CREATED' | 'UPDATED',
+  changes: AuditChange[],
+) {
+  return {
+    entityType: 'DECISION' as const,
     entityId: decision.id,
     action,
-    actorType: 'USER',
+    actorType: 'USER' as const,
     actorId: context.userId,
     workspaceId: decision.workspaceId,
     changes,
-  });
+  };
 }
 
 function change(field: string, oldValue: string | null, newValue: string | null): AuditChange[] {
@@ -450,7 +459,9 @@ async function listDecisions(
 }
 
 function optionSummary(options: DecisionOption[]): string | null {
-  return options.length ? options.map((o) => `${o.key}: ${o.title}`).join('; ') : null;
+  return options.length
+    ? JSON.stringify(options.map(({ key, title, consequence }) => [key, title, consequence]))
+    : null;
 }
 
 /** The files on a decision's current answer, if it has one. */
@@ -717,8 +728,12 @@ export const decisionResolvers = {
               return blockers;
             }
           : undefined,
+        // Reopened summaries must see these edits when the change is published.
+        alongside: async (tx) => {
+          if (changes.length === 0) return;
+          await insertAuditEvent(tx, decisionAudit(context, existing, 'UPDATED', changes));
+        },
       });
-      afterChange(context, decision, 'UPDATED', changes);
       if (decision.deciderId !== existing.deciderId) {
         await queueDecisionEmail(context, decision.id, decision.deciderId);
       }
@@ -747,7 +762,14 @@ export const decisionResolvers = {
         : null;
       const answer = optionalText(args.input.answer, 'The answer', MAX_ANSWER_LENGTH) ?? null;
       const noneOfTheOptions = args.input.noneOfTheOptions === true;
-      checkAnswer(options.length > 0, { chosenOption, answer, noneOfTheOptions });
+      // A DO or CHECK can be marked done with words, even when an older
+      // caller supplied options. Explicit choices still use the usual validation.
+      const action = existing.kind === 'DO' || existing.kind === 'CHECK';
+      checkAnswer(options.length > 0 && (!action || !!chosenOption || noneOfTheOptions), {
+        chosenOption,
+        answer,
+        noneOfTheOptions,
+      });
 
       // Guarded on the decider too, so an answer can't land after the
       // decision was handed to someone else.
@@ -975,6 +997,40 @@ export const decisionResolvers = {
         where: { decisionId: parent.id },
         orderBy: [{ reopenedAt: 'desc' }, { id: 'desc' }],
       }),
+    askerChangedFieldsSinceReopen: async (parent, _, { prisma }) => {
+      const latest = await prisma.decisionAnswer.findFirst({
+        where: { decisionId: parent.id },
+        orderBy: [{ reopenedAt: 'desc' }, { id: 'desc' }],
+        select: { reopenedAt: true },
+      });
+      if (!latest) return [];
+      const events = await prisma.auditEvent.findMany({
+        where: {
+          entityType: 'DECISION',
+          entityId: parent.id,
+          actorType: 'USER',
+          actorId: parent.createdById,
+          createdAt: { gte: latest.reopenedAt },
+        },
+        select: { changes: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+      const fields = new Set<string>();
+      for (const { changes } of events) {
+        if (!Array.isArray(changes)) continue;
+        for (const change of changes) {
+          if (
+            change &&
+            typeof change === 'object' &&
+            'field' in change &&
+            typeof change.field === 'string'
+          ) {
+            fields.add(change.field);
+          }
+        }
+      }
+      return [...fields];
+    },
     blockedTasks: (parent, _args, context) =>
       context.prisma.decision
         .findUniqueOrThrow({ where: { id: parent.id } })
