@@ -1,7 +1,12 @@
 import { uploadFiles } from '../../graphql/uploads.js';
 import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
-import { MessageAttachments } from '../tasks/TaskAttachments.js';
-import { useEffect, useState, type ReactNode } from 'react';
+import { MessageAttachments } from '../attachments/MessageAttachments.js';
+import {
+  AttachmentDropHighlight,
+  ComposerDropSlots,
+  useAttachmentDrop,
+} from '../attachments/AttachmentDrop.js';
+import { useRef, useEffect, useState, type ReactNode } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
@@ -388,6 +393,8 @@ function OpenDecisionActions({
 }) {
   const picker = useAttachmentPicker();
   const [answer, setAnswer] = useState('');
+  const dropTarget = useRef<HTMLDivElement>(null);
+  const drag = useAttachmentDrop(dropTarget, picker.select, busy || !isDecider);
   const hasOptions = decision.options.length > 0;
   const trimmed = answer.trim();
   const noneOfThese = chosen === NONE_OF_THESE;
@@ -416,15 +423,21 @@ function OpenDecisionActions({
   return (
     <section>
       <SectionHeading title="Your answer" />
-      <textarea
-        value={answer}
-        onChange={(e) => setAnswer(e.target.value)}
-        aria-label="Your answer"
-        placeholder={hasOptions ? 'Add a note, or say why none of the options fits' : 'Your answer'}
-        rows={3}
-        className="w-full px-3 py-2 bg-surface-raised border border-edge-control rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
-      />
-      <AttachmentPicker picker={picker} disabled={busy} />
+      <div ref={dropTarget} data-file-composer>
+        <textarea
+          value={answer}
+          onChange={(e) => setAnswer(e.target.value)}
+          aria-label="Your answer"
+          placeholder={
+            hasOptions ? 'Add a note, or say why none of the options fits' : 'Your answer'
+          }
+          rows={3}
+          className="w-full px-3 py-2 bg-surface-raised border border-edge-control rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
+        />
+        <ComposerDropSlots drag={drag} />
+        <AttachmentPicker picker={picker} disabled={busy} />
+        <AttachmentDropHighlight target={dropTarget} drag={drag} name="your answer" />
+      </div>
       {hint && <p className="mt-1 text-body-sm text-fg-muted">{hint}</p>}
       <div className="mt-3 flex items-center gap-2">
         <button

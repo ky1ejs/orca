@@ -125,3 +125,64 @@ html:has(.fathom-dialog[open], .z-modal-backdrop) {
     display: none;
   }
 }
+
+/* Attachment drag feedback. Reduced motion keeps every state visible and still. */
+.attachment-indeterminate {
+  width: 35%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .attachment-drop-slot {
+    animation: attachment-slot-breathe 1.6s var(--ease-default) infinite alternate;
+  }
+
+  .attachment-preview-ready img {
+    animation: attachment-preview-ready 150ms var(--ease-default);
+  }
+
+  .attachment-land {
+    animation: attachment-land 300ms var(--ease-bounce) var(--attachment-delay) both;
+  }
+
+  .attachment-indeterminate {
+    animation: attachment-indeterminate 1.2s var(--ease-default) infinite alternate;
+  }
+}
+
+@keyframes attachment-slot-breathe {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes attachment-land {
+  from {
+    transform: translateY(-14px) scale(0.94);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes attachment-indeterminate {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(185%);
+  }
+}
+
+@keyframes attachment-preview-ready {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}

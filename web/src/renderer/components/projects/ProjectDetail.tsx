@@ -1,7 +1,7 @@
 import { useQuery } from 'urql';
 import { ProjectDecisionLinksDocument } from '../../graphql/__generated__/generated.js';
 import { BlockingDecisionList } from '../decisions/TaskDecisionList.js';
-import { ProjectAttachments } from './ProjectAttachments.js';
+import { AttachmentSection } from '../attachments/AttachmentSection.js';
 import { ProjectDescription } from './ProjectDescription.js';
 import { useMemo, useState } from 'react';
 import { CircleCheck, RotateCcw } from 'lucide-react';
@@ -207,12 +207,16 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
         </DetailHeader>
       )}
 
-      <ProjectAttachments
-        key={projectId}
-        id={projectId}
-        attachments={project.attachments}
-        refresh={() => refetch({ requestPolicy: 'network-only' })}
-      />
+      <div className="my-4">
+        <AttachmentSection
+          key={projectId}
+          target="PROJECT"
+          id={projectId}
+          name={project.name}
+          attachments={project.attachments}
+          refresh={() => refetch({ requestPolicy: 'network-only' })}
+        />
+      </div>
       <BlockingDecisionList
         decisions={(links?.project?.blockingDecisions ?? [])
           .filter(({ blockedProjects }) => blockedProjects.some(({ id }) => id === projectId))

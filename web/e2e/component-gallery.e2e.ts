@@ -370,6 +370,8 @@ test('file previews, menus and upload recovery are keyboard accessible', async (
   await expect(dark.getByText('Notes downloaded')).toBeVisible();
   const rowActions = dark.getByRole('button', { name: 'Actions for review-notes.md' });
   await rowActions.press('ArrowDown');
+  await expect(dark.getByRole('menuitem', { name: 'Download' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(dark.getByRole('menuitem', { name: 'Copy link' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(rowActions).toBeFocused();

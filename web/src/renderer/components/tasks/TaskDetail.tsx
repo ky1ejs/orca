@@ -1,4 +1,3 @@
-import { createBatchUploader } from '../../graphql/uploads.js';
 import {
   useState,
   useEffect,
@@ -37,11 +36,8 @@ import { TaskDetailHeader } from './TaskDetailHeader.js';
 import { TaskDetailDescription } from './TaskDetailDescription.js';
 import { TaskDetailSidebar } from './TaskDetailSidebar.js';
 import { useTaskDetailSection } from './useTaskDetailSection.js';
-import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
-import { graphQLErrorMessage } from '../../utils/graphql-error.js';
-import { TaskAttachments } from './TaskAttachments.js';
+import { AttachmentSection } from '../attachments/AttachmentSection.js';
 import { TaskDecisionList } from '../decisions/TaskDecisionList.js';
-import { Button } from '../ui/Button.js';
 import { IconButton } from '../ui/IconButton.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskDetailTabs, panelId, tabId, type TaskDetailTab } from './TaskDetailTabs.js';
@@ -76,12 +72,11 @@ interface TaskDetailProps {
 }
 
 export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProps) {
-  const [uploadFiles] = useState(createBatchUploader);
   const railRef = useRef<HTMLDivElement>(null);
   const wide = useSyncExternalStore(subscribeToLayout, hasWideLayout, () => false);
   const platform = usePlatform();
   const { data, fetching, error, refetch } = useTask(taskId);
-  const { updateTask, attachTaskImages } = useUpdateTask();
+  const { updateTask } = useUpdateTask();
   const { archiveTask } = useArchiveTask();
   const { current, navigate, goToParent } = useNavigation();
   const { currentWorkspace } = useWorkspace();
@@ -388,23 +383,16 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                       onMutate={handleMutate}
                     />
                   </div>
-                  <div className="min-w-0">
-                    <TaskAttachments attachments={task.attachments} showWhenEmpty />
-                    <TaskFileUpload
-                      key={task.id}
-                      upload={async (files) => {
-                        const result = await attachTaskImages({
-                          taskId: task.id,
-                          uploadIds: await uploadFiles('TASK', task.id, files),
-                        });
-                        if (result.error) return graphQLErrorMessage(result.error);
-                        handleMutate();
-                        return null;
-                      }}
-                    />
-                  </div>
                 </>
               )}
+              <AttachmentSection
+                key={task.id}
+                target="TASK"
+                id={task.id}
+                name={task.title}
+                attachments={task.attachments}
+                refresh={handleMutate}
+              />
             </TaskDetailSidebar>
           </div>
           {tab === 'details' && <div ref={activitySection.phoneSlot} className="empty:hidden" />}
@@ -417,37 +405,5 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
         )}
       </div>
     </div>
-  );
-}
-
-function TaskFileUpload({
-  upload,
-}: {
-  upload: (files: ReturnType<typeof useAttachmentPicker>['files']) => Promise<string | null>;
-}) {
-  const picker = useAttachmentPicker();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function submit() {
-    setBusy(true);
-    const message = await upload(picker.files).catch(() => 'Upload failed. Try again.');
-    setBusy(false);
-    setError(message);
-    if (!message) picker.clear();
-  }
-  return (
-    <>
-      <AttachmentPicker picker={picker} disabled={busy} />
-      {picker.files.length > 0 && (
-        <Button size="sm" busy={busy} busyLabel="Uploading…" onClick={() => void submit()}>
-          Upload to task
-        </Button>
-      )}
-      {error && (
-        <p role="alert" className="text-error">
-          {error}
-        </p>
-      )}
-    </>
   );
 }

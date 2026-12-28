@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { ImageDialog, downloadAttachment } from '../tasks/TaskAttachments.js';
+import { useState, useRef } from 'react';
+import { ImageDialog } from '../attachments/AttachmentViewer.js';
+import { downloadAttachment } from '../attachments/attachment-files.js';
 import { AttachmentKind, type ProjectQuery } from '../../graphql/__generated__/generated.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 import { CollapsibleContent } from '../shared/CollapsibleContent.js';
@@ -17,6 +18,7 @@ export function ProjectDescription({
   description: string;
   attachments: NonNullable<ProjectQuery['project']>['attachments'];
 }) {
+  const opener = useRef<HTMLAnchorElement>(null);
   const [openReference, setOpenReference] = useState<string | null>(null);
   // The file a link last failed to download, if it did.
   const [failedDownload, setFailedDownload] = useState<string | null>(null);
@@ -35,8 +37,10 @@ export function ProjectDescription({
             event.preventDefault();
             event.stopPropagation();
             setFailedDownload(null);
-            if (linked.kind === AttachmentKind.Image) setOpenReference(linked.reference);
-            else void downloadAttachment(linked).catch(() => setFailedDownload(linked.filename));
+            if (linked.kind === AttachmentKind.Image) {
+              opener.current = link;
+              setOpenReference(linked.reference);
+            } else void downloadAttachment(linked).catch(() => setFailedDownload(linked.filename));
           }}
         >
           <MarkdownRenderer content={description} />
@@ -47,7 +51,15 @@ export function ProjectDescription({
           Couldn't download {failedDownload}. Try again, or use its Download button below.
         </p>
       )}
-      {selected && <ImageDialog attachment={selected} onClose={() => setOpenReference(null)} />}
+      {selected && (
+        <ImageDialog
+          attachment={selected}
+          onClose={() => {
+            setOpenReference(null);
+            opener.current?.focus();
+          }}
+        />
+      )}
     </>
   );
 }

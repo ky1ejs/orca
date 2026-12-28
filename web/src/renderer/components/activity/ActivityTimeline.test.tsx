@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import {
+  AttachmentKind,
   AuditAction,
   AuditActorType,
   PullRequestStatus,
@@ -87,6 +88,16 @@ describe('task activity timeline', () => {
             authorLabel: 'Build agent',
             headline: 'Tests passed',
             body: 'See [the build log](https://example.com/build).',
+            attachments: [
+              {
+                __typename: 'MessageImage',
+                id: 'build-log',
+                filename: 'build.log',
+                mimeType: 'text/plain',
+                kind: AttachmentKind.Text,
+                byteSize: 128,
+              },
+            ],
           }),
         ]}
         hasNextPage={false}
@@ -99,6 +110,7 @@ describe('task activity timeline', () => {
       'https://example.com/spec',
     );
     expect(screen.queryByRole('link', { name: 'the build log' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download build.log' })).toBeNull();
     const milestone = screen.getByRole('button', { name: 'Build agent: Tests passed' });
     expect(milestone).toHaveAttribute('aria-expanded', 'false');
     milestone.focus();
@@ -106,6 +118,7 @@ describe('task activity timeline', () => {
     expect(milestone).toHaveFocus();
     expect(milestone).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Posted by Kyle')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download build.log' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'the build log' })).toHaveAttribute(
       'href',
       'https://example.com/build',
@@ -114,6 +127,7 @@ describe('task activity timeline', () => {
     expect(milestone).toHaveFocus();
     expect(milestone).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('link', { name: 'the build log' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download build.log' })).toBeNull();
   });
 
   it('can show the only unheaded agent comment when a milestone is present', async () => {

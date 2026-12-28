@@ -1,4 +1,7 @@
-vi.mock('../../graphql/uploads.js', () => ({ createBatchUploader: () => async () => ['pending'] }));
+vi.mock('../../graphql/uploads.js', () => ({
+  createBatchUploader: () => async () => ['pending'],
+  createAttachmentUploader: () => mockUpload,
+}));
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
@@ -12,7 +15,7 @@ import {
 } from '../../graphql/__generated__/generated.js';
 import { SessionStatus } from '../../../shared/session-status.js';
 
-const mockAttach = vi.fn().mockResolvedValue({});
+const mockUpload = vi.fn().mockResolvedValue('uploaded-file');
 const mockUpdateTask = vi.fn().mockResolvedValue({});
 const mockArchiveTask = vi.fn().mockResolvedValue({});
 const mockAddComment = vi.fn();
@@ -77,7 +80,7 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
     error: mockError,
     refetch: vi.fn(),
   }),
-  useUpdateTask: () => ({ updateTask: mockUpdateTask, attachTaskImages: mockAttach }),
+  useUpdateTask: () => ({ updateTask: mockUpdateTask }),
   useCreateTask: () => ({ createTask: vi.fn().mockResolvedValue({}) }),
   useArchiveTask: () => ({ archiveTask: mockArchiveTask }),
   useWorkspaceMembers: () => ({
@@ -352,17 +355,16 @@ describe('TaskDetail', () => {
       'uploads %s to the displayed task',
       async (name) => {
         await importAndRender();
-        await userEvent.upload(
-          screen
-            .getByRole('region', { name: 'Attachments' })
-            .parentElement!.querySelector<HTMLInputElement>('input[type=file]')!,
-          new File(['abc'], name),
-        );
-        await userEvent.click(await screen.findByRole('button', { name: 'Upload to task' }));
-        expect(mockAttach).toHaveBeenCalledWith({
-          taskId: 'task-1',
-          uploadIds: ['pending'],
+        const attachmentSection = screen.getByRole('region', { name: /Attachments/ });
+        fireEvent.change(within(attachmentSection).getByLabelText('Attach files'), {
+          target: { files: [new File(['abc'], name)] },
         });
+        expect(mockUpload).toHaveBeenCalledWith(
+          'TASK',
+          'task-1',
+          expect.objectContaining({ name }),
+        );
+        expect(await screen.findByTestId('attachment-uploaded-file')).toHaveTextContent(name);
       },
     );
 

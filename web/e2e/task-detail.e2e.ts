@@ -201,7 +201,7 @@ for (const theme of ['light', 'dark'] as const) {
       'Relationships 3',
       'Decisions 1',
       'Sub-tasks 1',
-      'Attachments',
+      'Attachments 0',
       'Project Directory',
       'Activity',
     ];

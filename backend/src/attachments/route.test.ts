@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createAttachmentHandler } from './route.js';
+import { createAttachmentHandler, handleAttachmentLink } from './route.js';
 import { createS3Storage, setAttachmentStorage, type AttachmentStorage } from './storage.js';
 import { prepare, signedUrl, stageKey, staged } from './signed.js';
 import type { ServerContext } from '../context.js';
@@ -57,6 +57,7 @@ describe('GET /attachments/:id', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(res.headers.get('access-control-expose-headers')).toBe('Content-Disposition');
   });
 
   it('answers a storage failure with 502 and the CORS headers', async () => {
@@ -157,6 +158,39 @@ it('limits comment and answer images to workspace members', async () => {
   expect((await download(prisma)).status).toBe(200);
   prisma.workspaceMembership.findUnique.mockResolvedValue(null);
   expect((await download(prisma)).status).toBe(404);
+});
+
+it('requires a bearer session and task access when downloading a linked task attachment', async () => {
+  const prisma = mockPrisma();
+  const read = vi.fn();
+  setAttachmentStorage(storageWith(read));
+  const path = '/attachments/att1';
+  expect(
+    (await createAttachmentHandler(prisma as never)(new Request(`http://orca.test${path}`), path))
+      .status,
+  ).toBe(401);
+  prisma.workspaceMembership.findUnique.mockResolvedValue(null);
+  expect((await download(prisma)).status).toBe(404);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it('redirects desktop attachment links to the configured web origin with only the ID', () => {
+  vi.stubEnv('ORCA_APP_URL', 'https://app.example/setup');
+  try {
+    const path = '/_attachments/att1';
+    const response = handleAttachmentLink(
+      new Request(`https://orca.test${path}?unused=value`),
+      path,
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('https://app.example/_attachments/att1');
+    expect(
+      handleAttachmentLink(new Request('https://orca.test'), '/_attachments/%2f%2fexternal.test')
+        .status,
+    ).toBe(404);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 describe('PUT /attachments/:id', () => {

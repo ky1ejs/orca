@@ -15,7 +15,7 @@ import { linkifyTaskIds } from '../../utils/linkifyTaskIds.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
 import { Button } from '../ui/Button.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
-import { MessageAttachments } from '../tasks/TaskAttachments.js';
+import { MessageAttachments } from '../attachments/MessageAttachments.js';
 
 type ActivityEdge = ActivityConnectionFragment['edges'][number];
 type ActivityNode = ActivityEdge['node'];

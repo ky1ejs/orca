@@ -19,7 +19,12 @@ import { createLoaders } from './loaders.js';
 import { createMcpHandler } from './mcp/server.js';
 import { createOAuthHandler, pruneOAuthGrants } from './oauth/index.js';
 import { assertPublicUrlConfigured } from './oauth/config.js';
-import { ATTACHMENT_PATH_PREFIX, createAttachmentHandler } from './attachments/route.js';
+import {
+  ATTACHMENT_LINK_PATH_PREFIX,
+  ATTACHMENT_PATH_PREFIX,
+  createAttachmentHandler,
+  handleAttachmentLink,
+} from './attachments/route.js';
 import { attachmentStorageFromEnv, setAttachmentStorage } from './attachments/storage.js';
 import { mailerFromEnv, setMailer } from './notifications/mailer.js';
 import {
@@ -179,6 +184,9 @@ const server = Bun.serve({
 
     if (url.pathname.startsWith(PUBLIC_API_PREFIX)) {
       return handlePublicApiRequest(request, url);
+    }
+    if (url.pathname.startsWith(ATTACHMENT_LINK_PATH_PREFIX)) {
+      return handleAttachmentLink(request, url.pathname);
     }
     if (url.pathname.startsWith(ATTACHMENT_PATH_PREFIX)) {
       return handleAttachmentRequest(request, url.pathname);

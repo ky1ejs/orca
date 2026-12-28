@@ -1,7 +1,12 @@
 import { createBatchUploader } from '../../graphql/uploads.js';
 import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
-import { MessageAttachments } from '../tasks/TaskAttachments.js';
-import { useState } from 'react';
+import { MessageAttachments } from '../attachments/MessageAttachments.js';
+import {
+  AttachmentDropHighlight,
+  ComposerDropSlots,
+  useAttachmentDrop,
+} from '../attachments/AttachmentDrop.js';
+import { useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import type { CommentFieldsFragment } from '../../graphql/__generated__/generated.js';
@@ -60,6 +65,8 @@ export function CommentsSectionContent({
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dropTarget = useRef<HTMLDivElement>(null);
+  const drag = useAttachmentDrop(dropTarget, picker.select, busy);
   const body = draft.trim();
   // Read top to bottom, oldest first, with the box at the end.
   const ordered = [...comments].reverse();
@@ -106,15 +113,19 @@ export function CommentsSectionContent({
           ))}
         </ol>
       )}
-      <textarea
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        aria-label="New comment"
-        placeholder="Add a comment"
-        rows={3}
-        className="w-full px-3 py-2 bg-surface-raised border border-edge-control rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
-      />
-      <AttachmentPicker picker={picker} disabled={busy} />
+      <div ref={dropTarget} data-file-composer>
+        <textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          aria-label="New comment"
+          placeholder="Add a comment"
+          rows={3}
+          className="w-full px-3 py-2 bg-surface-raised border border-edge-control rounded-md text-fg placeholder-fg-faint text-body-sm focus:outline-none focus:border-edge resize-y"
+        />
+        <ComposerDropSlots drag={drag} />
+        <AttachmentPicker picker={picker} disabled={busy} />
+        <AttachmentDropHighlight target={dropTarget} drag={drag} name="your comment" />
+      </div>
       {error && (
         <p className="text-error text-body-sm mt-2" role="alert">
           {error}
