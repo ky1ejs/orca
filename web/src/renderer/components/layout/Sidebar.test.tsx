@@ -11,12 +11,16 @@ import { WorkspaceDataProvider } from '../../workspace/workspace-data-context.js
 import { Sidebar } from './Sidebar.js';
 
 const { sessions } = vi.hoisted(() => ({ sessions: [] as object[] }));
+vi.mock('../../hooks/useBackendStatus.js', () => ({
+  useBackendStatus: () => ({ connected: true, error: null }),
+}));
 vi.mock('../../hooks/useTerminalSessions.js', () => ({
   useTerminalSessions: () => ({ sessions, refresh: vi.fn() }),
 }));
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   sessions.length = 0;
 });
 
@@ -66,6 +70,15 @@ function renderSidebar(projects: ReturnType<typeof project>[]) {
 }
 
 describe('Sidebar projects', () => {
+  it('renders fixture data without making a live request', () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('Unexpected request'));
+    renderSidebar([project('1', 'Active', null)]);
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('tucks done projects behind a count that opens them', async () => {
     renderSidebar([project('1', 'Active', null), project('2', 'Shipped', DONE_AT)]);
     expect(screen.getByText('Active')).toBeInTheDocument();
