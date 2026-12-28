@@ -18,7 +18,7 @@ Both fields are additive. Existing projects begin with an empty list and empty m
 
 The Projects page reads the workspaces the viewer belongs to and can filter to one. Outcomes with at least one in-progress, in-review or done task show progress. Other outcomes are not started. Lists show their open tasks, and cancelled tasks are excluded from both counts. Done projects fold away based on their completion date.
 
-The working group puts outcomes waiting on the viewer first. Its count is the number of distinct open decisions blocking the project or one of its open tasks. Other outcomes show Moving until 48 hours have passed since the latest project edit, task edit or pull request link change. Initiatives have their own section.
+The working group puts outcomes waiting on the viewer first. Its count is the number of distinct open decisions blocking the project or one of its open tasks. Other outcomes show Moving until 48 hours have passed since the latest project edit, task edit or pull request link change. Initiatives have their own section. The overview refreshes on a filter change, on window focus and every 30 seconds while visible, including for workspaces other than the active one.
 
 ## Rollout
 

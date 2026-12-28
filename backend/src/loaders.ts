@@ -66,6 +66,38 @@ export function createLoaders(prisma: PrismaClient) {
       { cache: false },
     ),
 
+    // Keep decision links current across subscription events and cap the size of each IN query.
+    blockingDecisionsByTaskId: new DataLoader(
+      async (ids: readonly string[]) => {
+        const rows = await prisma.task.findMany({
+          where: { id: { in: [...ids] } },
+          select: {
+            id: true,
+            blockingDecisions: { orderBy: [{ status: 'asc' }, { createdAt: 'desc' }] },
+          },
+        });
+        const byTask = new Map(rows.map((row) => [row.id, row.blockingDecisions]));
+        return ids.map((id) => byTask.get(id) ?? []);
+      },
+      { cache: false, maxBatchSize: 500 },
+    ),
+    blockingDecisionsByProjectId: new DataLoader(
+      async (ids: readonly string[]) => {
+        const rows = await prisma.project.findMany({
+          where: { id: { in: [...ids] } },
+          select: {
+            id: true,
+            blockingDecisions: {
+              orderBy: [{ status: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+            },
+          },
+        });
+        const byProject = new Map(rows.map((row) => [row.id, row.blockingDecisions]));
+        return ids.map((id) => byProject.get(id) ?? []);
+      },
+      { cache: false, maxBatchSize: 500 },
+    ),
+
     taskById: byId((ids) => prisma.task.findMany({ where: { id: { in: [...ids] } } })),
 
     subTasksByParentId: new DataLoader(async (parentIds: readonly string[]) => {

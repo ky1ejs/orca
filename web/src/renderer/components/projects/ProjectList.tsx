@@ -33,16 +33,19 @@ export function ProjectList() {
   }
 
   useEffect(() => {
-    const tick = () => setNow(Date.now());
-    const timer = window.setInterval(tick, 60_000);
-    const onFocus = () => {
-      tick();
+    const update = () => {
+      setNow(Date.now());
       reexecute({ requestPolicy: 'network-only' });
     };
-    window.addEventListener('focus', onFocus);
+    // The global workspace provider subscribes only to the active workspace.
+    // Poll while visible so projects in other workspaces stay current too.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') update();
+    }, 30_000);
+    window.addEventListener('focus', update);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('focus', update);
     };
   }, [reexecute]);
 
@@ -79,6 +82,7 @@ export function ProjectList() {
                 setWorkspaceId(id);
                 setShowDone(false);
                 setShowLists(false);
+                refresh();
               }}
               options={[{ value: '', label: 'All workspaces' }, ...workspaceOptions]}
             />

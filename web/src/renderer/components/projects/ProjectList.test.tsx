@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { Provider, type Client, CombinedError } from 'urql';
 import { concat, fromValue, never } from 'wonka';
@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   cleanup();
   localStorage.clear();
@@ -110,7 +111,9 @@ const projects = [
 
 const overview = { data: { me: { id: 'me' }, workspaces: projects } };
 
-function setup(result: { data?: unknown; error?: CombinedError } = overview) {
+type OverviewResult = { data?: unknown; error?: CombinedError };
+
+function setup(readOverview: () => OverviewResult = () => overview) {
   const executeMutation = vi
     .fn()
     .mockImplementationOnce(() =>
@@ -122,7 +125,7 @@ function setup(result: { data?: unknown; error?: CombinedError } = overview) {
       fromValue(
         query.definitions[0].name?.value === 'Workspaces'
           ? { data: { workspaces: [PERSONAL, TEAM] } }
-          : result,
+          : readOverview(),
       ),
       never,
     ]),
@@ -179,6 +182,30 @@ describe('ProjectList', () => {
     expect(screen.queryByText('Finished project')).not.toBeInTheDocument();
   });
 
+  it('refreshes another workspace when its filter is selected and while the overview stays visible', () => {
+    vi.useFakeTimers();
+    let version = 'before';
+    setup(() => ({
+      data: {
+        me: { id: 'me' },
+        workspaces: [
+          projects[0],
+          { ...TEAM, initiatives: [], projects: [project('list', `Studio ${version}`)] },
+        ],
+      },
+    }));
+    expect(screen.getByText('Studio before')).toBeVisible();
+
+    version = 'after selecting';
+    fireEvent.click(screen.getByRole('button', { name: 'Workspace filter' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Team' }));
+    expect(screen.getByText('Studio after selecting')).toBeVisible();
+
+    version = 'after polling';
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(screen.getByText('Studio after polling')).toBeVisible();
+  });
+
   it('creates in the filtered workspace, preserves the draft on failure, and refreshes on success', async () => {
     const { executeMutation, executeQuery } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Workspace filter' }));
@@ -210,9 +237,9 @@ describe('ProjectList', () => {
   });
 
   it('offers to retry a failed overview load', async () => {
-    const { executeQuery } = setup({
+    const { executeQuery } = setup(() => ({
       error: new CombinedError({ networkError: new Error('Offline') }),
-    });
+    }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load projects');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(executeQuery).toHaveBeenCalledWith(
@@ -222,7 +249,7 @@ describe('ProjectList', () => {
   });
 
   it('shows an empty state when the member has no projects', () => {
-    setup({ data: { me: { id: 'me' }, workspaces: [] } });
+    setup(() => ({ data: { me: { id: 'me' }, workspaces: [] } }));
     expect(screen.getByText('No projects yet')).toBeVisible();
   });
 });

@@ -5,7 +5,7 @@ import { useFakeBackend } from './phone/fake-backend.js';
 const recent = new Date().toISOString();
 const old = '2000-01-01T00:00:00Z';
 
-function withProjects(operation: string, answer: unknown): unknown {
+function withProjects(operation: string, answer: unknown, studioProjectName: string): unknown {
   if (operation === 'Workspace') {
     const { workspace } = (
       answer as {
@@ -84,7 +84,7 @@ function withProjects(operation: string, answer: unknown): unknown {
     slug: 'studio',
     initiatives: [{ __typename: 'Initiative', id: 'initiative-studio', name: 'Reliability' }],
     projects: [
-      outcome('review', 'Review the Studio release', 'IN_PROGRESS', {
+      outcome('review', studioProjectName, 'IN_PROGRESS', {
         blockingDecisions: [decision],
       }),
       outcome('history', 'Move the release tooling', 'DONE', { completedAt: old }),
@@ -100,7 +100,10 @@ for (const width of [1440, 375]) {
     test(`Projects at ${width}px in ${theme}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 1000 });
       await page.emulateMedia({ colorScheme: theme });
-      const missing = await useFakeBackend(page, withProjects);
+      let studioProjectName = 'Review the Studio release';
+      const missing = await useFakeBackend(page, (operation, answer) =>
+        withProjects(operation, answer, studioProjectName),
+      );
       await page.goto(`${PHONE_ORIGIN}/acme/projects`);
       const main = page.locator('main');
       const working = main.getByRole('region', { name: 'Working towards an outcome' });
@@ -126,10 +129,11 @@ for (const width of [1440, 375]) {
         contentType: 'image/png',
       });
 
+      studioProjectName = 'Review the updated Studio release';
       await main.getByRole('button', { name: 'Workspace filter' }).click();
       await page.getByRole('option', { name: 'Studio' }).click();
       await expect(main.getByText('Checkout', { exact: true })).toBeHidden();
-      await expect(main.getByText('Review the Studio release')).toBeVisible();
+      await expect(main.getByText('Review the updated Studio release')).toBeVisible();
       await expect(main.getByText('Move the release tooling')).toBeHidden();
       await main
         .getByRole('region', { name: 'Done projects' })

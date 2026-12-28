@@ -981,10 +981,6 @@ export const decisionResolvers = {
   } satisfies DecisionAnswerResolvers,
   Task: {
     blockingDecisions: (parent, _args, context) =>
-      context.prisma.decision.findMany({
-        where: { blockedTasks: { some: { id: parent.id } } },
-        // Postgres sorts the enum in its declared order: OPEN first.
-        orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-      }),
+      context.loaders.blockingDecisionsByTaskId.load(parent.id),
   } satisfies Pick<TaskResolvers, 'blockingDecisions'>,
 };
