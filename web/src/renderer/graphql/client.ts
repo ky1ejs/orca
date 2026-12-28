@@ -319,6 +319,11 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
               invalidateForDecision(cache, decision ?? undefined);
               if (decision) invalidateComments(cache, { __typename: 'Decision', id: decision.id });
             },
+            myDecisionChanged(result, _args, cache) {
+              const decision = result.myDecisionChanged as (DecisionResult & { id: string }) | null;
+              invalidateForDecision(cache, decision ?? undefined);
+              if (decision) invalidateComments(cache, { __typename: 'Decision', id: decision.id });
+            },
             projectChanged(_result, _args, cache) {
               const project = _result.projectChanged as
                 { id: string; initiativeId: string | null } | undefined;
