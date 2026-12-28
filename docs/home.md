@@ -5,15 +5,16 @@ The authenticated `home(workspaceId: ID, limit: Int = 5)` query reads one snapsh
 - `needsYou` ranks open decisions assigned to the caller by active blocked task count, then oldest decision first. `decisions` and `actions` provide the same ranking for the two Home panels. Actions are decisions of kind `DO` or `CHECK`. A direct link and a project link to the same task count once per decision. The same task can count for several decisions. `waitingTotal` counts unique tasks across all matching decisions, including decisions beyond the list limit. Active tasks have status `TODO`, `IN_PROGRESS`, or `IN_REVIEW` and are unarchived.
 - `moving` lists unarchived, unfinished projects with an in-progress or in-review task that changed less than 48 hours ago. It shows the latest qualifying task first and counts all the project's unarchived, noncancelled tasks for progress.
 - `goneQuiet` lists tasks in progress or review that last changed at least 48 hours ago, and unarchived, unfinished projects with work in progress or review whose project and noncancelled, unarchived tasks have all been quiet that long. An eligible project appears once and includes progress counts. Each row has `changedAt` and `quietForSeconds`. The oldest activity comes first. Task activity uses the later of the task update and its last pull-request link or unlink.
-- `sinceLastVisit` lists recently merged pull requests linked to unarchived tasks and unarchived projects currently marked done, newest first. Its window begins just after `lastVisitedAt` and ends at the snapshot’s `asOf`. A first visit has a null timestamp and an empty list. Older pull requests without a recorded merge timestamp are omitted.
+- `sinceLastVisit` lists pull request merges linked to unarchived tasks and unarchived projects currently marked done. It includes completions that became visible in the database after the last acknowledged snapshot, sorted by the actual merge or completion time, newest first. A delayed GitHub webhook appears once it commits, even when GitHub’s merge time predates the last visit. A first visit has a null timestamp and an empty list. Older pull requests without a recorded merge timestamp are omitted.
 
-After showing the snapshot, call `recordHomeVisit(asOf: DateTime!)` with its `asOf` value to advance the caller’s visit timestamp. Reads leave the timestamp intact. The server stores one timestamp per person across all workspaces and ignores duplicate or older acknowledgements. A filtered read shares this watermark, so a client can choose to acknowledge only after loading the all-workspace view. Refreshing or filtering while reading Home does not require a new acknowledgement.
+After showing the all-workspace snapshot, call `recordHomeVisit(visitToken: String!)` with its `visitToken`. The token is bound to the signed-in person and expires after one day. A workspace-filtered response returns a null token, so viewing one workspace cannot acknowledge completions elsewhere. The timestamp displayed as `lastVisitedAt` is the acknowledged snapshot’s `asOf`. Duplicate and older acknowledgements leave the latest visit unchanged. Refreshing or filtering while reading Home does not require a new acknowledgement.
 
 ```graphql
 query HomeOverview($workspaceId: ID) {
   home(workspaceId: $workspaceId) {
     asOf
     lastVisitedAt
+    visitToken
     waitingTotal
     needsYou {
       totalCount
@@ -78,7 +79,7 @@ query HomeOverview($workspaceId: ID) {
   }
 }
 
-mutation HomeVisited($asOf: DateTime!) {
-  recordHomeVisit(asOf: $asOf)
+mutation HomeVisited($visitToken: String!) {
+  recordHomeVisit(visitToken: $visitToken)
 }
 ```

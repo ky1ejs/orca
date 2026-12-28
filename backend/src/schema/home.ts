@@ -9,6 +9,7 @@ import type {
 } from '../__generated__/graphql.js';
 import { requireWorkspaceAccess } from '../auth/workspace.js';
 import { invalidInput } from './errors.js';
+import { signHomeVisit, verifyHomeVisit } from './home-visit.js';
 
 const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
 const MAX_LIMIT = 100;
@@ -194,28 +195,29 @@ async function goneQuiet({ tx, workspaces, limit }: ReadScope, cutoff: Date, asO
   );
 }
 
-async function completions(
-  { tx, workspaces, limit }: ReadScope,
-  lastVisitedAt: Date | null,
-  asOf: Date,
-) {
-  if (!lastVisitedAt) return { totalCount: 0, items: [] };
+async function completions({ tx, workspaces, limit }: ReadScope, lastSnapshot: string | null) {
+  if (!lastSnapshot) return { totalCount: 0, items: [] };
   const rows = await tx.$queryRaw<Counted<HomeCompletion>[]>`
     WITH workspaces AS (${workspaces}),
+    previous AS (SELECT ${lastSnapshot}::pg_snapshot AS snapshot),
     completed AS (
       SELECT p.id, p."workspaceId", 'PROJECT' AS kind, p.name AS title,
              p."completedAt", NULL::int AS number, NULL::text AS url
       FROM "Project" p
       JOIN workspaces w ON w.id = p."workspaceId"
-      WHERE p."archivedAt" IS NULL AND p."completedAt" > ${lastVisitedAt}
-        AND p."completedAt" <= ${asOf}
+      CROSS JOIN previous
+      WHERE p."archivedAt" IS NULL AND p."completedAt" IS NOT NULL
+        AND p."homeCompletionXid" >= pg_snapshot_xmin(previous.snapshot)::text::bigint
+        AND NOT pg_visible_in_snapshot(p."homeCompletionXid"::text::xid8, previous.snapshot)
       UNION ALL
       SELECT pr.id, pr."workspaceId", 'PULL_REQUEST', pr.title, pr."mergedAt", pr.number, pr.url
       FROM "PullRequest" pr
       JOIN workspaces w ON w.id = pr."workspaceId"
       JOIN "Task" t ON t.id = pr."taskId" AND t."workspaceId" = pr."workspaceId"
-      WHERE t."archivedAt" IS NULL AND pr.status = 'MERGED' AND pr."mergedAt" > ${lastVisitedAt}
-        AND pr."mergedAt" <= ${asOf}
+      CROSS JOIN previous
+      WHERE t."archivedAt" IS NULL AND pr.status = 'MERGED' AND pr."mergedAt" IS NOT NULL
+        AND pr."homeCompletionXid" >= pg_snapshot_xmin(previous.snapshot)::text::bigint
+        AND NOT pg_visible_in_snapshot(pr."homeCompletionXid"::text::xid8, previous.snapshot)
     )
     SELECT *, count(*) OVER ()::int AS "totalCount"
     FROM completed ORDER BY "completedAt" DESC, kind, id LIMIT ${limit}
@@ -241,21 +243,27 @@ export const homeResolvers = {
         ${args.workspaceId == null ? Prisma.empty : Prisma.sql`AND w.id = ${args.workspaceId}`}
       `;
 
-      return prisma.$transaction(
+      const { snapshot, ...home } = await prisma.$transaction(
         async (tx) => {
           const scope = { tx, workspaces, limit };
-          const { lastHomeVisitAt: lastVisitedAt } = await tx.user.findUniqueOrThrow({
-            where: { id: userId },
-            select: { lastHomeVisitAt: true },
-          });
+          // Use the same MVCC snapshot for the completion rows and their visit proof.
+          const [{ snapshot }] = await tx.$queryRaw<{ snapshot: string }[]>`
+            SELECT pg_current_snapshot()::text AS snapshot
+          `;
+          const { lastHomeVisitAt: lastVisitedAt, homeCompletionSnapshot } =
+            await tx.user.findUniqueOrThrow({
+              where: { id: userId },
+              select: { lastHomeVisitAt: true, homeCompletionSnapshot: true },
+            });
           const [decisions, movingProjects, quiet, sinceLastVisit] = await Promise.all([
             needsYou(scope, userId),
             moving(scope, cutoff),
             goneQuiet(scope, cutoff, asOf),
-            completions(scope, lastVisitedAt, asOf),
+            completions(scope, homeCompletionSnapshot),
           ]);
           return {
             ...decisions,
+            snapshot,
             asOf,
             lastVisitedAt,
             moving: movingProjects,
@@ -265,14 +273,17 @@ export const homeResolvers = {
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
       );
+      const visitToken =
+        args.workspaceId == null ? await signHomeVisit(userId, asOf, snapshot) : null;
+      return { ...home, visitToken };
     },
   } satisfies Pick<QueryResolvers, 'home'>,
   Mutation: {
-    recordHomeVisit: async (_parent, { asOf }, { prisma, userId }) => {
-      if (asOf > new Date() || asOf.getTime() < 0) throw invalidInput('Invalid Home visit time');
+    recordHomeVisit: async (_parent, { visitToken }, { prisma, userId }) => {
+      const { asOf, snapshot } = await verifyHomeVisit(visitToken, userId);
       await prisma.user.updateMany({
         where: { id: userId, OR: [{ lastHomeVisitAt: null }, { lastHomeVisitAt: { lt: asOf } }] },
-        data: { lastHomeVisitAt: asOf },
+        data: { lastHomeVisitAt: asOf, homeCompletionSnapshot: snapshot },
       });
       return true;
     },

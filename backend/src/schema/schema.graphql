@@ -671,6 +671,10 @@ A member's Home snapshot across their workspaces.
 type Home {
   asOf: DateTime!
   lastVisitedAt: DateTime
+  """
+  Proof for acknowledging an all-workspace snapshot. Null on filtered reads.
+  """
+  visitToken: String
   waitingTotal: Int!
   needsYou: HomeDecisionList!
   decisions: HomeDecisionList!
@@ -871,9 +875,9 @@ type Query {
 
 type Mutation {
   """
-  Record the asOf timestamp of a Home snapshot the person has viewed.
+  Acknowledge an all-workspace Home snapshot the person has viewed.
   """
-  recordHomeVisit(asOf: DateTime!): Boolean!
+  recordHomeVisit(visitToken: String!): Boolean!
 
   """
   Stages one file for upload. Orca takes its type from the filename's extension

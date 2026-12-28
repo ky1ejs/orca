@@ -123,6 +123,7 @@ model User {
   /// Email this user when a task is assigned or a decision is put to them (src/notifications).
   notifyByEmail          Boolean                  @default(true)
   lastHomeVisitAt        DateTime?
+  homeCompletionSnapshot String?                  @map("lastHomeCompletionSnapshot")
   notificationEmails     NotificationEmail[]
   comments               Comment[]
   outgoingWebhooks       OutgoingWebhook[]
@@ -226,11 +227,13 @@ model Project {
   comments          Comment[]
   /// When it was marked done. Null while it's active.
   completedAt       DateTime?
+  homeCompletionXid BigInt?
   archivedAt        DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 
   @@index([workspaceId])
+  @@index([workspaceId, homeCompletionXid])
   @@index([initiativeId])
 }
 
@@ -305,30 +308,31 @@ model Label {
 }
 
 model PullRequest {
-  id           String            @id @default(cuid())
-  githubId     BigInt            @unique
-  number       Int
-  title        String
-  url          String
-  status       PullRequestStatus @default(OPEN)
-  reviewStatus ReviewStatus      @default(NONE)
-  repository   String
-  headBranch   String
-  author       String
-  draft        Boolean           @default(false)
-  checkStatus  CheckStatus?
-  headSha      String?
-  mergedAt     DateTime?
-  taskId       String
-  task         Task              @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  workspaceId  String
-  workspace    Workspace         @relation(fields: [workspaceId], references: [id])
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  id                String            @id @default(cuid())
+  githubId          BigInt            @unique
+  number            Int
+  title             String
+  url               String
+  status            PullRequestStatus @default(OPEN)
+  reviewStatus      ReviewStatus      @default(NONE)
+  repository        String
+  headBranch        String
+  author            String
+  draft             Boolean           @default(false)
+  checkStatus       CheckStatus?
+  headSha           String?
+  mergedAt          DateTime?
+  homeCompletionXid BigInt?
+  taskId            String
+  task              Task              @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  workspaceId       String
+  workspace         Workspace         @relation(fields: [workspaceId], references: [id])
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   @@index([taskId])
   @@index([workspaceId])
-  @@index([workspaceId, mergedAt])
+  @@index([workspaceId, homeCompletionXid])
   @@index([repository, number])
 }
 
