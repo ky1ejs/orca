@@ -11,10 +11,51 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_PORT = 4445;
 const TEST_JWT_SECRET = 'smoke-test-jwt-secret';
 const TEST_INVITE_CODE = 'smoke-test-invite';
-let serverProcess: ChildProcess;
+const servers: ChildProcess[] = [];
+const backendDir = resolve(__dirname, '../../../backend');
+const bunPath = execFileSync('/bin/sh', ['-c', 'which bun']).toString().trim();
 let authToken: string;
 // Everything the backend writes to stdout, so the test can check its logs.
 let serverOutput = '';
+
+function startBackend(port: number) {
+  return new Promise<number>((resolve, reject) => {
+    const server = spawn(bunPath, ['run', 'src/index.ts'], {
+      cwd: backendDir,
+      env: {
+        ...process.env,
+        PORT: String(port),
+        JWT_SECRET: TEST_JWT_SECRET,
+        INVITE_CODE: TEST_INVITE_CODE,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    servers.push(server);
+    let stdout = '';
+    let stderr = '';
+    const deadline = setTimeout(() => reject(new Error('Server startup timeout')), 10000);
+    server.stdout!.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString();
+      if (port === TEST_PORT) serverOutput += chunk.toString();
+      const listening = stdout.match(/Orca server running at http:\/\/0\.0\.0\.0:(\d+)\/graphql/);
+      if (listening) {
+        clearTimeout(deadline);
+        resolve(Number(listening[1]));
+      }
+    });
+    server.stderr!.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    server.once('error', (error) => {
+      clearTimeout(deadline);
+      reject(error);
+    });
+    server.once('exit', (code) => {
+      clearTimeout(deadline);
+      reject(new Error(`Server exited with code ${code}: ${stderr}`));
+    });
+  });
+}
 
 // Mock window.orca (normally provided by Electron preload)
 const mockOrca = {
@@ -123,8 +164,6 @@ vi.stubEnv('VITE_BACKEND_URL', `http://127.0.0.1:${TEST_PORT}`);
 
 describe('App smoke test', () => {
   beforeAll(async () => {
-    const backendDir = resolve(__dirname, '../../../backend');
-    const bunPath = execFileSync('/bin/sh', ['-c', 'which bun']).toString().trim();
     const serverEnv = {
       ...process.env,
       PORT: String(TEST_PORT),
@@ -160,33 +199,7 @@ describe('App smoke test', () => {
       seedProcess.on('error', reject);
     });
 
-    // Start the backend
-    await new Promise<void>((resolve, reject) => {
-      serverProcess = spawn(bunPath, ['run', 'src/index.ts'], {
-        cwd: backendDir,
-        env: serverEnv,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-
-      serverProcess.stdout!.on('data', (chunk: Buffer) => {
-        serverOutput += chunk.toString();
-        if (serverOutput.includes('Orca server running')) {
-          resolve();
-        }
-      });
-
-      let stderr = '';
-      serverProcess.stderr!.on('data', (chunk: Buffer) => {
-        stderr += chunk.toString();
-      });
-
-      serverProcess.on('error', reject);
-      serverProcess.on('exit', (code) => {
-        reject(new Error(`Server exited with code ${code}: ${stderr}`));
-      });
-
-      setTimeout(() => reject(new Error('Server startup timeout')), 10000);
-    });
+    await startBackend(TEST_PORT);
 
     // Login to get a JWT
     const res = await fetch(`http://127.0.0.1:${TEST_PORT}/graphql`, {
@@ -211,7 +224,7 @@ describe('App smoke test', () => {
 
   afterAll(() => {
     cleanup();
-    serverProcess?.kill();
+    for (const server of servers) server.kill();
   });
 
   it('renders the app with Projects view against a real backend', async () => {
@@ -244,12 +257,14 @@ describe('App smoke test', () => {
   }, 30000);
 
   it('updates decisions from another workspace and catches up after subscription registration', async () => {
+    // The app keeps its socket on the first server while all writes go to this one.
+    const writerPort = await startBackend(0);
     async function api<T>(
       query: string,
       variables: Record<string, unknown>,
       token?: string,
     ): Promise<T> {
-      const response = await fetch(`http://127.0.0.1:${TEST_PORT}/graphql`, {
+      const response = await fetch(`http://127.0.0.1:${writerPort}/graphql`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -298,9 +313,9 @@ describe('App smoke test', () => {
 
     const RealWebSocket = WebSocket;
     let disconnect: (() => void) | undefined;
-    let ready = false;
-    let holdReplacement = false;
-    let sendReplacement: (() => void) | undefined;
+    let readinessCount = 0;
+    let holdSubscription = true;
+    let sendSubscription: (() => void) | undefined;
     vi.stubGlobal(
       'WebSocket',
       class extends RealWebSocket {
@@ -316,7 +331,7 @@ describe('App smoke test', () => {
               message.id === this.decisionOperation &&
               message.payload.data?.myDecisionChanged?.decision === null
             ) {
-              ready = true;
+              readinessCount += 1;
             }
           });
         }
@@ -325,8 +340,8 @@ describe('App smoke test', () => {
           const message = JSON.parse(String(data));
           if (message.type === 'subscribe' && /\bMyDecisionChanged\b/.test(message.payload.query)) {
             this.decisionOperation = message.id;
-            if (holdReplacement) {
-              sendReplacement = () => super.send(data);
+            if (holdSubscription) {
+              sendSubscription = () => super.send(data);
               return;
             }
           }
@@ -335,6 +350,23 @@ describe('App smoke test', () => {
       },
     );
 
+    const realFetch = globalThis.fetch;
+    let releaseInitialResponse: (() => void) | undefined;
+    let originalQuery = true;
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      const body = args[1]?.body;
+      const hold = originalQuery && typeof body === 'string' && body.includes('query MyDecisions');
+      if (hold) originalQuery = false;
+      const response = await realFetch(...args);
+      if (hold) {
+        const snapshot = (await response.clone().json()) as { data: { myDecisions: unknown[] } };
+        expect(snapshot.data.myDecisions).toEqual([]);
+        await new Promise<void>((resolve) => {
+          releaseInitialResponse = resolve;
+        });
+      }
+      return response;
+    });
     const { clearCachedToken } = await import('./graphql/client.js');
     clearCachedToken();
     mockOrca.auth.readToken.mockResolvedValue(viewer.token);
@@ -342,9 +374,6 @@ describe('App smoke test', () => {
     const { default: App } = await import('./App.js');
     const app = render(<App />);
     try {
-      await screen.findByText('No decisions yet');
-      await waitFor(() => expect(ready).toBe(true));
-
       const badge = 'Decisions waiting on you';
       const waiting = () => within(screen.getByTestId('decisions-waiting-on-you'));
       async function create(question: string) {
@@ -355,6 +384,33 @@ describe('App smoke test', () => {
         );
         return createDecision.id;
       }
+
+      // The first HTTP read has finished on the server but the client has no
+      // cached list yet. Commit through a different backend before registration.
+      await waitFor(
+        () => {
+          expect(releaseInitialResponse).toBeDefined();
+          expect(sendSubscription).toBeDefined();
+        },
+        { timeout: 5000 },
+      );
+      const startup = 'Decision during startup';
+      const startupId = await create(startup);
+      holdSubscription = false;
+      sendSubscription!();
+      await waitFor(() => expect(readinessCount).toBe(1));
+      releaseInitialResponse!();
+      await screen.findByText(startup, undefined, { timeout: 5000 });
+      expect(waiting().getByText(startup)).toBeInTheDocument();
+      expect(screen.getByTitle(badge)).toHaveTextContent('1');
+      await api(
+        'mutation ($id: ID!) { cancelDecision(id: $id) { id } }',
+        { id: startupId },
+        writer.token,
+      );
+      await waitFor(() => expect(screen.queryByTitle(badge)).not.toBeInTheDocument(), {
+        timeout: 5000,
+      });
 
       for (const [action, mutation, token] of [
         ['answer', 'answerDecision(id: $id, input: { answer: "yes" })', viewer.token],
@@ -367,32 +423,51 @@ describe('App smoke test', () => {
       ]) {
         const question = `Remote decision to ${action}`;
         const id = await create(question);
-        await screen.findByText(question);
+        await screen.findByText(question, undefined, { timeout: 5000 });
         expect(waiting().getByText(question)).toBeInTheDocument();
         expect(screen.getByTitle(badge)).toHaveTextContent('1');
         await api(`mutation ($id: ID!) { ${mutation} { id } }`, { id }, token);
-        await waitFor(() => {
-          expect(screen.queryByText(question)).not.toBeInTheDocument();
-          expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
-        });
+        await waitFor(
+          () => {
+            expect(screen.queryByText(question)).not.toBeInTheDocument();
+            expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
+          },
+          { timeout: 5000 },
+        );
       }
 
       // The client sends Subscribe only after ConnectionAck. Hold that frame so
       // the decision commits before the server can register the replacement.
-      holdReplacement = true;
+      holdSubscription = true;
+      sendSubscription = undefined;
       disconnect!();
-      await waitFor(() => expect(sendReplacement).toBeDefined(), { timeout: 5000 });
+      await waitFor(() => expect(sendSubscription).toBeDefined(), { timeout: 5000 });
       const missed = 'Decision during reconnect';
       await create(missed);
       expect(screen.queryByText(missed)).not.toBeInTheDocument();
       expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
-      sendReplacement!();
-      await screen.findByText(missed);
+      holdSubscription = false;
+      sendSubscription!();
+      await screen.findByText(missed, undefined, { timeout: 5000 });
       expect(waiting().getByText(missed)).toBeInTheDocument();
       expect(screen.getByTitle(badge)).toHaveTextContent('1');
       expect(window.location.hash).toBe(`#/${active.slug}/decisions`);
+
+      await api(
+        'mutation ($workspaceId: ID!, $userId: ID!) { removeMember(workspaceId: $workspaceId, userId: $userId) }',
+        { workspaceId: remote.id, userId: viewer.user.id },
+        writer.token,
+      );
+      await waitFor(
+        () => {
+          expect(screen.queryByText(missed)).not.toBeInTheDocument();
+          expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
+        },
+        { timeout: 5000 },
+      );
     } finally {
       app.unmount();
+      releaseInitialResponse?.();
       vi.unstubAllGlobals();
     }
   }, 30000);

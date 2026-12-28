@@ -2,7 +2,7 @@ import { staged } from '../attachments/signed.js';
 import { onlyImages, withKind } from './task-attachment.js';
 
 import { GraphQLError } from 'graphql';
-import { Repeater } from 'graphql-yoga';
+import { streamDecisions, type DecisionStreamEvent } from '../change-feed/decision-stream.js';
 import type {
   Decision,
   DecisionAnswer,
@@ -808,26 +808,8 @@ export const decisionResolvers = {
     },
     myDecisionChanged: {
       subscribe: (_parent: unknown, _args: Record<string, never>, context) =>
-        new Repeater<{ decision: Decision | null }>(async (push, stop) => {
-          const events = context.pubsub.subscribe('decisionChanged')[Symbol.asyncIterator]();
-          stop.then(() => events.return?.());
-
-          // PubSub registers lazily on next(). Start listening before telling the client to refetch.
-          const first = events.next();
-          await push({ decision: null });
-          for (let event = await first; !event.done; event = await events.next()) {
-            const decision = event.value;
-            const membership = await context.prisma.workspaceMembership.findUnique({
-              where: {
-                workspaceId_userId: { workspaceId: decision.workspaceId, userId: context.userId },
-              },
-              include: { workspace: { select: { deletedAt: true } } },
-            });
-            if (membership?.workspace.deletedAt === null) await push({ decision });
-          }
-          stop();
-        }),
-      resolve: (payload: { decision: Decision | null }) => payload,
+        streamDecisions(context.prisma, context.userId),
+      resolve: (payload: DecisionStreamEvent) => payload,
     },
   } satisfies Pick<SubscriptionResolvers, 'decisionChanged' | 'myDecisionChanged'>,
   Decision: {

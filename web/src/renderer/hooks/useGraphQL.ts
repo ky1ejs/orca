@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useSubscription, useClient } from 'urql';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { DECISION_STREAM_READY } from '../graphql/client.js';
 import {
   MeDocument,
   AttachTaskImagesDocument,
@@ -212,11 +213,25 @@ export function useMyOpenDecisions() {
     variables: { status: DecisionStatus.Open },
     requestPolicy: 'cache-and-network',
   });
-  useEffect(() => {
+  const [readiness, setReadiness] = useState(0);
+  const lastRefreshed = useRef(0);
+  useLayoutEffect(() => {
     const refetch = () => reexecute({ requestPolicy: 'network-only' });
+    const markReady = () => setReadiness((previous) => previous + 1);
     window.addEventListener('focus', refetch);
-    return () => window.removeEventListener('focus', refetch);
+    window.addEventListener(DECISION_STREAM_READY, markReady);
+    return () => {
+      window.removeEventListener('focus', refetch);
+      window.removeEventListener(DECISION_STREAM_READY, markReady);
+    };
   }, [reexecute]);
+  useEffect(() => {
+    // urql deduplicates an in-flight query. Let that response finish, then make
+    // a new request even if readiness arrived before the cache had any data.
+    if (readiness === lastRefreshed.current || result.fetching || result.stale) return;
+    lastRefreshed.current = readiness;
+    reexecute({ requestPolicy: 'network-only' });
+  }, [readiness, result.fetching, result.stale, reexecute]);
   return { ...result, refetch: reexecute };
 }
 

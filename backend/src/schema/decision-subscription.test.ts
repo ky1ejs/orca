@@ -1,4 +1,3 @@
-import { createPubSub } from 'graphql-yoga';
 import { describe, expect, it, vi } from 'vitest';
 import { decisionResolvers } from './decision.js';
 
@@ -10,20 +9,27 @@ const DECISION = (workspaceId: string, id: string) => ({
 });
 
 describe('myDecisionChanged', () => {
-  it('streams changes across member workspaces and drops other and revoked workspaces', async () => {
-    const pubsub = createPubSub<{ decisionChanged: [ReturnType<typeof DECISION>] }>();
-    const findUnique = vi
+  it('reads only current member workspaces and rechecks access before loading changes', async () => {
+    const first = DECISION('member-workspace', 'd1');
+    const heads = vi
       .fn()
-      .mockResolvedValueOnce({ workspace: { deletedAt: null } })
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ workspace: { deletedAt: null } });
+      .mockResolvedValueOnce([{ workspaceId: 'member-workspace', seq: 1 }])
+      .mockResolvedValueOnce([{ workspaceId: 'member-workspace', seq: 2 }])
+      .mockResolvedValueOnce([{ workspaceId: 'member-workspace', seq: 3 }])
+      .mockResolvedValue([]);
+    const groupBy = vi
+      .fn()
+      .mockResolvedValueOnce([{ decisionId: first.id }])
+      .mockResolvedValueOnce([{ decisionId: 'revoked' }]);
+    const findMany = vi.fn().mockResolvedValueOnce([first]).mockResolvedValueOnce([]);
     const ctx = {
-      pubsub,
-      prisma: { workspaceMembership: { findUnique } },
+      prisma: {
+        changeFeedHead: { findMany: heads },
+        changeEvent: { groupBy },
+        decision: { findMany },
+      },
       userId: 'viewer',
     };
-
     const subscription = decisionResolvers.Subscription.myDecisionChanged.subscribe(
       {} as never,
       {} as never,
@@ -32,22 +38,27 @@ describe('myDecisionChanged', () => {
     const iterator = subscription[Symbol.asyncIterator]();
     try {
       await expect(iterator.next()).resolves.toEqual({ value: { decision: null }, done: false });
-
-      // Publish before pulling again. Readiness must follow PubSub registration.
-      const first = DECISION('member-workspace', 'd1');
-      pubsub.publish('decisionChanged', first);
       await expect(iterator.next()).resolves.toEqual({ value: { decision: first }, done: false });
+      // The revoked payload is skipped and the next poll notices membership loss.
+      await expect(iterator.next()).resolves.toEqual({ value: { decision: null }, done: false });
 
-      pubsub.publish('decisionChanged', DECISION('other-workspace', 'd2'));
-      pubsub.publish('decisionChanged', DECISION('member-workspace', 'd3'));
-      const marker = DECISION('still-a-member', 'd4');
-      pubsub.publish('decisionChanged', marker);
-      await expect(iterator.next()).resolves.toEqual({ value: { decision: marker }, done: false });
-      expect(findUnique).toHaveBeenCalledTimes(4);
+      const workspace = { deletedAt: null, memberships: { some: { userId: 'viewer' } } };
+      expect(heads).toHaveBeenCalledWith({
+        where: { workspace },
+        select: { workspaceId: true, seq: true },
+      });
+      expect(groupBy).toHaveBeenNthCalledWith(1, {
+        by: ['decisionId'],
+        where: {
+          eventType: 'DECISION_CHANGED',
+          OR: [{ workspaceId: 'member-workspace', seq: { gt: 1, lte: 2 } }],
+        },
+      });
+      expect(findMany).toHaveBeenLastCalledWith({ where: { id: { in: ['revoked'] }, workspace } });
     } finally {
       await iterator.return?.();
     }
-  });
+  }, 10000);
 
   it('keeps the workspace-scoped subscription used by older clients', async () => {
     async function* source() {

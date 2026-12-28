@@ -106,7 +106,7 @@ src/
 ├── context.ts                 — GraphQL context (auth, Prisma client)
 ├── pubsub.ts                  — Pub/Sub for subscriptions, and the change topics
 ├── changes.ts                 — writeChanges: a write, its webhook deliveries and change feed events in the same transaction, then pubsub
-├── change-feed/               — The change feed: events recorded by changes.ts (record.ts), read after a cursor and pruned (read.ts)
+├── change-feed/               — The change feed: events recorded by changes.ts (record.ts), read after a cursor and pruned (read.ts), streamed across instances for decisions (decision-stream.ts)
 ├── api/v1/                    — Public API for other services, authenticated with API keys (see docs/api.md)
 ├── attachments/               — Private file storage, the accepted types (attachment-types.json, the one list, read by file-types.ts; web keeps a checked copy), upload lifecycle and PUT or GET /attachments/:id
 ├── auth/                      — JWT, password hashing, token ops, API keys (api-key.ts), sign-in attempt limits (sign-in-limiter.ts)
