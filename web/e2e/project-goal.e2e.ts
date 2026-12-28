@@ -198,13 +198,6 @@ for (const width of [1440, 375]) {
         }
         return result;
       });
-      // The phone recording loads this decision from its display ID URL.
-      await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
-        const request = route.request().postDataJSON();
-        if (request?.operationName !== 'Decision') return route.fallback();
-        expect(request.variables).toEqual({ id: 'cmxlmfqza002k7dx117h9jr9r' });
-        return route.fallback({ postData: { ...request, variables: { id: 'ACME-D1' } } });
-      });
       await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
       const open = page.locator('main').getByRole('button', { name: 'Open decision', exact: true });
       await expect(open).toBeVisible();
