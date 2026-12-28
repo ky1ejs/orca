@@ -1,0 +1,280 @@
+import { Prisma } from '../__generated__/prisma/client.js';
+import type {
+  HomeCompletion,
+  HomeMovingProject,
+  HomeQuietItem,
+  MutationResolvers,
+  QueryResolvers,
+  TaskStatus,
+} from '../__generated__/graphql.js';
+import { requireWorkspaceAccess } from '../auth/workspace.js';
+import { invalidInput } from './errors.js';
+
+const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
+const MAX_LIMIT = 100;
+
+type ReadScope = {
+  tx: Prisma.TransactionClient;
+  workspaces: Prisma.Sql;
+  limit: number;
+};
+
+type Counted<T> = T & { totalCount: number };
+
+function page<T>(rows: Counted<T>[]) {
+  return {
+    totalCount: rows[0]?.totalCount ?? 0,
+    items: rows.map(({ totalCount: _totalCount, ...item }) => item),
+  };
+}
+
+async function needsYou({ tx, workspaces, limit }: ReadScope, userId: string) {
+  const rows = await tx.$queryRaw<
+    {
+      id: string;
+      blockedTaskCount: number;
+      rank: number;
+      sectionRank: number;
+      isAction: boolean;
+      totalCount: number;
+      sectionCount: number;
+      waitingTotal: number;
+    }[]
+  >`
+    WITH decisions AS (
+      SELECT d.id, d."workspaceId", d."createdAt",
+             COALESCE(d.kind IN ('DO', 'CHECK'), false) AS "isAction"
+      FROM "Decision" d
+      JOIN (${workspaces}) w ON w.id = d."workspaceId"
+      WHERE d."deciderId" = ${userId} AND d.status = 'OPEN'
+    ),
+    -- UNION removes overlaps between direct and project links for each decision.
+    targets AS (
+      SELECT d.id AS decision_id, t.id AS task_id
+      FROM decisions d
+      JOIN "_DecisionBlockedTasks" link ON link."A" = d.id
+      JOIN "Task" t ON t.id = link."B" AND t."workspaceId" = d."workspaceId"
+      WHERE t."archivedAt" IS NULL AND t.status NOT IN ('DONE', 'CANCELLED')
+      UNION
+      SELECT d.id, t.id
+      FROM decisions d
+      JOIN "_DecisionBlockedProjects" link ON link."A" = d.id
+      JOIN "Project" p ON p.id = link."B" AND p."workspaceId" = d."workspaceId"
+      JOIN "Task" t ON t."projectId" = p.id AND t."workspaceId" = d."workspaceId"
+      WHERE p."archivedAt" IS NULL
+        AND t."archivedAt" IS NULL AND t.status NOT IN ('DONE', 'CANCELLED')
+    ),
+    impacts AS (
+      SELECT decision_id, count(*)::int AS blocked
+      FROM targets GROUP BY decision_id
+    ),
+    ranked AS (
+      SELECT d.id, d."isAction", COALESCE(i.blocked, 0) AS "blockedTaskCount",
+             (row_number() OVER rank_order)::int AS rank,
+             (row_number() OVER section_order)::int AS "sectionRank",
+             count(*) OVER ()::int AS "totalCount",
+             count(*) OVER (PARTITION BY d."isAction")::int AS "sectionCount"
+      FROM decisions d
+      LEFT JOIN impacts i ON i.decision_id = d.id
+      WINDOW rank_order AS (ORDER BY i.blocked DESC NULLS LAST, d."createdAt", d.id),
+             section_order AS (
+               PARTITION BY d."isAction" ORDER BY i.blocked DESC NULLS LAST, d."createdAt", d.id
+             )
+    )
+    SELECT *, (SELECT count(DISTINCT task_id)::int FROM targets) AS "waitingTotal"
+    FROM ranked WHERE rank <= ${limit} OR "sectionRank" <= ${limit}
+    ORDER BY rank
+  `;
+
+  const decisions = await tx.decision.findMany({
+    where: { id: { in: rows.map((row) => row.id) } },
+  });
+  const byId = new Map(decisions.map((decision) => [decision.id, decision]));
+  const item = ({ id, blockedTaskCount }: (typeof rows)[number]) => {
+    const decision = byId.get(id);
+    if (!decision) throw new Error('A ranked Home decision is missing from its snapshot');
+    return { decision, blockedTaskCount };
+  };
+  const section = (isAction: boolean) => {
+    const items = rows.filter((row) => row.isAction === isAction && row.sectionRank <= limit);
+    return { items: items.map(item), totalCount: items[0]?.sectionCount ?? 0 };
+  };
+  return {
+    waitingTotal: rows[0]?.waitingTotal ?? 0,
+    needsYou: {
+      items: rows.filter((row) => row.rank <= limit).map(item),
+      totalCount: rows[0]?.totalCount ?? 0,
+    },
+    decisions: section(false),
+    actions: section(true),
+  };
+}
+
+const inFlight = Prisma.sql`('IN_PROGRESS', 'IN_REVIEW')`;
+const taskChange = Prisma.sql`GREATEST(t."updatedAt", t."pullRequestsChangedAt")`;
+
+async function moving({ tx, workspaces, limit }: ReadScope, cutoff: Date) {
+  const rows = await tx.$queryRaw<
+    Counted<
+      Omit<HomeMovingProject, 'latestTask'> & {
+        taskId: string;
+        displayId: string;
+        title: string;
+        status: TaskStatus;
+        changedAt: Date;
+      }
+    >[]
+  >`
+    WITH recent AS (
+      SELECT p.id AS "projectId", p."workspaceId", p.name,
+             t.id AS "taskId", t."displayId", t.title, t.status, ${taskChange} AS "changedAt"
+      FROM "Project" p
+      JOIN (${workspaces}) w ON w.id = p."workspaceId"
+      JOIN LATERAL (
+        SELECT t.* FROM "Task" t
+        WHERE t."projectId" = p.id AND t."workspaceId" = p."workspaceId"
+          AND t."archivedAt" IS NULL AND t.status IN ${inFlight} AND ${taskChange} > ${cutoff}
+        ORDER BY ${taskChange} DESC, t.id LIMIT 1
+      ) t ON true
+      WHERE p."archivedAt" IS NULL AND p."completedAt" IS NULL
+    ),
+    selected AS (
+      SELECT *, count(*) OVER ()::int AS "totalCount"
+      FROM recent ORDER BY "changedAt" DESC, "projectId" LIMIT ${limit}
+    )
+    SELECT s.*, stats.*
+    FROM selected s
+    CROSS JOIN LATERAL (
+      SELECT count(*)::int AS "taskCount",
+             (count(*) FILTER (WHERE t.status = 'DONE'))::int AS "doneCount"
+      FROM "Task" t
+      WHERE t."projectId" = s."projectId" AND t."workspaceId" = s."workspaceId"
+        AND t."archivedAt" IS NULL AND t.status <> 'CANCELLED'
+    ) stats
+    ORDER BY "changedAt" DESC, "projectId"
+  `;
+  return page(
+    rows.map(({ taskId, displayId, title, status, changedAt, ...project }) => ({
+      ...project,
+      latestTask: { id: taskId, displayId, title, status, changedAt },
+    })),
+  );
+}
+
+async function goneQuiet({ tx, workspaces, limit }: ReadScope, cutoff: Date, asOf: Date) {
+  const rows = await tx.$queryRaw<Counted<Omit<HomeQuietItem, 'quietForSeconds'>>[]>`
+    WITH workspaces AS (${workspaces}),
+    quiet AS (
+      SELECT p.id, p."workspaceId", 'PROJECT' AS kind, p.name AS title,
+             GREATEST(p."updatedAt", max(${taskChange})) AS "changedAt",
+             NULL::text AS "displayId", NULL::"TaskStatus" AS status,
+             (count(*) FILTER (WHERE t.status = 'DONE'))::int AS "doneCount",
+             count(*)::int AS "taskCount"
+      FROM "Project" p
+      JOIN workspaces w ON w.id = p."workspaceId"
+      JOIN "Task" t ON t."projectId" = p.id AND t."workspaceId" = p."workspaceId"
+      WHERE p."archivedAt" IS NULL AND p."completedAt" IS NULL
+        AND t."archivedAt" IS NULL AND t.status <> 'CANCELLED'
+      GROUP BY p.id
+      HAVING bool_or(t.status IN ${inFlight}) AND GREATEST(p."updatedAt", max(${taskChange})) <= ${cutoff}
+      UNION ALL
+      SELECT t.id, t."workspaceId", 'TASK', t.title, ${taskChange}, t."displayId", t.status, NULL::int, NULL::int
+      FROM "Task" t
+      JOIN workspaces w ON w.id = t."workspaceId"
+      WHERE t."archivedAt" IS NULL AND t.status IN ${inFlight} AND ${taskChange} <= ${cutoff}
+    )
+    SELECT *, count(*) OVER ()::int AS "totalCount"
+    FROM quiet ORDER BY "changedAt", kind, id LIMIT ${limit}
+  `;
+  return page(
+    rows.map((row) => ({
+      ...row,
+      quietForSeconds: (asOf.getTime() - row.changedAt.getTime()) / 1000,
+    })),
+  );
+}
+
+async function completions(
+  { tx, workspaces, limit }: ReadScope,
+  lastVisitedAt: Date | null,
+  asOf: Date,
+) {
+  if (!lastVisitedAt) return { totalCount: 0, items: [] };
+  const rows = await tx.$queryRaw<Counted<HomeCompletion>[]>`
+    WITH workspaces AS (${workspaces}),
+    completed AS (
+      SELECT p.id, p."workspaceId", 'PROJECT' AS kind, p.name AS title,
+             p."completedAt", NULL::int AS number, NULL::text AS url
+      FROM "Project" p
+      JOIN workspaces w ON w.id = p."workspaceId"
+      WHERE p."archivedAt" IS NULL AND p."completedAt" > ${lastVisitedAt}
+        AND p."completedAt" <= ${asOf}
+      UNION ALL
+      SELECT pr.id, pr."workspaceId", 'PULL_REQUEST', pr.title, pr."mergedAt", pr.number, pr.url
+      FROM "PullRequest" pr
+      JOIN workspaces w ON w.id = pr."workspaceId"
+      JOIN "Task" t ON t.id = pr."taskId" AND t."workspaceId" = pr."workspaceId"
+      WHERE t."archivedAt" IS NULL AND pr.status = 'MERGED' AND pr."mergedAt" > ${lastVisitedAt}
+        AND pr."mergedAt" <= ${asOf}
+    )
+    SELECT *, count(*) OVER ()::int AS "totalCount"
+    FROM completed ORDER BY "completedAt" DESC, kind, id LIMIT ${limit}
+  `;
+  return page(rows);
+}
+
+export const homeResolvers = {
+  Query: {
+    home: async (_parent, args, { prisma, userId }) => {
+      const limit = args.limit ?? 5;
+      if (limit < 1 || limit > MAX_LIMIT) {
+        throw invalidInput(`Home limit must be between 1 and ${MAX_LIMIT}`);
+      }
+      if (args.workspaceId != null) await requireWorkspaceAccess(prisma, args.workspaceId, userId);
+
+      const asOf = new Date();
+      const cutoff = new Date(asOf.getTime() - TWO_DAYS_MS);
+      const workspaces = Prisma.sql`
+        SELECT w.id FROM "Workspace" w
+        JOIN "WorkspaceMembership" m ON m."workspaceId" = w.id
+        WHERE w."deletedAt" IS NULL AND m."userId" = ${userId}
+        ${args.workspaceId == null ? Prisma.empty : Prisma.sql`AND w.id = ${args.workspaceId}`}
+      `;
+
+      return prisma.$transaction(
+        async (tx) => {
+          const scope = { tx, workspaces, limit };
+          const { lastHomeVisitAt: lastVisitedAt } = await tx.user.findUniqueOrThrow({
+            where: { id: userId },
+            select: { lastHomeVisitAt: true },
+          });
+          const [decisions, movingProjects, quiet, sinceLastVisit] = await Promise.all([
+            needsYou(scope, userId),
+            moving(scope, cutoff),
+            goneQuiet(scope, cutoff, asOf),
+            completions(scope, lastVisitedAt, asOf),
+          ]);
+          return {
+            ...decisions,
+            asOf,
+            lastVisitedAt,
+            moving: movingProjects,
+            goneQuiet: quiet,
+            sinceLastVisit,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+    },
+  } satisfies Pick<QueryResolvers, 'home'>,
+  Mutation: {
+    recordHomeVisit: async (_parent, { asOf }, { prisma, userId }) => {
+      if (asOf > new Date() || asOf.getTime() < 0) throw invalidInput('Invalid Home visit time');
+      await prisma.user.updateMany({
+        where: { id: userId, OR: [{ lastHomeVisitAt: null }, { lastHomeVisitAt: { lt: asOf } }] },
+        data: { lastHomeVisitAt: asOf },
+      });
+      return true;
+    },
+  } satisfies Pick<MutationResolvers, 'recordHomeVisit'>,
+};

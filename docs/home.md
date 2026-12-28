@@ -1,0 +1,84 @@
+# Home GraphQL API
+
+The authenticated `home(workspaceId: ID, limit: Int = 5)` query reads one snapshot across the caller’s memberships. Pass a workspace ID to filter every section. Unknown workspaces, deleted workspaces, and workspaces without a membership all return `NOT_FOUND`. The limit applies independently to each list and accepts values from 1 through 100. Every list returns `items` and the full `totalCount` before that limit.
+
+- `needsYou` ranks open decisions assigned to the caller by active blocked task count, then oldest decision first. `decisions` and `actions` provide the same ranking for the two Home panels. Actions are decisions of kind `DO` or `CHECK`. A direct link and a project link to the same task count once per decision. The same task can count for several decisions. `waitingTotal` counts unique tasks across all matching decisions, including decisions beyond the list limit. Active tasks have status `TODO`, `IN_PROGRESS`, or `IN_REVIEW` and are unarchived.
+- `moving` lists unarchived, unfinished projects with an in-progress or in-review task that changed less than 48 hours ago. It shows the latest qualifying task first and counts all the project's unarchived, noncancelled tasks for progress.
+- `goneQuiet` lists tasks in progress or review that last changed at least 48 hours ago, and unarchived, unfinished projects with work in progress or review whose project and noncancelled, unarchived tasks have all been quiet that long. An eligible project appears once and includes progress counts. Each row has `changedAt` and `quietForSeconds`. The oldest activity comes first. Task activity uses the later of the task update and its last pull-request link or unlink.
+- `sinceLastVisit` lists recently merged pull requests linked to unarchived tasks and unarchived projects currently marked done, newest first. Its window begins just after `lastVisitedAt` and ends at the snapshot’s `asOf`. A first visit has a null timestamp and an empty list. Older pull requests without a recorded merge timestamp are omitted.
+
+After showing the snapshot, call `recordHomeVisit(asOf: DateTime!)` with its `asOf` value to advance the caller’s visit timestamp. Reads leave the timestamp intact. The server stores one timestamp per person across all workspaces and ignores duplicate or older acknowledgements. A filtered read shares this watermark, so a client can choose to acknowledge only after loading the all-workspace view. Refreshing or filtering while reading Home does not require a new acknowledgement.
+
+```graphql
+query HomeOverview($workspaceId: ID) {
+  home(workspaceId: $workspaceId) {
+    asOf
+    lastVisitedAt
+    waitingTotal
+    needsYou {
+      totalCount
+    }
+    decisions {
+      totalCount
+      items {
+        blockedTaskCount
+        decision {
+          id
+          displayId
+          title
+          kind
+          recommendedOption
+        }
+      }
+    }
+    actions {
+      totalCount
+      items {
+        blockedTaskCount
+        decision {
+          id
+          displayId
+          title
+          kind
+        }
+      }
+    }
+    moving {
+      totalCount
+      items {
+        projectId
+        name
+        doneCount
+        taskCount
+        latestTask {
+          displayId
+          status
+        }
+      }
+    }
+    goneQuiet {
+      totalCount
+      items {
+        id
+        kind
+        title
+        changedAt
+        quietForSeconds
+      }
+    }
+    sinceLastVisit {
+      totalCount
+      items {
+        id
+        kind
+        title
+        completedAt
+      }
+    }
+  }
+}
+
+mutation HomeVisited($asOf: DateTime!) {
+  recordHomeVisit(asOf: $asOf)
+}
+```

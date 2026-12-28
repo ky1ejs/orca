@@ -9,6 +9,7 @@ import { authResolvers } from './auth.js';
 import { initiativeResolvers } from './initiative.js';
 import { membershipResolvers } from './membership.js';
 import { projectResolvers } from './project.js';
+import { homeResolvers } from './home.js';
 import { labelResolvers } from './label.js';
 import { DateTimeScalar } from './scalars.js';
 import { taskResolvers } from './task.js';
@@ -41,6 +42,7 @@ const resolvers: Resolvers = {
   DateTime: DateTimeScalar,
   Query: {
     ...authResolvers.Query,
+    ...homeResolvers.Query,
     ...workspaceResolvers.Query,
     ...initiativeResolvers.Query,
     ...projectResolvers.Query,
@@ -61,6 +63,7 @@ const resolvers: Resolvers = {
   },
   Mutation: {
     ...authResolvers.Mutation,
+    ...homeResolvers.Mutation,
     ...workspaceResolvers.Mutation,
     ...initiativeResolvers.Mutation,
     ...projectResolvers.Mutation,

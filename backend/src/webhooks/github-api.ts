@@ -100,6 +100,7 @@ interface GitHubPullRequest {
   state: 'open' | 'closed';
   draft: boolean;
   merged: boolean;
+  merged_at: string | null;
   head: { ref: string; sha: string };
   user: { login: string };
   body: string | null;

@@ -108,6 +108,7 @@ export const pullRequestMutationResolvers = {
       title: pr.title,
       url: pr.html_url,
       status,
+      mergedAt: pr.merged_at ? new Date(pr.merged_at) : null,
       repository: `${owner}/${repo}`,
       headBranch: pr.head.ref,
       headSha: pr.head.sha,
