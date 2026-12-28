@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { withTransactions } from '../test-support/transactions.js';
 import { decisionResolvers } from './decision.js';
 
 const workspace = { id: 'ws1', deletedAt: null };
@@ -38,6 +39,60 @@ describe('decision kind and title', () => {
         ctx as never,
       ),
     ).rejects.toThrow('The title is longer than 80 characters');
+  });
+
+  it('accepts 80 Unicode code points and rejects 81 on create and update', async () => {
+    const title = '🚢'.repeat(80);
+    const decision = {
+      id: 'd1',
+      workspaceId: workspace.id,
+      deciderId: 'u1',
+      status: 'OPEN',
+      title: null,
+      recommendationReason: null,
+    };
+    const ctx = listContext();
+    const prisma = withTransactions({
+      ...ctx.prisma,
+      workspace: {
+        ...ctx.prisma.workspace,
+        update: vi.fn().mockResolvedValue({ decisionCounter: 1 }),
+      },
+      decision: {
+        ...ctx.prisma.decision,
+        create: vi.fn().mockResolvedValue({ ...decision, title }),
+        findUnique: vi.fn().mockResolvedValue(decision),
+        findUniqueOrThrow: vi.fn().mockResolvedValue({ ...decision, title }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      auditEvent: { create: vi.fn() },
+    });
+    const context = { ...ctx, prisma, pubsub: { publish: vi.fn() } } as never;
+    const create = (title: string) =>
+      decisionResolvers.Mutation.createDecision(
+        {} as never,
+        { input: { workspaceId: workspace.id, deciderId: 'u1', question: 'Proceed?', title } },
+        context,
+      );
+    const update = (title: string) =>
+      decisionResolvers.Mutation.updateDecision(
+        {} as never,
+        { id: decision.id, input: { title } },
+        context,
+      );
+
+    await expect(create(title)).resolves.toMatchObject({ title });
+    await expect(update(title)).resolves.toMatchObject({ title });
+    expect(prisma.decision.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ title }) }),
+    );
+    expect(prisma.decision.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ title }) }),
+    );
+    await expect(create(title + '🚢')).rejects.toThrow('The title is longer than 80 characters');
+    await expect(update(title + '🚢')).rejects.toThrow('The title is longer than 80 characters');
+    expect(prisma.decision.create).toHaveBeenCalledTimes(1);
+    expect(prisma.decision.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('denies a non-member before listing decisions', async () => {

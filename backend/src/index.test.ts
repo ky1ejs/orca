@@ -2880,6 +2880,8 @@ describe('server integration', () => {
     const decisionRes = await callTool('create_decision', {
       workspaceId,
       question: 'Ship the remote MCP task?',
+      title: 'Release approval',
+      kind: 'APPROVE',
       askerName: 'integration test',
       deciderId: myId,
       blockedTaskIds: [task.id],
@@ -2897,6 +2899,8 @@ describe('server integration', () => {
         id: decision.id,
         displayId: decision.displayId,
         question: 'Ship the remote MCP task?',
+        title: 'Release approval',
+        kind: 'APPROVE',
         status: 'OPEN',
         decider: { id: myId, name: expect.any(String) },
       },

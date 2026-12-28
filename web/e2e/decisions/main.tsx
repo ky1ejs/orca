@@ -47,6 +47,7 @@ const rename = testDecision({
   id: 'd3',
   displayId: 'ORCA-D3',
   question: 'Rename the tracker to Pods?',
+  title: 'Tracker name',
   askedBy: {
     __typename: 'DecisionAsker',
     type: DecisionAskerType.Person,

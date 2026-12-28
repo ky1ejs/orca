@@ -579,7 +579,7 @@
   },
   {
     "name": "get_decisions",
-    "description": "Check several decisions at once: each one's status, chosen option, answer and when it was answered, and nothing else. A decision that can't be found comes back with an error in its place.",
+    "description": "Check several decisions at once. Returns each one's IDs, title, kind, status, chosen option, answer, noneOfTheOptions, answeredAt and acknowledgedAt. A decision that can't be found comes back with an error in its place.",
     "inputSchema": {
       "type": "object",
       "properties": {

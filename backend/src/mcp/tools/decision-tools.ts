@@ -24,6 +24,16 @@ const DECISION_STATUS_FIELDS =
 
 const DECISION_ID = z.string().describe('The decision ID, or its display ID such as ORCA-D3');
 
+// JSON Schema measures maxLength in Unicode code points.
+const TITLE_LENGTH = 80;
+const TITLE = z
+  .string()
+  .refine(
+    (title) => [...title.trim()].length <= TITLE_LENGTH,
+    'The title is longer than 80 characters',
+  )
+  .meta({ maxLength: TITLE_LENGTH });
+
 const OPTIONS = z
   .array(
     z.object({
@@ -46,7 +56,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
       inputSchema: {
         workspaceId: z.string().describe('The workspace ID'),
         question: z.string().describe('What is being asked, as one question'),
-        title: z.string().max(80).optional().describe('A short title, up to 80 characters'),
+        title: TITLE.optional().describe('A short title, up to 80 characters'),
         kind: z
           .enum(['CHOOSE', 'APPROVE', 'DO', 'CHECK'])
           .optional()
@@ -203,7 +213,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'get_decisions',
     {
       description:
-        "Check several decisions at once: each one's status, chosen option, answer and when it was answered, and nothing else. A decision that can't be found comes back with an error in its place.",
+        "Check several decisions at once. Returns each one's IDs, title, kind, status, chosen option, answer, noneOfTheOptions, answeredAt and acknowledgedAt. A decision that can't be found comes back with an error in its place.",
       inputSchema: {
         ids: z
           .array(DECISION_ID)
@@ -235,10 +245,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
       inputSchema: {
         id: DECISION_ID,
         question: z.string().optional().describe('The new question'),
-        title: z
-          .string()
-          .max(80)
-          .nullable()
+        title: TITLE.nullable()
           .optional()
           .describe('The short title, up to 80 characters; null clears it'),
         kind: z

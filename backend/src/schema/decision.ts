@@ -91,6 +91,15 @@ function optionalText(
   return text;
 }
 
+function optionalTitle(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  const title = value?.trim() || null;
+  if (title && [...title].length > MAX_TITLE_LENGTH) {
+    throw invalidInput(`The title is longer than ${MAX_TITLE_LENGTH} characters`);
+  }
+  return title;
+}
+
 function toOptions(input: Array<{ title: string; consequence?: string | null }>): DecisionOption[] {
   if (input.length > MAX_OPTIONS) {
     throw invalidInput(`A decision can have at most ${MAX_OPTIONS} options`);
@@ -510,7 +519,7 @@ export const decisionResolvers = {
       await requireWorkspaceAccess(context.prisma, workspaceId, context.userId);
 
       const question = requiredText(input.question, 'The question', MAX_QUESTION_LENGTH);
-      const title = optionalText(input.title, 'The title', MAX_TITLE_LENGTH);
+      const title = optionalTitle(input.title);
       const background = optionalText(input.background, 'The background', MAX_BACKGROUND_LENGTH);
       const askerType = input.askerType ?? 'PERSON';
       const askerName = optionalText(input.askerName, 'The asker name', MAX_ASKER_NAME_LENGTH);
@@ -590,7 +599,7 @@ export const decisionResolvers = {
         data.question = requiredText(input.question, 'The question', MAX_QUESTION_LENGTH);
         changes.push(...change('question', existing.question, data.question));
       }
-      const title = optionalText(input.title, 'The title', MAX_TITLE_LENGTH);
+      const title = optionalTitle(input.title);
       if (title !== undefined && title !== existing.title) {
         data.title = title;
         changes.push(...change('title', existing.title, title));

@@ -40,7 +40,8 @@ const TASK_FIELDS = {
     'pullRequests { id number title url status reviewStatus repository headBranch draft }',
   relationships:
     'relationships { id displayType relatedTask { id displayId title status isExternal } }',
-  blockingDecisions: 'blockingDecisions { id displayId question status decider { id name } }',
+  blockingDecisions:
+    'blockingDecisions { id displayId question title kind status decider { id name } }',
   parent: 'parent { id displayId title status isExternal }',
   subTasks: 'subTasks { id displayId title status isExternal }',
   attachments: 'attachments { id filename mimeType byteSize }',

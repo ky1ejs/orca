@@ -368,6 +368,8 @@ export const TaskQueryDocument = /* GraphQL */ `
         id
         displayId
         question
+        title
+        kind
         status
         decider {
           id
@@ -574,6 +576,8 @@ export const DecisionSummaryFragmentDocument = /* GraphQL */ `
     id
     displayId
     question
+    title
+    kind
     status
     workspace {
       id

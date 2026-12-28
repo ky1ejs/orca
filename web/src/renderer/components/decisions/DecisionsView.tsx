@@ -166,7 +166,7 @@ function DecisionRow({
       </span>
       <span className="flex-1 min-w-0">
         <span className="block text-fg text-body-sm max-md:line-clamp-2 max-md:break-words md:truncate">
-          {decision.question}
+          {decision.title ?? decision.question}
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-label-sm text-fg-faint">
           {otherWorkspace && (

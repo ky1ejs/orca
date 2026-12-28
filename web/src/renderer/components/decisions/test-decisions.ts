@@ -6,15 +6,19 @@ import {
 } from '../../graphql/__generated__/generated.js';
 
 /** A decision as the decision page's query returns it, for tests and the browser test's page. */
-export function testDecision(
-  overrides: Partial<DecisionDetailFragment> = {},
-): DecisionDetailFragment {
+export function testDecision({
+  question = 'Which sync engine should the mail client use?',
+  title = question,
+  ...overrides
+}: Partial<DecisionDetailFragment> = {}): DecisionDetailFragment {
   return {
     __typename: 'Decision',
     id: 'd1',
     displayId: 'ORCA-D1',
     number: 1,
-    question: 'Which sync engine should the mail client use?',
+    title,
+    kind: null,
+    question,
     background: 'The offline queue has to replay **every** action in order.',
     status: DecisionStatus.Open,
     workspace: { __typename: 'Workspace', id: 'ws-1', name: 'Orca', slug: 'orca' },
