@@ -127,6 +127,41 @@ test('finishing an answer keeps a different decision that the decider opened in 
   );
 });
 
+test('a live rank change keeps the active decision and its draft', async ({ page }) => {
+  await page.goto(`${PAGE}#/orca/decisions`);
+  const detail = page.getByTestId('decision-detail');
+  await detail.getByRole('textbox', { name: 'Add a note (optional)' }).fill('Keep this draft.');
+  await detail
+    .locator('[data-file-composer] input[type=file]')
+    .first()
+    .setInputFiles({
+      name: 'draft.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Draft attachment'),
+    });
+  await page.evaluate(() => window.dispatchEvent(new Event('rank-test-queue')));
+  const rows = page.getByTestId('decisions-waiting-on-you').getByTestId('queue-decision');
+  await expect(rows.first()).toContainText('Newly ranked decision');
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
+  await expect(detail.getByRole('textbox', { name: 'Add a note (optional)' })).toHaveValue(
+    'Keep this draft.',
+  );
+  await expect(detail.getByText('draft.txt')).toBeVisible();
+});
+
+test('an older backend keeps the Decisions index usable through the supported open list', async ({
+  page,
+}) => {
+  await page.goto(`${PAGE}?legacyBackend#/orca/decisions`);
+  const detail = page.getByTestId('decision-detail');
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
+  await expect(
+    page.getByTestId('decisions-waiting-on-you').getByTestId('queue-decision'),
+  ).toHaveCount(3);
+  await detail.getByRole('button', { name: 'Answer and open next' }).click();
+  await expect(detail.getByRole('heading', { level: 1 })).not.toHaveText(SYNC);
+});
+
 test('a failed answer keeps the current decision and draft note', async ({ page }) => {
   await page.goto(`${PAGE}?failAnswer#/orca/decisions`);
   const detail = page.getByTestId('decision-detail');

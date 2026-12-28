@@ -450,7 +450,9 @@ async function listDecisions(
 }
 
 function optionSummary(options: DecisionOption[]): string | null {
-  return options.length ? options.map((o) => `${o.key}: ${o.title}`).join('; ') : null;
+  return options.length
+    ? JSON.stringify(options.map(({ key, title, consequence }) => [key, title, consequence]))
+    : null;
 }
 
 /** The files on a decision's current answer, if it has one. */
@@ -982,6 +984,40 @@ export const decisionResolvers = {
         where: { decisionId: parent.id },
         orderBy: [{ reopenedAt: 'desc' }, { id: 'desc' }],
       }),
+    askerChangedFieldsSinceReopen: async (parent, _, { prisma }) => {
+      const latest = await prisma.decisionAnswer.findFirst({
+        where: { decisionId: parent.id },
+        orderBy: [{ reopenedAt: 'desc' }, { id: 'desc' }],
+        select: { reopenedAt: true },
+      });
+      if (!latest) return [];
+      const events = await prisma.auditEvent.findMany({
+        where: {
+          entityType: 'DECISION',
+          entityId: parent.id,
+          actorType: 'USER',
+          actorId: parent.createdById,
+          createdAt: { gte: latest.reopenedAt },
+        },
+        select: { changes: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+      const fields = new Set<string>();
+      for (const { changes } of events) {
+        if (!Array.isArray(changes)) continue;
+        for (const change of changes) {
+          if (
+            change &&
+            typeof change === 'object' &&
+            'field' in change &&
+            typeof change.field === 'string'
+          ) {
+            fields.add(change.field);
+          }
+        }
+      }
+      return [...fields];
+    },
     blockedTasks: (parent, _args, context) =>
       context.prisma.decision
         .findUniqueOrThrow({ where: { id: parent.id } })

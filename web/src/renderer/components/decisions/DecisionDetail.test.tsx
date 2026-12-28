@@ -35,17 +35,24 @@ function renderDecision(
   const onCancel = actions.onCancel ?? vi.fn().mockResolvedValue(null);
   const onReopen = actions.onReopen ?? vi.fn().mockResolvedValue(null);
   const onAcknowledge = actions.onAcknowledge ?? vi.fn().mockResolvedValue(null);
-  render(
+  const detail = (next: typeof decision) => (
     <DecisionDetailContent
-      decision={decision}
+      decision={next}
       meId={meId}
       onAnswer={onAnswer}
       onCancel={onCancel}
       onReopen={onReopen}
       onAcknowledge={onAcknowledge}
-    />,
+    />
   );
-  return { onAnswer, onCancel, onReopen, onAcknowledge };
+  const { rerender } = render(detail(decision));
+  return {
+    onAnswer,
+    onCancel,
+    onReopen,
+    onAcknowledge,
+    updateDecision: (next: typeof decision) => rerender(detail(next)),
+  };
 }
 
 const KYLE = { __typename: 'User' as const, id: 'u-kyle', name: 'Kyle' };
@@ -107,6 +114,38 @@ describe('DecisionDetailContent', () => {
       answer: 'Ship it',
       ifUpdatedAt: expect.any(String),
     });
+  });
+
+  it('keeps a chosen option and note across unrelated edits', async () => {
+    const decision = testDecision();
+    const { onAnswer, updateDecision } = renderDecision(decision);
+    await userEvent.click(screen.getAllByRole('radio')[0]);
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /Add a note/ }),
+      'Use the history API',
+    );
+    const updatedAt = new Date(Date.parse(decision.updatedAt) + 1000).toISOString();
+    updateDecision({ ...decision, background: 'New context', updatedAt });
+    await userEvent.click(screen.getByRole('button', { name: 'Answer and open next' }));
+    expect(onAnswer).toHaveBeenCalledWith({
+      chosenOption: 'A',
+      answer: 'Use the history API',
+      ifUpdatedAt: updatedAt,
+    });
+  });
+
+  it('makes the decider choose again after the selected option changes meaning', async () => {
+    const decision = testDecision();
+    const { updateDecision } = renderDecision(decision);
+    await userEvent.click(screen.getAllByRole('radio')[0]);
+    const [first, ...others] = decision.options;
+    updateDecision({ ...decision, options: [{ ...first, consequence: 'Changed' }, ...others] });
+    expect(screen.queryByRole('radio', { checked: true })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Answer and open next' })).toBeDisabled();
+    updateDecision(decision);
+    expect(screen.getByRole('button', { name: 'Answer and open next' })).toBeDisabled();
+    await userEvent.click(screen.getAllByRole('radio')[0]);
+    expect(screen.getByRole('button', { name: 'Answer and open next' })).toBeEnabled();
   });
 
   it('asks which option words alone mean, or None of these', async () => {

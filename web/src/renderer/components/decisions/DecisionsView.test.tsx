@@ -25,9 +25,7 @@ let answered: ReturnType<typeof testDecision>[] = [];
 
 vi.mock('../../hooks/useGraphQL.js', () => ({
   useDecisionQueue: () => ({
-    data: {
-      home: { needsYou: { items: mine.map((decision) => ({ decision, blockedTaskCount: 6 })) } },
-    },
+    items: mine.map((decision) => ({ decision, blockedTaskCount: 6 })),
     refetch: refresh,
   }),
   useMe: () => ({ data: { me: { id: 'u-kyle', name: 'Kyle' } } }),

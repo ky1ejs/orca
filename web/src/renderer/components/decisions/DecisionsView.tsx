@@ -26,7 +26,11 @@ import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
 /** How many answered decisions the page shows. */
 const RECENT_ANSWERED = 10;
 
-type QueueItem = DecisionQueueQuery['home']['needsYou']['items'][number];
+type RankedItem = DecisionQueueQuery['home']['needsYou']['items'][number];
+type QueueItem = {
+  blockedTaskCount: number;
+  decision: Pick<RankedItem['decision'], 'id' | 'displayId' | 'title' | 'status' | 'updatedAt'>;
+};
 type Receipt = { id: string; displayId: string; title: string; answeredAt: string };
 
 export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
@@ -34,9 +38,10 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
   const { currentWorkspace } = useWorkspace();
   const result = useDecisionQueue();
   const { refetch: refresh } = result;
+  const [automaticId, setAutomaticId] = useState<string>();
   const [skipped, setSkipped] = useState<string[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
-  const queue = result.data?.home.needsYou.items ?? [];
+  const queue = result.items ?? [];
   const answeredAtById = new Map(receipts.map(({ id, answeredAt }) => [id, answeredAt]));
   // An answer can beat the refreshed rank list to the client. Suppress that
   // stale row while allowing a later reopen to return it to the queue.
@@ -50,12 +55,17 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
   const ready = open.filter(({ decision }) => !skipped.includes(decision.id));
   const current = decisionRef
     ? open.find(({ decision }) => decision.id === decisionRef || decision.displayId === decisionRef)
-    : ready[0];
-  const ref = decisionRef ?? current?.decision.displayId;
-  const activeRef = useRef(ref);
+    : (ready.find(({ decision }) => decision.id === automaticId) ?? ready[0]);
+  const automaticSelection = !decisionRef && result.items ? current?.decision.id : automaticId;
   useLayoutEffect(() => {
-    activeRef.current = ref;
-  }, [ref]);
+    setAutomaticId(automaticSelection);
+  }, [automaticSelection]);
+  const ref = decisionRef ?? current?.decision.displayId;
+  const activeId = current?.decision.id ?? ref;
+  const activeRef = useRef(activeId);
+  useLayoutEffect(() => {
+    activeRef.current = activeId;
+  }, [activeId]);
   const refetch = () => refresh({ requestPolicy: 'network-only' });
 
   function select(item: QueueItem | undefined) {
@@ -123,7 +133,7 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
         )}
         {ref ? (
           <DecisionDetail
-            key={ref}
+            key={decisionRef ?? current?.decision.id ?? ref}
             decisionRef={ref}
             followWorkspace={!!decisionRef}
             blockedTaskCount={current?.blockedTaskCount}
@@ -140,7 +150,7 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
               refetch();
             }}
           />
-        ) : result.data ? (
+        ) : result.items ? (
           <section className="space-y-3">
             <h1 className="text-heading-lg font-semibold">
               {open.length ? 'Decisions saved for later' : 'You’re all caught up'}

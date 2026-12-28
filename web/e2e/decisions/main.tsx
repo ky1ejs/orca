@@ -141,6 +141,7 @@ function respond(operation: Operation): Source<unknown> {
   const definition = operation.query.definitions[0] as OperationDefinitionNode;
   const result = (data: unknown) => fromValue({ operation, data, stale: false, hasNext: false });
   const legacyErrors: Record<string, string> = {
+    DecisionQueue: 'Unknown argument "includeFullDecisionQueue" on field "Query.home".',
     DecisionProjectLinks: 'Cannot query field "blockedProjects" on type "Decision".',
     ProjectDecisionLinks: 'Cannot query field "blockingDecisions" on type "Project".',
   };
@@ -153,12 +154,15 @@ function respond(operation: Operation): Source<unknown> {
     });
   const error = legacyErrors[definition.name?.value ?? ''];
   if (error && new URLSearchParams(location.search).has('legacyBackend')) {
-    return fromValue({
-      operation,
-      error: new CombinedError({ graphQLErrors: [error] }),
-      stale: false,
-      hasNext: false,
-    });
+    return merge([
+      fromValue({
+        operation,
+        error: new CombinedError({ graphQLErrors: [error] }),
+        stale: false,
+        hasNext: false,
+      }),
+      never,
+    ]);
   }
   switch (definition.name?.value) {
     case 'Me':
@@ -227,6 +231,15 @@ function respond(operation: Operation): Source<unknown> {
       });
       return merge([fromValue(fetchQueue()), pipe(decisionChanges.source, map(fetchQueue))]);
     }
+    case 'MyDecisions': {
+      const fetchMine = () => ({
+        operation,
+        data: { myDecisions: [...mine.values()].filter((d) => d.status === DecisionStatus.Open) },
+        stale: false,
+        hasNext: false,
+      });
+      return merge([fromValue(fetchMine()), pipe(decisionChanges.source, map(fetchMine))]);
+    }
     case 'WorkspaceDecisions': {
       const status = operation.variables.status as DecisionStatus;
       return result({
@@ -237,20 +250,7 @@ function respond(operation: Operation): Source<unknown> {
       return result({
         decision: {
           id: operation.variables.id,
-          activity: {
-            edges: params.has('changed')
-              ? [
-                  {
-                    node: {
-                      id: 'edit',
-                      createdAt: new Date(Date.now() + 100).toISOString(),
-                      actor: kyle,
-                      changes: [{ field: 'background' }, { field: 'options' }],
-                    },
-                  },
-                ]
-              : [],
-          },
+          askerChangedFieldsSinceReopen: params.has('changed') ? ['background', 'options'] : [],
         },
       });
     case 'Decision': {
@@ -342,3 +342,17 @@ createRoot(document.getElementById('root')!).render(
     </WorkspaceProvider>
   </Provider>,
 );
+
+window.addEventListener('rank-test-queue', () => {
+  const decision = testDecision({
+    id: 'd6',
+    displayId: 'ORCA-D6',
+    title: 'Newly ranked decision',
+  });
+  impact.set(decision.id, 12);
+  const existing = [...mine.values()];
+  mine.clear();
+  mine.set(decision.id, decision);
+  for (const item of existing) mine.set(item.id, item);
+  decisionChanges.next(decision);
+});

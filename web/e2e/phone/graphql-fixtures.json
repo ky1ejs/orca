@@ -489,6 +489,7 @@
           "status": "OPEN",
           "answeredAt": null,
           "createdAt": "2026-12-13T09:08:23.266Z",
+          "updatedAt": "2026-12-13T09:08:23.266Z",
           "__typename": "Decision",
           "displayId": "ACME-D2",
           "workspace": {
@@ -517,6 +518,7 @@
           "status": "OPEN",
           "answeredAt": null,
           "createdAt": "2026-12-13T09:08:23.254Z",
+          "updatedAt": "2026-12-13T09:08:23.254Z",
           "__typename": "Decision",
           "displayId": "ACME-D1",
           "workspace": {

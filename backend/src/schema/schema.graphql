@@ -1085,6 +1085,8 @@ type Decision {
   acknowledgedBy: User
   "Answers it had before it was reopened, newest first."
   earlierAnswers: [DecisionAnswer!]!
+  "The fields the asker edited since the decision was last reopened."
+  askerChangedFieldsSinceReopen: [String!]!
   blockedTasks: [Task!]!
   blockedProjects: [Project!]!
   activity(first: Int = 20, after: String): AuditEventConnection!

@@ -135,6 +135,58 @@ describe('Home GraphQL against Postgres', () => {
     await prisma.$disconnect();
   });
 
+  it('reports consequence edits since reopening even behind a full activity page', async () => {
+    const item = await decision('Which route?', 'member', {
+      options: [{ key: 'A', title: 'Ship', consequence: 'Deploy Tuesday' }],
+    });
+    await prisma.decisionAnswer.create({
+      data: { decisionId: item.id, answeredAt: new Date(cutoff.getTime() - 1), reopenedAt: cutoff },
+    });
+    const result = await query(
+      `mutation ($id: ID!) {
+      updateDecision(id: $id, input: {
+        options: [{ title: "Ship", consequence: "Deploy Friday" }]
+      }) { id }
+    }`,
+      { id: item.id },
+    );
+    expect(result.errors).toBeUndefined();
+
+    const event = {
+      workspaceId: item.workspaceId,
+      entityType: 'DECISION',
+      entityId: item.id,
+      actorType: 'USER',
+      actorId: userId,
+      action: 'UPDATED',
+    } as const;
+    await prisma.auditEvent.createMany({
+      data: [
+        { ...event, createdAt: new Date(cutoff.getTime() - 1), changes: [{ field: 'title' }] },
+        { ...event, actorId: otherUserId, createdAt: now, changes: [{ field: 'question' }] },
+        ...Array.from({ length: 101 }, () => ({
+          ...event,
+          createdAt: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000),
+          changes: [{ field: 'status' }],
+        })),
+      ],
+    });
+    await expect
+      .poll(
+        async () =>
+          (
+            await query(
+              `query ($id: ID!) {
+        decision(id: $id) { askerChangedFieldsSinceReopen }
+      }`,
+              { id: item.id },
+            )
+          ).data?.decision,
+      )
+      .toEqual({ askerChangedFieldsSinceReopen: ['status', 'options'] });
+    await prisma.decision.delete({ where: { id: item.id } });
+  });
+
   it('ranks and counts the whole queue across workspaces, deduplicating blockers at each level', async () => {
     const blocked = await project('Waiting project');
     const shared = await task('Shared', 'member', { projectId: blocked.id });

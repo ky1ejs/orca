@@ -37,7 +37,7 @@ export function invalidateForDecision(cache: Cache, decision: ChangedDecision | 
   if (decision.id) {
     const entity = { __typename: 'Decision', id: decision.id };
     cache.invalidate(entity, 'blockedProjects');
-    cache.invalidate(entity, 'activity', { first: 200 });
+    cache.invalidate(entity, 'askerChangedFieldsSinceReopen');
   }
   for (const task of decision.blockedTasks) {
     cache.invalidate({ __typename: 'Task', id: task.id }, 'blockingDecisions');

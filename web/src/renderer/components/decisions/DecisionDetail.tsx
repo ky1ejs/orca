@@ -18,7 +18,6 @@ import {
   type AnswerDecisionInput,
   type DecisionDetailFragment,
   type DecisionMetadataFragment,
-  type DecisionEditsQuery,
 } from '../../graphql/__generated__/generated.js';
 import {
   useAcknowledgeDecision,
@@ -117,7 +116,13 @@ export function DecisionDetail({
       blockedProjects={links?.decision?.blockedProjects}
       meId={meData?.me?.id ?? null}
       blockedTaskCount={blockedTaskCount}
-      changedFields={changedFieldsSinceReopen(decision, edits?.decision?.activity.edges)}
+      changedFields={[
+        ...new Set(
+          (edits?.decision?.askerChangedFieldsSinceReopen ?? [])
+            .map((field) => editLabels[field])
+            .filter(Boolean),
+        ),
+      ]}
       onSkip={onSkip && (() => onSkip(decision.id))}
       onOpenTarget={ensureDecisionWorkspace}
       onAnswer={async (input) => {
@@ -154,25 +159,6 @@ const editLabels: Record<string, string> = {
   blockedTasks: 'blocked tasks',
   blockedProjects: 'blocked projects',
 };
-
-function changedFieldsSinceReopen(
-  decision: DecisionDetailFragment,
-  edges: NonNullable<DecisionEditsQuery['decision']>['activity']['edges'] = [],
-) {
-  const earlier = decision.earlierAnswers[0];
-  if (!earlier || !decision.askedBy.user) return [];
-  const askerId = decision.askedBy.user.id;
-  const fields = edges
-    .filter(
-      ({ node }) =>
-        node.actor?.__typename === 'User' &&
-        node.actor.id === askerId &&
-        Date.parse(node.createdAt) >= Date.parse(earlier.reopenedAt),
-    )
-    .flatMap(({ node }) => node.changes.map(({ field }) => editLabels[field]))
-    .filter(Boolean);
-  return [...new Set(fields)];
-}
 
 /** Each action resolves to the server's error message, or null when it worked. */
 interface DecisionActions {
@@ -218,9 +204,23 @@ export function DecisionDetailContent({
     decision.askedBy.user?.id === meId;
   const isOpen = decision.status === DecisionStatus.Open;
   const isAction = decision.kind === DecisionKind.Do || decision.kind === DecisionKind.Check;
-  const [selection, setSelection] = useState<{ key: string; version: string } | null>(null);
   const recommended = decision.options.find(({ key }) => key === decision.recommendedOption)?.key;
-  const chosen = selection?.version === decision.updatedAt ? selection.key : (recommended ?? null);
+  const optionMeaning = (key: string) => {
+    const options =
+      key === NONE_OF_THESE
+        ? decision.options
+        : decision.options.filter((option) => option.key === key);
+    return JSON.stringify(options.map(({ key, title, consequence }) => [key, title, consequence]));
+  };
+  const [selection, setSelection] = useState<{ key: string; meaning: string } | null | 'changed'>(
+    () => (recommended ? { key: recommended, meaning: optionMeaning(recommended) } : null),
+  );
+  if (selection && selection !== 'changed' && selection.meaning !== optionMeaning(selection.key)) {
+    setSelection('changed');
+  }
+  const selectionInvalid = selection === 'changed';
+  const chosen = selectionInvalid ? null : (selection?.key ?? null);
+  const selectOption = (key: string) => setSelection({ key, meaning: optionMeaning(key) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const optionGroup = useId();
@@ -316,7 +316,7 @@ export function DecisionDetailContent({
                   recommendationReason={decision.recommendationReason ?? ''}
                   checked={chosen === option.key}
                   disabled={busy}
-                  onChange={(key) => setSelection({ key, version: decision.updatedAt })}
+                  onChange={selectOption}
                 />
               ))}
               <OptionCard
@@ -326,7 +326,7 @@ export function DecisionDetailContent({
                 detail="Say what you want instead."
                 checked={chosen === NONE_OF_THESE}
                 disabled={busy}
-                onChange={(key) => setSelection({ key, version: decision.updatedAt })}
+                onChange={selectOption}
               />
             </div>
           ) : (
@@ -353,8 +353,15 @@ export function DecisionDetailContent({
         </section>
       )}
 
+      {canChoose && selectionInvalid && (
+        <p role="status" className="text-body text-fg-secondary">
+          The options changed. Choose an option again before answering.
+        </p>
+      )}
+
       {isOpen ? (
         <OpenDecisionActions
+          key={isAction ? 'action' : decision.options.length ? 'choice' : 'text'}
           decision={decision}
           isDecider={isDecider}
           isAction={isAction}

@@ -601,7 +601,7 @@ for (const target of ['PROJECT', 'TASK'] as const) {
 
 test('keeps valid files in an answer when another dropped file is rejected', async ({ page }) => {
   await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
-  const answer = page.getByRole('textbox', { name: 'Your answer' });
+  const answer = page.getByRole('textbox', { name: 'Add a note (optional)' });
   await expect(answer).toBeVisible();
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer();

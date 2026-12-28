@@ -684,6 +684,7 @@ export const MyDecisionsQueryDocument = /* GraphQL */ `
   query MyDecisions($status: DecisionStatus) {
     myDecisions(status: $status, first: 200) {
       ...DecisionSummary
+      updatedAt
     }
   }
 `;
@@ -719,22 +720,7 @@ export const DecisionEditsQueryDocument = /* GraphQL */ `
   query DecisionEdits($id: ID!) {
     decision(id: $id) {
       id
-      activity(first: 200) {
-        edges {
-          node {
-            id
-            createdAt
-            actor {
-              ... on User {
-                id
-              }
-            }
-            changes {
-              field
-            }
-          }
-        }
-      }
+      askerChangedFieldsSinceReopen
     }
   }
 `;
