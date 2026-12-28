@@ -2,7 +2,7 @@ import { useState, memo, type ReactNode } from 'react';
 import { Trash, FolderOpen, GitBranch, Code, Pencil } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { TaskStatus, TaskPriority } from '../../graphql/__generated__/generated.js';
-import type { UpdateTaskInput } from '../../graphql/__generated__/generated.js';
+import type { useUpdateTask } from '../../hooks/useGraphQL.js';
 import { LabelPicker } from '../labels/LabelPicker.js';
 import { useWorktree } from '../../hooks/useWorktree.js';
 import { useHasVscode } from '../../hooks/useHasVscode.js';
@@ -31,7 +31,7 @@ interface TaskDetailSidebarProps {
     assignee?: { id: string; name: string } | null;
     labels: { id: string; name: string; color: string }[];
   };
-  updateTask: (id: string, input: UpdateTaskInput) => Promise<unknown>;
+  updateTask: ReturnType<typeof useUpdateTask>['updateTask'];
   handleStatusChange: (status: TaskStatus) => Promise<void>;
   handleArchive: () => Promise<void>;
   workspaceProjects: { id: string; name: string }[];
@@ -103,10 +103,13 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
           </PropertyRow>
           <PropertyRow label="Labels">
             <LabelPicker
+              key={task.id}
               workspaceId={currentWorkspaceId}
-              selectedLabelIds={task.labels.map((l) => l.id)}
               selectedLabels={task.labels}
-              onChange={(labelIds) => updateTask(task.id, { labelIds })}
+              onChange={async (labelIds) => {
+                const result = await updateTask(task.id, { labelIds });
+                if (result.error) throw result.error;
+              }}
             />
           </PropertyRow>
         </div>

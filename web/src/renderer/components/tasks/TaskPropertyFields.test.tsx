@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
 import userEvent from '@testing-library/user-event';
 import { TaskPriority, TaskStatus } from '../../graphql/__generated__/generated.js';
 import { StatusChip } from './StatusChip.js';
@@ -15,6 +16,7 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
       labels: [
         { id: 'bug', name: 'Bug', color: '#f00' },
         { id: 'urgent', name: 'Urgent', color: '#f80' },
+        { id: 'design', name: 'Design', color: '#1ba' },
       ],
     },
   }),
@@ -95,36 +97,78 @@ it('shows the current project and saves a project selection', async () => {
   expect(screen.queryByRole('menu')).toBeNull();
 });
 
-it('keeps the labels menu open for multiple selections and shows labels as chips', async () => {
+const bug = { id: 'bug', name: 'Bug', color: '#f00' };
+
+it('keeps the menu open and accumulates label changes while a save is pending', async () => {
   const user = userEvent.setup();
-  const onChange = vi.fn();
-  render(
+  const firstSave = Promise.withResolvers<void>();
+  const lastSave = Promise.withResolvers<void>();
+  const onChange = vi
+    .fn()
+    .mockReturnValueOnce(firstSave.promise)
+    .mockReturnValueOnce(lastSave.promise);
+  const { rerender } = render(
+    <LabelPicker workspaceId="ws1" selectedLabels={[bug]} onChange={onChange} />,
+  );
+  const trigger = screen.getByRole('button', { name: 'Labels' });
+  expect(trigger).toHaveAccessibleDescription('Bug');
+  await user.click(trigger);
+  const option = (name: string) => screen.getByRole('menuitemcheckbox', { name });
+  expect(option('Bug')).toHaveAttribute('aria-checked', 'true');
+  await user.click(option('Urgent'));
+  await user.click(option('Design'));
+  expect(onChange.mock.calls).toEqual([[['bug', 'urgent']]]);
+  expect(option('Urgent')).toHaveAttribute('aria-checked', 'true');
+  expect(option('Design')).toHaveAttribute('aria-checked', 'true');
+  expect(trigger).toHaveTextContent('Design');
+
+  await act(() => firstSave.resolve());
+  expect(onChange.mock.calls).toEqual([[['bug', 'urgent']], [['bug', 'urgent', 'design']]]);
+  rerender(
     <LabelPicker
       workspaceId="ws1"
-      selectedLabelIds={['bug']}
-      selectedLabels={[{ id: 'bug', name: 'Bug', color: '#f00' }]}
+      selectedLabels={[bug, { id: 'urgent', name: 'Urgent', color: '#f80' }]}
       onChange={onChange}
     />,
   );
-  const trigger = screen.getByRole('button', { name: 'Labels' });
-  expect(trigger.textContent).toContain('Bug');
-  await user.click(trigger);
-  expect(screen.getByRole('menuitemcheckbox', { name: /Bug/ }).getAttribute('aria-checked')).toBe(
-    'true',
-  );
-  await user.click(screen.getByRole('menuitemcheckbox', { name: /Urgent/ }));
-  expect(onChange).toHaveBeenCalledWith(['bug', 'urgent']);
-  expect(screen.getByRole('menu')).toBeTruthy();
-  await user.click(screen.getByRole('menuitemcheckbox', { name: /Bug/ }));
-  expect(onChange).toHaveBeenLastCalledWith([]);
-  expect(screen.getByRole('menu')).toBeTruthy();
+  expect(option('Design')).toHaveAttribute('aria-checked', 'true');
+
   fireEvent.keyDown(document.activeElement ?? trigger, { key: 'Escape' });
   expect(screen.queryByRole('menu')).toBeNull();
+  rerender(
+    <LabelPicker
+      workspaceId="ws1"
+      selectedLabels={[
+        bug,
+        { id: 'urgent', name: 'Urgent', color: '#f80' },
+        { id: 'design', name: 'Design', color: '#1ba' },
+      ]}
+      onChange={onChange}
+    />,
+  );
+  await act(() => lastSave.resolve());
+  expect(trigger).toHaveAccessibleDescription('Bug, Urgent, Design');
+});
+
+it('returns to the saved labels and reports a failed save', async () => {
+  const user = userEvent.setup();
+  const save = Promise.withResolvers<void>();
+  const onChange = vi.fn().mockReturnValue(save.promise);
+  render(<LabelPicker workspaceId="ws1" selectedLabels={[bug]} onChange={onChange} />);
+  const trigger = screen.getByRole('button', { name: 'Labels' });
+  await user.click(trigger);
+  const option = screen.getByRole('menuitemcheckbox', { name: 'Bug' });
+  await user.click(option);
+  expect(option).toHaveAttribute('aria-checked', 'false');
+  expect(onChange).toHaveBeenCalledWith([]);
+  fireEvent.keyDown(document.activeElement ?? trigger, { key: 'Escape' });
+
+  await act(() => save.reject(new Error('Save failed')));
+  expect(trigger).toHaveAccessibleDescription('Bug');
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not save labels');
 });
 
 it('uses an action prompt when the labels field is empty', () => {
-  render(
-    <LabelPicker workspaceId="ws1" selectedLabelIds={[]} selectedLabels={[]} onChange={vi.fn()} />,
-  );
-  expect(screen.getByRole('button', { name: 'Labels' }).textContent).toContain('Add labels');
+  render(<LabelPicker workspaceId="ws1" selectedLabels={[]} onChange={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Labels' })).toHaveAccessibleDescription('Add labels');
 });
