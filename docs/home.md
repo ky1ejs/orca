@@ -92,9 +92,15 @@ and its workspace selector scopes every section to one workspace.
 
 Home refetches after decision changes, every 15 seconds while visible, and when
 the window comes back into focus. It acknowledges an all-workspace snapshot
-only when all of its completions fit in the current view. Show more completions
-expands that view up to the query limit. Home keeps completions already loaded
-for the visit while refreshing. A filtered read never acknowledges completions.
+after rendering all of its completions. Show more completions expands the view.
+For backlogs above 100, `homeCompletionPage(workspaceId: ID, after: String)`
+returns at most 100 completions and a cursor for the next page. The cursor is
+bound to the person, workspace scope and fixed database visibility snapshot.
+Only the final all-workspace page returns a visit proof. Completions that arrive
+during paging stay eligible for the next visit, even if their completion
+timestamp is older. On a backend without pagination, Home shows up to 100
+completions and keeps the visit baseline. Filtered reads never acknowledge
+completions.
 
 Quick answers send the version shown on Home and use the guarded answer input.
 A decision with five or more active blocked tasks opens in the decision detail

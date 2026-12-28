@@ -10,7 +10,13 @@ import type {
 import { requireWorkspaceAccess } from '../auth/workspace.js';
 import { activeDecisionTargets } from './decision-impact.js';
 import { invalidInput } from './errors.js';
-import { signHomeVisit, verifyHomeVisit } from './home-visit.js';
+import {
+  signHomeCompletionCursor,
+  signHomeVisit,
+  verifyHomeCompletionCursor,
+  verifyHomeVisit,
+  type HomeCompletionCursor,
+} from './home-visit.js';
 
 const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
 const MAX_LIMIT = 100;
@@ -185,7 +191,12 @@ async function goneQuiet({ tx, workspaces, limit }: ReadScope, cutoff: Date, asO
   );
 }
 
-async function completions({ tx, workspaces, limit }: ReadScope, lastSnapshot: string | null) {
+async function completions(
+  { tx, workspaces, limit }: ReadScope,
+  lastSnapshot: string | null,
+  upper?: string,
+  after?: HomeCompletionCursor['last'],
+) {
   if (!lastSnapshot) return { totalCount: 0, items: [] };
   const rows = await tx.$queryRaw<Counted<HomeCompletion>[]>`
     WITH workspaces AS (${workspaces}),
@@ -199,6 +210,7 @@ async function completions({ tx, workspaces, limit }: ReadScope, lastSnapshot: s
       WHERE p."archivedAt" IS NULL AND p."completedAt" IS NOT NULL
         AND p."homeCompletionXid" >= pg_snapshot_xmin(previous.snapshot)::text::bigint
         AND NOT pg_visible_in_snapshot(p."homeCompletionXid"::text::xid8, previous.snapshot)
+        ${upper ? Prisma.sql`AND pg_visible_in_snapshot(p."homeCompletionXid"::text::xid8, ${upper}::pg_snapshot)` : Prisma.empty}
       UNION ALL
       SELECT pr.id, pr."workspaceId", 'PULL_REQUEST', pr.title, pr."mergedAt", pr.number, pr.url
       FROM "PullRequest" pr
@@ -208,15 +220,93 @@ async function completions({ tx, workspaces, limit }: ReadScope, lastSnapshot: s
       WHERE t."archivedAt" IS NULL AND pr.status = 'MERGED' AND pr."mergedAt" IS NOT NULL
         AND pr."homeCompletionXid" >= pg_snapshot_xmin(previous.snapshot)::text::bigint
         AND NOT pg_visible_in_snapshot(pr."homeCompletionXid"::text::xid8, previous.snapshot)
+        ${upper ? Prisma.sql`AND pg_visible_in_snapshot(pr."homeCompletionXid"::text::xid8, ${upper}::pg_snapshot)` : Prisma.empty}
     )
-    SELECT *, count(*) OVER ()::int AS "totalCount"
-    FROM completed ORDER BY "completedAt" DESC, kind, id LIMIT ${limit}
+    SELECT *, ${upper ? Prisma.sql`0` : Prisma.sql`count(*) OVER ()::int`} AS "totalCount"
+    FROM completed
+    ${
+      after
+        ? Prisma.sql`WHERE "completedAt" < ${new Date(after.completedAt)}
+      OR ("completedAt" = ${new Date(after.completedAt)} AND (kind, id) > (${after.kind}, ${after.id}))`
+        : Prisma.empty
+    }
+    ORDER BY "completedAt" DESC, kind, id LIMIT ${limit}
   `;
   return page(rows);
 }
 
 export const homeResolvers = {
   Query: {
+    homeCompletionPage: async (_parent, { workspaceId, after }, { prisma, userId }) => {
+      const scopeId = workspaceId ?? null;
+      if (scopeId !== null) await requireWorkspaceAccess(prisma, scopeId, userId);
+      const cursor = after == null ? undefined : await verifyHomeCompletionCursor(after, userId);
+      if (cursor && cursor.workspaceId !== scopeId)
+        throw invalidInput('Home completion scope changed');
+      const page = await prisma.$transaction(
+        async (tx) => {
+          const workspaces = Prisma.sql`
+          SELECT w.id FROM "Workspace" w JOIN "WorkspaceMembership" m ON m."workspaceId" = w.id
+          WHERE w."deletedAt" IS NULL AND m."userId" = ${userId}
+          ${scopeId === null ? Prisma.empty : Prisma.sql`AND w.id = ${scopeId}`}
+        `;
+          const membership = await tx.$queryRaw<
+            { id: string }[]
+          >`SELECT id FROM (${workspaces}) scope ORDER BY id`;
+          const workspaceIds = membership.map(({ id }) => id);
+          if (
+            cursor &&
+            (workspaceIds.length !== cursor.workspaceIds.length ||
+              workspaceIds.some((id, index) => id !== cursor.workspaceIds[index]))
+          ) {
+            throw invalidInput('Home completion scope changed');
+          }
+          const [{ snapshot: current }] = await tx.$queryRaw<{ snapshot: string }[]>`
+          SELECT pg_current_snapshot()::text AS snapshot
+        `;
+          const before = cursor
+            ? cursor.before
+            : (
+                await tx.user.findUniqueOrThrow({
+                  where: { id: userId },
+                  select: { homeCompletionSnapshot: true },
+                })
+              ).homeCompletionSnapshot;
+          const snapshot = cursor?.snapshot ?? current;
+          const asOf = cursor?.asOf ?? new Date().toISOString();
+          const { items } = await completions(
+            { tx, workspaces, limit: MAX_LIMIT + 1 },
+            before,
+            snapshot,
+            cursor?.last,
+          );
+          return { items, before, snapshot, asOf, workspaceIds };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+      const { items: found, before, snapshot, asOf, workspaceIds } = page;
+      const items = found.slice(0, MAX_LIMIT);
+      const last = items.at(-1);
+      const nextCursor =
+        last && found.length > MAX_LIMIT
+          ? await signHomeCompletionCursor(userId, {
+              workspaceId: scopeId,
+              workspaceIds,
+              before,
+              snapshot,
+              asOf,
+              last: { completedAt: last.completedAt.toISOString(), kind: last.kind, id: last.id },
+            })
+          : null;
+      return {
+        items,
+        nextCursor,
+        visitToken:
+          scopeId === null && !nextCursor
+            ? await signHomeVisit(userId, new Date(asOf), snapshot)
+            : null,
+      };
+    },
     home: async (_parent, args, { prisma, userId }) => {
       const limit = args.limit ?? 5;
       if (limit < 1 || limit > MAX_LIMIT) {
@@ -267,7 +357,7 @@ export const homeResolvers = {
         args.workspaceId == null ? await signHomeVisit(userId, asOf, snapshot) : null;
       return { ...home, visitToken };
     },
-  } satisfies Pick<QueryResolvers, 'home'>,
+  } satisfies Pick<QueryResolvers, 'home' | 'homeCompletionPage'>,
   Mutation: {
     recordHomeVisit: async (_parent, { visitToken }, { prisma, userId }) => {
       const { asOf, snapshot } = await verifyHomeVisit(visitToken, userId);

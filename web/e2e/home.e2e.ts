@@ -23,6 +23,7 @@ type RequestVariables = Partial<HomeOverviewQueryVariables> & {
   input?: AnswerDecisionInput;
   undo?: UndoDecisionInput;
   visitToken?: string;
+  after?: string;
 };
 
 function decision(
@@ -118,9 +119,11 @@ async function fakeHome(page: Page) {
     homeError: false,
     changeVersionOnAnswer: false,
     answerGate: undefined as Promise<void> | undefined,
+    completionPagingUnavailable: false,
   };
 
   const missing = await useFakeBackend(page);
+  let pagedCompletions: typeof completions = [];
   await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, async (route) => {
     const body = route.request().postDataJSON() as {
       operationName: string;
@@ -167,6 +170,28 @@ async function fakeHome(page: Page) {
                 completions.filter(({ workspaceId: id }) => !state.visits.length && inScope(id)),
                 limit,
               ),
+            },
+          },
+        },
+      });
+    }
+    if (operationName === 'HomeCompletionPage') {
+      if (state.completionPagingUnavailable)
+        return fail('Cannot query field "homeCompletionPage" on type "Query".');
+      if (!variables.after)
+        pagedCompletions = completions.filter(
+          ({ workspaceId }) => !variables.workspaceId || workspaceId === variables.workspaceId,
+        );
+      const items = variables.after ? pagedCompletions.slice(100) : pagedCompletions.slice(0, 100);
+      const nextCursor = !variables.after && pagedCompletions.length > 100 ? 'cursor-100' : null;
+      return route.fulfill({
+        json: {
+          data: {
+            homeCompletionPage: {
+              __typename: 'HomeCompletionPage',
+              items,
+              nextCursor,
+              visitToken: !variables.workspaceId && !nextCursor ? 'paged-visit-proof' : null,
             },
           },
         },
@@ -304,6 +329,40 @@ test('keeps completions outside the first global page available when filtering',
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(news.getByText('Personal finished project')).toBeVisible();
 });
+
+for (const olderBackend of [false, true]) {
+  test(`completion backlog beyond 100 with ${olderBackend ? 'a legacy' : 'a paginated'} backend`, async ({
+    page,
+  }) => {
+    const { state } = await fakeHome(page);
+    const source = state.completions.find(({ workspaceId }) => workspaceId === acme.id)!;
+    state.completions.splice(
+      0,
+      state.completions.length,
+      ...Array.from({ length: 101 }, (_, index) => ({
+        ...source,
+        id: `backlog-${index}`,
+        title: `Backlog project ${index + 1}`,
+      })),
+    );
+    state.completionPagingUnavailable = olderBackend;
+    await page.goto(`${PHONE_ORIGIN}/acme/home`);
+    const news = region(page, 'Since you last looked');
+    const more = news.getByRole('button', { name: 'Show more completions' });
+    await expect(news.getByRole('listitem')).toHaveCount(5);
+    await more.click();
+    await expect(news.getByRole('listitem')).toHaveCount(100);
+    expect(state.visits).toEqual([]);
+    if (olderBackend) {
+      await expect(news.getByRole('alert')).toContainText('Couldn’t load more completions');
+      return;
+    }
+    await more.click();
+    await expect(news.getByText('Backlog project 101', { exact: true })).toBeVisible();
+    await expect(news.getByRole('listitem')).toHaveCount(101);
+    await expect.poll(() => state.visits).toEqual(['paged-visit-proof']);
+  });
+}
 
 test('a late quick-answer refusal leaves the user on their new page', async ({ page }) => {
   const { state } = await fakeHome(page);

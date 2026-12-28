@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery } from 'urql';
+import { useClient, useMutation, useQuery } from 'urql';
 import {
   DecisionStatus,
   HomeOverviewDocument,
+  HomeCompletionPageDocument,
   RecordHomeVisitDocument,
   type AnswerDecisionInput,
   type HomeDecisionRowFragment,
@@ -30,6 +31,12 @@ const REFRESH_MS = 15_000;
 
 type Overview = HomeOverviewQuery['home'];
 type Completion = Overview['sinceLastVisit']['items'][number];
+type CompletionPage = {
+  rows: Completion[];
+  nextCursor: string | null;
+  visitToken: string | null;
+};
+
 export type HomeReceipt = DecisionAnswerReceipt & { workspaceId: string };
 
 function completionKey({ kind, id }: Completion) {
@@ -58,12 +65,76 @@ export function HomeView({
   const [completionLimit, setCompletionLimit] = useState(PAGE_SIZE);
   const workspaceId = workspaces.some(({ id }) => id === filter) ? filter : undefined;
   const [, recordVisit] = useMutation(RecordHomeVisitDocument);
+  const client = useClient();
+  const scope = workspaceId ?? EVERYWHERE;
+  const [pages, setPages] = useState<Record<string, CompletionPage>>({});
+  const [pendingScope, setPendingScope] = useState<string>();
+  const [failedScope, setFailedScope] = useState<string>();
+  const page = pages[scope];
+  const pendingPage = pendingScope === scope;
+  const visibleLimit = failedScope === scope && !page ? MAX_ROWS : completionLimit;
+
+  async function loadCompletionPage() {
+    if (pendingScope !== undefined) return;
+    setPendingScope(scope);
+    setFailedScope(undefined);
+    try {
+      const result = await client
+        .query(
+          HomeCompletionPageDocument,
+          {
+            workspaceId,
+            after: page?.nextCursor ?? undefined,
+          },
+          { requestPolicy: 'network-only' },
+        )
+        .toPromise();
+      const latest = result.data?.homeCompletionPage;
+      if (!latest || result.error) {
+        setFailedScope(scope);
+        if (
+          page &&
+          result.error?.graphQLErrors.some(
+            ({ extensions }) => extensions?.code === 'BAD_USER_INPUT',
+          )
+        ) {
+          setPages((previous) => {
+            const next = { ...previous };
+            delete next[scope];
+            return next;
+          });
+        }
+        return;
+      }
+      setPages((previous) => ({
+        ...previous,
+        [scope]: {
+          rows: [...(page?.rows ?? []), ...latest.items],
+          nextCursor: latest.nextCursor,
+          visitToken: latest.visitToken,
+        },
+      }));
+      setCompletions((previous) => {
+        const keys = new Set(latest.items.map(completionKey));
+        return [...previous.filter((item) => !keys.has(completionKey(item))), ...latest.items].sort(
+          (a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt),
+        );
+      });
+    } catch {
+      setFailedScope(scope);
+    } finally {
+      setPendingScope(undefined);
+    }
+  }
 
   const [decisionLimit, setDecisionLimit] = useState(PAGE_SIZE);
   const [actionLimit, setActionLimit] = useState(PAGE_SIZE);
   const [{ data, error, operation, stale }, reexecute] = useQuery({
     query: HomeOverviewDocument,
-    variables: { workspaceId, limit: Math.max(decisionLimit, actionLimit, completionLimit) },
+    variables: {
+      workspaceId,
+      limit: Math.max(decisionLimit, actionLimit, Math.min(visibleLimit, MAX_ROWS)),
+    },
     requestPolicy: 'cache-and-network',
   });
   // urql retains the last result during a variable change. Do not draw the
@@ -108,16 +179,23 @@ export function HomeView({
   );
 
   useEffect(() => {
-    if (stale || error || acknowledged.current || !home?.visitToken) return;
-    const { items, totalCount } = home.sinceLastVisit;
-    if (items.length !== totalCount || totalCount > completionLimit) return;
+    if (!home || acknowledged.current || pendingPage) return;
+    let proof = page?.visitToken;
+    if (page && !page.rows.every((item) => workspaces.some(({ id }) => id === item.workspaceId)))
+      return;
+    if (!page) {
+      if (stale || error || !home?.visitToken) return;
+      const { items, totalCount } = home.sinceLastVisit;
+      if (items.length !== totalCount || totalCount > completionLimit) return;
+      const shown = new Set(scopedCompletions.slice(0, completionLimit).map(completionKey));
+      if (!items.every((item) => shown.has(completionKey(item)))) return;
+      proof = home.visitToken;
+    }
+    if (!proof) return;
     // The proof advances the whole snapshot. Only send it after the render
     // has every completion in view, including any beyond the first page.
-    const shown = new Set(scopedCompletions.slice(0, completionLimit).map(completionKey));
-    if (!items.every((item) => shown.has(completionKey(item)))) return;
-
     acknowledged.current = true;
-    void recordVisit({ visitToken: home.visitToken }).then(
+    void recordVisit({ visitToken: proof }).then(
       (result) => {
         if (!result.data?.recordHomeVisit) acknowledged.current = false;
       },
@@ -125,7 +203,33 @@ export function HomeView({
         acknowledged.current = false;
       },
     );
-  }, [home, stale, error, completionLimit, scopedCompletions, recordVisit]);
+  }, [
+    home,
+    stale,
+    error,
+    completionLimit,
+    scopedCompletions,
+    recordVisit,
+    page,
+    pendingPage,
+    workspaces,
+  ]);
+
+  let displayedCompletions = scopedCompletions.slice(0, visibleLimit);
+  if (page) {
+    const pagedRows = page.rows.filter((item) =>
+      workspaces.some(({ id }) => id === item.workspaceId),
+    );
+    if (page.nextCursor) {
+      displayedCompletions = pagedRows;
+    } else {
+      const seen = new Set(pagedRows.map(completionKey));
+      const other = scopedCompletions.filter((item) => !seen.has(completionKey(item)));
+      displayedCompletions = [...pagedRows, ...other].sort(
+        (a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt),
+      );
+    }
+  }
 
   const needsYou = home?.needsYou.totalCount;
   const visibleReceipts = receipts.filter(
@@ -242,12 +346,17 @@ export function HomeView({
           </div>
           <HomeActivity
             home={home}
-            completions={scopedCompletions.slice(0, completionLimit)}
+            completions={displayedCompletions}
+            completionError={failedScope === scope}
+            loadingCompletions={pendingPage}
             moreCompletions={
-              completionLimit < MAX_ROWS &&
-              Math.max(home.sinceLastVisit.totalCount, scopedCompletions.length) > completionLimit
-                ? () => setCompletionLimit((previous) => Math.min(MAX_ROWS, previous + PAGE_SIZE))
-                : undefined
+              page?.nextCursor || (!page && home.sinceLastVisit.totalCount > MAX_ROWS)
+                ? () => void loadCompletionPage()
+                : !page &&
+                    Math.max(home.sinceLastVisit.totalCount, scopedCompletions.length) >
+                      completionLimit
+                  ? () => setCompletionLimit((previous) => previous + PAGE_SIZE)
+                  : undefined
             }
           />
         </div>

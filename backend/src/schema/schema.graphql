@@ -741,6 +741,13 @@ type HomeQuietItem {
   status: TaskStatus
 }
 
+type HomeCompletionPage {
+  items: [HomeCompletion!]!
+  nextCursor: String
+  "Available on the final page of an all-workspace snapshot."
+  visitToken: String
+}
+
 type HomeCompletionList {
   totalCount: Int!
   items: [HomeCompletion!]!
@@ -762,6 +769,9 @@ type HomeCompletion {
 }
 
 type Query {
+  "Read a bounded page of completions in a fixed Home snapshot."
+  homeCompletionPage(workspaceId: ID, after: String): HomeCompletionPage!
+
   """
   Read Home without advancing the person's visit timestamp.
   """

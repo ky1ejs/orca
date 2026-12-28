@@ -1084,3 +1084,21 @@ export const HomeOverviewDocument = /* GraphQL */ `
     }
   }
 `;
+
+export const HomeCompletionPageDocument = /* GraphQL */ `
+  query HomeCompletionPage($workspaceId: ID, $after: String) {
+    homeCompletionPage(workspaceId: $workspaceId, after: $after) {
+      nextCursor
+      visitToken
+      items {
+        id
+        workspaceId
+        kind
+        title
+        completedAt
+        number
+        url
+      }
+    }
+  }
+`;

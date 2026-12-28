@@ -14,6 +14,7 @@ export const decisionKeys: KeyingConfig = {
   HomeQuietList: () => null,
   HomeQuietItem: () => null,
   HomeCompletionList: () => null,
+  HomeCompletionPage: () => null,
   HomeCompletion: () => null,
   MyDecisionChange: () => null,
 };

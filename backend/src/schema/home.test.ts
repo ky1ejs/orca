@@ -489,6 +489,62 @@ describe('Home GraphQL against Postgres', () => {
     expect((await snapshot()).sinceLastVisit.totalCount).toBe(0);
   });
 
+  it('pages a fixed completion backlog and leaves concurrent arrivals for the next visit', async () => {
+    await acknowledge((await snapshot()).visitToken);
+    const queryPage = `query($after: String, $workspaceId: ID) {
+      homeCompletionPage(after: $after, workspaceId: $workspaceId) {
+        items { id }
+        nextCursor
+        visitToken
+      }
+    }`;
+    await prisma.project.createMany({
+      data: Array.from({ length: 101 }, (_, index) => ({
+        name: `Backlog ${index}`,
+        workspaceId: workspaces.member,
+        completedAt: now,
+      })),
+    });
+    const first = await query(queryPage);
+    expect(first.errors).toBeUndefined();
+    const head = first.data!.homeCompletionPage as {
+      items: { id: string }[];
+      nextCursor: string;
+      visitToken: string | null;
+    };
+    expect(head.items).toHaveLength(100);
+    expect(head.nextCursor).toBeTruthy();
+    expect(head.visitToken).toBeNull();
+
+    // A delayed completion with an older timestamp would fall into the second page
+    // without the cursor's upper database snapshot.
+    const late = await project('Arrived between pages', 'member', { completedAt: cutoff });
+    const second = await query(queryPage, { after: head.nextCursor });
+    expect(second.errors).toBeUndefined();
+    const tail = second.data!.homeCompletionPage as typeof head;
+    expect(tail.items).toHaveLength(1);
+    expect(tail.items[0].id).not.toBe(late.id);
+    expect(new Set([...head.items, ...tail.items].map(({ id }) => id)).size).toBe(101);
+    expect(tail.nextCursor).toBeNull();
+    expect(tail.visitToken).toBeTruthy();
+
+    for (const [workspaceId, viewer] of [
+      [workspaces.member, userId],
+      [null, otherUserId],
+    ]) {
+      const mismatched = await query(queryPage, { workspaceId, after: head.nextCursor }, viewer!);
+      expect(mismatched.errors).toMatchObject([{ extensions: { code: 'BAD_USER_INPUT' } }]);
+    }
+    await acknowledge(tail.visitToken);
+    expect((await snapshot()).sinceLastVisit.items).toMatchObject([{ id: late.id }]);
+    const filtered = await query(queryPage, { workspaceId: workspaces.member });
+    expect(filtered.data?.homeCompletionPage).toMatchObject({
+      items: [{ id: late.id }],
+      nextCursor: null,
+      visitToken: null,
+    });
+  });
+
   it('does not acknowledge filtered reads, forged tokens or another person’s snapshot', async () => {
     vi.setSystemTime(previous);
     await acknowledge((await snapshot()).visitToken);

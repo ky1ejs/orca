@@ -16,10 +16,14 @@ export function HomeActivity({
   home,
   completions,
   moreCompletions,
+  completionError,
+  loadingCompletions,
 }: {
   home: Overview;
   completions: Completion[];
   moreCompletions?: () => void;
+  completionError: boolean;
+  loadingCompletions: boolean;
 }) {
   const { workspaces } = useWorkspace();
   const workspaceSlug = (workspaceId: string) =>
@@ -133,8 +137,19 @@ export function HomeActivity({
             </li>
           ))}
         </ul>
+        {completionError && (
+          <p role="alert" className="mt-2 text-body text-error">
+            Couldn’t load more completions. Try again.
+          </p>
+        )}
         {moreCompletions && (
-          <Button variant="quiet" onClick={moreCompletions} className="mt-2">
+          <Button
+            variant="quiet"
+            busy={loadingCompletions}
+            busyLabel="Loading…"
+            onClick={moreCompletions}
+            className="mt-2"
+          >
             Show more completions
           </Button>
         )}
