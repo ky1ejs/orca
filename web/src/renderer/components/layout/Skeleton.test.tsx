@@ -7,7 +7,6 @@ import {
   ProjectListSkeleton,
   ProjectDetailSkeleton,
   TaskDetailSkeleton,
-  SidebarSkeleton,
 } from './Skeleton.js';
 
 afterEach(cleanup);
@@ -57,12 +56,5 @@ describe('TaskDetailSkeleton', () => {
   it('renders the skeleton', () => {
     render(<TaskDetailSkeleton />);
     expect(screen.getByTestId('task-detail-skeleton')).toBeInTheDocument();
-  });
-});
-
-describe('SidebarSkeleton', () => {
-  it('renders the skeleton', () => {
-    render(<SidebarSkeleton />);
-    expect(screen.getByTestId('sidebar-skeleton')).toBeInTheDocument();
   });
 });

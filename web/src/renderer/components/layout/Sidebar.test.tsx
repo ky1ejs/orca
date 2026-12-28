@@ -3,14 +3,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { Provider, type Client } from 'urql';
+import { CombinedError, Provider, type Client } from 'urql';
 import { fromValue, never } from 'wonka';
 import { NavigationProvider } from '../../navigation/context.js';
 import { WorkspaceProvider } from '../../workspace/context.js';
 import { WorkspaceDataProvider } from '../../workspace/workspace-data-context.js';
 import { Sidebar } from './Sidebar.js';
+import { useState } from 'react';
 
-const { sessions } = vi.hoisted(() => ({ sessions: [] as object[] }));
+const { sessions, desktop } = vi.hoisted(() => ({
+  sessions: [] as object[],
+  desktop: { enabled: false },
+}));
+vi.mock('../../platform/usePlatform.js', () => ({
+  usePlatform: () => (desktop.enabled ? { kind: 'electron', orca: {} } : { kind: 'browser' }),
+  getPlatform: () => ({ kind: 'browser' }),
+}));
+vi.mock('../../hooks/useDaemonStatus.js', () => ({
+  useDaemonStatus: () => ({ connected: true, status: { mcpServerPort: 1 } }),
+}));
+vi.mock('../../hooks/useSessionActivity.js', () => ({ useSessionActivity: () => new Set() }));
 vi.mock('../../hooks/useBackendStatus.js', () => ({
   useBackendStatus: () => ({ connected: true, error: null }),
 }));
@@ -22,6 +34,8 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   sessions.length = 0;
+  desktop.enabled = false;
+  window.history.replaceState(null, '', '/');
 });
 
 const WORKSPACE = { id: 'ws1', name: 'Orca', slug: 'orca', createdAt: '', updatedAt: '' };
@@ -38,7 +52,12 @@ function project(id: string, name: string, completedAt: string | null, initiativ
   return { id, name, completedAt, initiativeId: initiativeId ?? null, tasks: [task] };
 }
 
-function renderSidebar(projects: ReturnType<typeof project>[]) {
+function renderSidebar(
+  projects: ReturnType<typeof project>[],
+  { collapsed = false, countError = false }: { collapsed?: boolean; countError?: boolean } = {},
+) {
+  const onSearch = vi.fn();
+  const onLogout = vi.fn();
   const initiative = {
     id: 'i1',
     name: 'Launch',
@@ -51,84 +70,110 @@ function renderSidebar(projects: ReturnType<typeof project>[]) {
       if (text.includes('query Workspaces')) {
         return fromValue({ data: { workspaces: [WORKSPACE] } });
       }
+      if (text.includes('query HomeNeedCount')) {
+        return fromValue(
+          countError
+            ? { error: new CombinedError({ graphQLErrors: [{ message: 'Unavailable' }] }) }
+            : { data: { home: { needsYou: { totalCount: 17 } } } },
+        );
+      }
       return text.includes('query Workspace(') ? fromValue({ data: { workspace } }) : never;
     }),
     executeMutation: vi.fn(() => never),
     executeSubscription: vi.fn(() => never),
   } as unknown as Client;
+  function CollapsibleSidebar() {
+    const [isCollapsed, setCollapsed] = useState(collapsed);
+    return (
+      <Sidebar
+        collapsed={isCollapsed}
+        onToggleCollapse={() => setCollapsed((current) => !current)}
+        onLogout={onLogout}
+        onSearch={onSearch}
+      />
+    );
+  }
   render(
     <Provider value={client}>
       <WorkspaceProvider>
         <WorkspaceDataProvider>
           <NavigationProvider>
-            <Sidebar collapsed={false} onToggleCollapse={vi.fn()} onLogout={vi.fn()} />
+            <CollapsibleSidebar />
           </NavigationProvider>
         </WorkspaceDataProvider>
       </WorkspaceProvider>
     </Provider>,
   );
+  return { onSearch, onLogout, client };
 }
 
-describe('Sidebar projects', () => {
-  it('renders fixture data without making a live request', () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockRejectedValue(new Error('Unexpected request'));
-    renderSidebar([project('1', 'Active', null)]);
-    expect(screen.getByText('Active')).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it('tucks done projects behind a count that opens them', async () => {
-    renderSidebar([project('1', 'Active', null), project('2', 'Shipped', DONE_AT)]);
-    expect(screen.getByText('Active')).toBeInTheDocument();
-    expect(screen.queryByText('Shipped')).not.toBeInTheDocument();
-
-    const toggle = screen.getByRole('button', { name: '1 done' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Shipped')).toBeInTheDocument();
-    await userEvent.click(toggle);
+describe('Sidebar', () => {
+  it('keeps Initiatives in its own section and leaves projects and tasks out of navigation', async () => {
+    renderSidebar([project('1', 'Active project', null, 'i1'), project('2', 'Shipped', DONE_AT)]);
+    const initiatives = screen.getByRole('region', { name: 'Initiatives' });
+    await userEvent.click(within(initiatives).getByRole('button', { name: 'Launch' }));
+    expect(within(initiatives).getByRole('button', { name: 'Launch' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.queryByText('Active project')).not.toBeInTheDocument();
     expect(screen.queryByText('Shipped')).not.toBeInTheDocument();
   });
 
-  it('shows no count when nothing is done', () => {
-    renderSidebar([project('1', 'Active', null)]);
-    expect(screen.queryByTestId('done-projects-toggle')).not.toBeInTheDocument();
+  it.each([false, true])(
+    'keeps essential navigation accessible when collapsed is %s',
+    async (collapsed) => {
+      const { onSearch, onLogout } = renderSidebar([], { collapsed });
+      await userEvent.click(screen.getByRole('button', { name: 'Home' }));
+      expect(screen.getByRole('button', { name: 'Home' })).toHaveAccessibleDescription(
+        '17 need you across all workspaces',
+      );
+      expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+      await userEvent.click(screen.getByRole('button', { name: 'Projects' }));
+      expect(screen.getByRole('button', { name: 'Projects' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+      expect(onSearch).toHaveBeenCalledOnce();
+      await userEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+      expect(screen.getByText('Invitations')).toBeInTheDocument();
+      await userEvent.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: 'Notifications' })).toHaveFocus();
+      expect(screen.queryByText('Invitations')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+      expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      expect(screen.getByRole('status', { name: 'API: Connected' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+      expect(onLogout).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: 'Worktrees' })).not.toBeInTheDocument();
+    },
+  );
+
+  it('leaves Home reachable when the count request fails', () => {
+    renderSidebar([], { countError: true });
+    expect(screen.getByRole('button', { name: 'Home' })).not.toHaveAttribute('aria-description');
   });
 
-  it("does the same for an initiative's projects, apart from the standalone ones", async () => {
-    renderSidebar([
-      project('1', 'Standalone', DONE_AT),
-      project('2', 'In launch', null, 'i1'),
-      project('3', 'Launched', DONE_AT, 'i1'),
-    ]);
-    const initiative = screen.getByRole('button', { name: /Launch/ }).closest('li')!;
-    await userEvent.click(within(initiative).getByRole('button', { name: 'Expand' }));
-    expect(within(initiative).getByText('In launch')).toBeInTheDocument();
-    expect(within(initiative).queryByText('Launched')).not.toBeInTheDocument();
-
-    await userEvent.click(within(initiative).getByRole('button', { name: '1 done' }));
-    expect(within(initiative).getByText('Launched')).toBeInTheDocument();
-    expect(screen.queryByText('Standalone')).not.toBeInTheDocument();
-  });
-
-  it('marks a blocked task with an icon', async () => {
-    const shipping = project('1', 'Shipping', null);
-    shipping.tasks.push({ ...shipping.tasks[0], id: 'b', title: 'Held up', isBlocked: true });
-    renderSidebar([shipping]);
-    const shippingItem = screen.getByText('Shipping').closest('li')!;
-    await userEvent.click(within(shippingItem).getByRole('button', { name: 'Expand' }));
-
-    const row = (title: string) => screen.getByText(title).closest('button')!;
-    expect(within(row('Held up')).getByRole('img', { name: 'Blocked' })).toBeInTheDocument();
-    expect(within(row('Shipping task')).queryByRole('img', { name: 'Blocked' })).toBeNull();
-  });
-
-  it("keeps a done project's running terminal in the active list", () => {
+  it('opens desktop worktrees and focuses the active terminal from the collapsed rail', async () => {
+    desktop.enabled = true;
     sessions.push({ id: 's1', task_id: '2-t', status: 'RUNNING' });
-    renderSidebar([project('2', 'Shipped', DONE_AT)]);
-    expect(screen.getByText('Shipped task')).toBeInTheDocument();
+    renderSidebar([project('2', 'Shipped', DONE_AT)], { collapsed: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Worktrees' }));
+    expect(screen.getByRole('button', { name: 'Worktrees' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('status', { name: 'Daemon: Connected' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'MCP: Connected' })).toBeInTheDocument();
+    screen.getByRole('button', { name: 'Active Terminals' }).focus();
+    await userEvent.keyboard('{Enter}');
+    const terminal = screen.getByRole('button', { name: /Shipped task/ });
+    expect(terminal).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(window.history.state.orcaNav.entry.id).toBe('2-t');
   });
 });

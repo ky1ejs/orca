@@ -3,7 +3,7 @@ import { PHONE_ORIGIN } from './origin.js';
 import { useFakeBackend } from './phone/fake-backend.js';
 
 /**
- * Done projects fold out of the sidebar and the project lists, in the real app
+ * Done projects fold into the done section of project lists, in the real app
  * against the phone checks' recorded workspace, with two projects marked done.
  */
 
@@ -38,7 +38,7 @@ for (const [state, edit] of [
   ['before', undefined],
   ['after', markDone],
 ] as const) {
-  test(`the sidebar ${state} two projects are done`, async ({ page }, testInfo) => {
+  test(`project lists ${state} two projects are done`, async ({ page }, testInfo) => {
     const missing = await useFakeBackend(page, edit);
     const attach = async (name: string) =>
       testInfo.attach(`${state}: ${name}`, {
@@ -48,37 +48,23 @@ for (const [state, edit] of [
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto(`${PHONE_ORIGIN}/acme`);
     const sidebar = page.getByTestId('sidebar');
-    await sidebar.getByRole('button', { name: 'Expand', exact: true }).first().click();
-    await expect(sidebar.getByText('Checkout')).toBeVisible();
-
-    const toggles = sidebar.getByRole('button', { name: '1 done' });
-    if (state === 'before') {
-      for (const name of DONE) await expect(sidebar.getByText(name)).toBeVisible();
-      await expect(toggles).toHaveCount(0);
-      await attach('sidebar');
-      return;
-    }
-
-    for (const name of DONE) await expect(sidebar.getByText(name)).toBeHidden();
-    await expect(toggles).toHaveCount(2);
-    await attach('sidebar');
-
-    // One row opens the initiative's done project, the other the standalone one.
-    await toggles.first().click();
-    await expect(sidebar.getByText('Design system')).toBeVisible();
-    await expect(sidebar.getByText('Support inbox')).toBeHidden();
-    await toggles.last().click();
-    await expect(sidebar.getByText('Support inbox')).toBeVisible();
-    // The home page folds its own list.
     const main = page.locator('main');
-    await expect(main.getByText('3 projects, 1 done')).toBeVisible();
-    await main.getByRole('button', { name: '1 done', exact: true }).click();
-    await expect(main.getByText(/Done Dec 20/)).toBeVisible();
-    await attach('done projects opened');
+    await expect(sidebar.getByRole('button', { name: 'Relaunch the website' })).toBeVisible();
+    await expect(sidebar.getByText('Checkout')).toBeHidden();
+    for (const name of DONE) await expect(sidebar.getByText(name)).toBeHidden();
 
-    // Nested rows fit the sidebar, so it doesn't scroll sideways.
-    const nav = sidebar.getByRole('navigation');
-    expect(await nav.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const doneToggle = main.getByRole('button', { name: '1 done', exact: true });
+    if (state === 'before') {
+      await expect(main.getByText('Support inbox')).toBeVisible();
+      await expect(doneToggle).toHaveCount(0);
+    } else {
+      await expect(main.getByText('3 projects, 1 done')).toBeVisible();
+      await expect(main.getByText('Support inbox')).toBeHidden();
+      await doneToggle.click();
+      await expect(main.getByText('Support inbox')).toBeVisible();
+      await expect(main.getByText(/Done Dec 20/)).toBeVisible();
+    }
+    await attach('project lists');
     expect(missing).toEqual([]);
   });
 }

@@ -136,6 +136,21 @@ async function fakeHome(page: Page) {
           errors: [{ message, extensions: { code } }],
         },
       });
+    if (operationName === 'HomeNeedCount') {
+      const total = [...state.approvals, ...state.actions].filter(
+        ({ decision }) => decision.status === 'OPEN',
+      ).length;
+      return route.fulfill({
+        json: {
+          data: {
+            home: {
+              __typename: 'Home',
+              needsYou: { __typename: 'HomeDecisionList', totalCount: total },
+            },
+          },
+        },
+      });
+    }
     if (operationName === 'HomeOverview') {
       if (state.homeError) return fail('Could not read Home');
       const { workspaceId, limit = 5 } = variables;
@@ -262,7 +277,9 @@ test('Home keeps the existing landing page and filters every section', async ({ 
   const { state, missing } = await fakeHome(page);
   await page.goto(`${PHONE_ORIGIN}/acme`);
   await expect(page.getByText('Relaunch the website').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  const home = page.getByRole('button', { name: 'Home', exact: true });
+  await expect(home).toHaveAccessibleDescription('8 need you across all workspaces');
+  await home.click();
   await expect(page).toHaveURL(/\/acme\/home$/);
   await expect(page.getByRole('heading', { name: '8 things need you' })).toBeVisible();
   await expect(page.getByText('17 tasks are waiting on your answers.')).toBeVisible();
@@ -280,6 +297,7 @@ test('Home keeps the existing landing page and filters every section', async ({ 
   await page.getByRole('option', { name: 'Personal' }).click();
   await expect(page.getByRole('heading', { name: 'Nothing needs you right now' })).toBeVisible();
   await expect(page.getByText('No tasks are waiting on your answers.')).toBeVisible();
+  await expect(home).toHaveAccessibleDescription('8 need you across all workspaces');
   await expect(region(page, 'Decisions')).toHaveCount(0);
   await expect(region(page, 'Only you can do these')).toHaveCount(0);
   for (const [name, label] of [
@@ -559,4 +577,60 @@ for (const width of [1440, 375]) {
       await testInfo.attach(name, { path, contentType: 'image/png' });
     }
   });
+}
+
+for (const width of [1440, 375]) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`sidebar navigation at ${width}px in ${theme}`, async ({ page }, testInfo) => {
+      const { state, missing } = await fakeHome(page);
+      const personalApproval = decision(9, 'Choose a personal milestone', 1);
+      state.approvals.push({
+        ...personalApproval,
+        decision: {
+          ...personalApproval.decision,
+          workspace: workspaces[0],
+          displayId: 'SAM-RIVERA-D9',
+        },
+      });
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(`${PHONE_ORIGIN}/acme/home`);
+      await expect(page.getByRole('heading', { name: '9 things need you' })).toBeVisible();
+      if (width === 375) await page.getByRole('button', { name: 'Open menu' }).click();
+      const sidebar = page.getByTestId('sidebar');
+      await expect(sidebar.getByRole('button', { name: 'Home' })).toHaveAccessibleDescription(
+        '9 need you across all workspaces',
+      );
+      await expect(sidebar.getByRole('region', { name: 'Initiatives' })).toBeVisible();
+      await expect(sidebar.getByRole('button', { name: 'Expand', exact: true })).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath('sidebar.png'), animations: 'disabled' });
+
+      if (width === 1440) {
+        await sidebar.getByRole('button', { name: 'Collapse sidebar' }).click();
+        const rail = page.getByTestId('sidebar-collapsed');
+        await expect(rail.getByRole('status', { name: 'API: Connected' })).toBeVisible();
+        await rail.getByRole('button', { name: 'Notifications' }).click();
+        await expect(rail.getByText('Invitations', { exact: true })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(rail.getByText('Invitations', { exact: true })).toBeHidden();
+        await page.screenshot({
+          path: testInfo.outputPath('collapsed.png'),
+          animations: 'disabled',
+        });
+        await rail.getByRole('button', { name: 'Search' }).click();
+      } else {
+        await sidebar.getByRole('button', { name: 'Search' }).click();
+        await expect(sidebar).toBeHidden();
+      }
+
+      await expect(page.getByPlaceholder('Search tasks, projects, actions...')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('?');
+      const help = page.getByTestId('shortcut-help-modal');
+      await expect(help.getByText('Open command palette')).toBeVisible();
+      await expect(help.getByText('New standalone terminal')).toHaveCount(0);
+      await expect(help.getByText('New task in current project')).toHaveCount(0);
+      expect(missing).toEqual([]);
+    });
+  }
 }

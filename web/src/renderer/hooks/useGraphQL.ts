@@ -57,6 +57,7 @@ import {
   ProjectActivityDocument,
   InitiativeActivityDocument,
   MyDecisionsDocument,
+  HomeNeedCountDocument,
   WorkspaceDecisionsDocument,
   DecisionDocument,
   AnswerDecisionDocument,
@@ -219,6 +220,15 @@ export function useMyOpenDecisions(pause = false) {
   });
   useDecisionQueryRefresh(result, reexecute, pause);
   return { ...result, refetch: reexecute };
+}
+
+export function useHomeNeedCount() {
+  const [result, reexecute] = useQuery({
+    query: HomeNeedCountDocument,
+    requestPolicy: 'cache-and-network',
+  });
+  useDecisionQueryRefresh(result, reexecute);
+  return result.error ? undefined : result.data?.home.needsYou.totalCount;
 }
 
 export function useDecisionQueue() {

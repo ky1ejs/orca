@@ -82,16 +82,3 @@ export function TaskDetailSkeleton() {
     </div>
   );
 }
-
-export function SidebarSkeleton() {
-  return (
-    <div className="p-2" data-testid="sidebar-skeleton">
-      {[1, 2, 3].map((i) => (
-        <div key={i} className="flex items-center gap-2 px-2 py-2">
-          <Skeleton className="h-3 w-3" />
-          <Skeleton className="h-4 w-32" />
-        </div>
-      ))}
-    </div>
-  );
-}
