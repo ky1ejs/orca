@@ -2425,15 +2425,6 @@ describe('server integration', () => {
           { id: decision.id, undo: { answeredAt, allowAcknowledged } },
         );
       const answerVersion = answered.data!.answerDecision.answeredAt!;
-      expect((await undo(authToken, answerVersion)).errors?.[0]?.extensions?.code).toBe(
-        'FORBIDDEN',
-      );
-      expect((await undo(otherToken, '2000-01-01T00:00:00.000Z')).errors?.[0]?.message).toBe(
-        'This answer has already changed',
-      );
-      expect((await undo(otherToken, answerVersion)).errors?.[0]?.extensions?.code).toBe(
-        'ANSWER_ACKNOWLEDGED',
-      );
       const reopened = await undo(otherToken, answerVersion, true);
       expect(reopened.data!.reopenDecision).toMatchObject({
         images: [],
@@ -2473,16 +2464,6 @@ describe('server integration', () => {
           ['A', false],
         ],
       );
-      // DO and CHECK use a written completion even if an earlier workflow provided options.
-      for (const kind of ['DO', 'CHECK']) {
-        expect((await update({ kind })).errors).toBeUndefined();
-        expect((await answer(otherToken, { answer: 'Done' })).data?.answerDecision).toMatchObject({
-          status: 'ANSWERED',
-          chosenOption: null,
-          answer: 'Done',
-        });
-        expect((await reopen(decision.id)).data?.reopenDecision.status).toBe('OPEN');
-      }
       // Audit events are written after the response, so wait for the last one.
       await expect
         .poll(async () => {

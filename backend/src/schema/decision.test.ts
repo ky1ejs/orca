@@ -140,7 +140,7 @@ describe('decision kind and title', () => {
   });
 });
 
-describe('guarded answer undo', () => {
+describe('queue answer actions', () => {
   const answeredAt = new Date('2026-12-28T12:00:00Z');
   const existing = {
     id: 'd1',
@@ -211,5 +211,23 @@ describe('guarded answer undo', () => {
       }),
     );
     expect(prisma.decisionAnswer.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['DO', 'CHECK'])('records completion words for %s even with options', async (kind) => {
+    const decision = { ...existing, kind, status: 'OPEN', answeredAt: null };
+    const { prisma, ctx } = mutationContext(decision);
+    prisma.decision.findUniqueOrThrow.mockResolvedValue({ ...decision, status: 'ANSWERED' });
+    await expect(
+      decisionResolvers.Mutation.answerDecision(
+        {} as never,
+        { id: decision.id, input: { answer: 'Done' } },
+        ctx,
+      ),
+    ).resolves.toMatchObject({ status: 'ANSWERED' });
+    expect(prisma.decision.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ answer: 'Done', chosenOption: null, status: 'ANSWERED' }),
+      }),
+    );
   });
 });

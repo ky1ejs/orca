@@ -15,6 +15,12 @@ An agent loop raised 13 decisions in one run and acted on their answers ([#323](
 
 Use `reopenDecision` with `UndoDecisionInput` to undo an exact answer. Only its decider can undo it, and an acknowledged answer requires confirmation. The guarded write preserves answers recorded by another client.
 
+## Decision queue
+
+The queue uses Home's order across workspaces: unfinished tasks held up, then oldest first. Answering opens the next decision. Skipping holds a decision for later in the current queue visit. Each answer receipt offers that guarded Undo. Reopening retains the answer and its attachments. The page shows earlier answers and summarizes edits by the asker recorded in the decision's activity since the latest reopen.
+
+DO and CHECK show the requested steps and accept a written completion without choosing an option. The Done button records the note if provided, or “Done” if blank. See [0031](0031-decision-kinds-and-titles.md).
+
 ## Reason
 
 - The asker acts on the answer without a person to ask, so an answer that needs judgment to read is a wrong action waiting to happen. Asking the decider at the moment they answer costs one click.
