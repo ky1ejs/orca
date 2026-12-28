@@ -28,6 +28,16 @@ describe('get_task', () => {
     expect(topFields(calls[0].query)).toContain('blockingDecisions');
   });
 
+  it('selects and returns the short title and kind of a blocking decision', async () => {
+    const decision = { id: 'd1', title: 'Release approval', kind: 'APPROVE' };
+    const { calls, call } = await connect({ task: { ...TASK, blockingDecisions: [decision] } });
+    const { text } = await call('get_task', { id: 't1', fields: ['blockingDecisions'] });
+    expect(topFields(calls[0].query, ['blockingDecisions'])).toEqual(
+      expect.arrayContaining(['title', 'kind']),
+    );
+    expect(JSON.parse(text).blockingDecisions).toEqual([decision]);
+  });
+
   it('asks GraphQL only for the fields named, beside the task identity', async () => {
     const { calls, call } = await connect({ task: TASK });
     await call('get_task', { id: 't1', fields: ['status', 'metadata'] });

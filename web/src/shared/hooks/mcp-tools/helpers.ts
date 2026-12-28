@@ -61,18 +61,47 @@ export async function graphqlRequest(
   query: string,
   // eslint-disable-next-line no-restricted-syntax -- GraphQL variables are untyped at this boundary
   variables: Record<string, unknown>,
+): Promise<{
   // eslint-disable-next-line no-restricted-syntax -- raw GraphQL JSON response
-): Promise<{ data?: Record<string, unknown>; errors?: unknown[] }> {
-  const res = await fetch(`${backendUrl}/graphql`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ query, variables }),
-  });
-  // eslint-disable-next-line no-restricted-syntax -- raw GraphQL JSON response
-  return (await res.json()) as { data?: Record<string, unknown>; errors?: unknown[] };
+  data?: Record<string, unknown>;
+  errors?: Array<{ message: string; path?: unknown }>;
+}> {
+  const send = async (document: string) =>
+    (
+      await fetch(`${backendUrl}/graphql`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ query: document, variables }),
+      })
+    ).json();
+  const result: Awaited<ReturnType<typeof graphqlRequest>> = await send(query);
+  // Validation rejected the whole operation, so even a mutation is safe to retry.
+  if (
+    result.data === undefined &&
+    result.errors?.length &&
+    result.errors.every(
+      (error) =>
+        error?.path === undefined &&
+        /^Cannot query field "(title|kind)" on type "Decision"\./.test(error?.message),
+    )
+  ) {
+    const input = variables.input as { title?: unknown; kind?: unknown } | undefined;
+    if (
+      /^mutation (Create|Update)Decision\b/.test(query) &&
+      (input?.title !== undefined || input?.kind !== undefined)
+    )
+      return result;
+    // The daemon's decision selections always request these two fields together.
+    const legacy = query.replaceAll(' title kind ', ' title: question kind: __typename ');
+    if (legacy !== query) {
+      return JSON.parse(
+        JSON.stringify(await send(legacy), (key, value) =>
+          key === 'kind' && value === 'Decision' ? null : value,
+        ),
+      );
+    }
+  }
+  return result;
 }
 
 /**
@@ -86,7 +115,10 @@ export async function graphqlRequestWithProjectLinks(
   const [backendUrl, token, query, variables] = args;
   const result = await graphqlRequest(...args);
   const legacyQuery = /^\s*query Project\(/.test(query)
-    ? query.replace('blockingDecisions { id displayId question status decider { id name } }', '')
+    ? query.replace(
+        'blockingDecisions { id displayId question title kind status decider { id name } }',
+        '',
+      )
     : query.replace('blockedProjects { id name }', '');
 
   if (legacyQuery === query || result.data !== undefined || !result.errors?.length) return result;

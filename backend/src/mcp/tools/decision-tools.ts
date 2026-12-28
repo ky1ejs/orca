@@ -4,7 +4,7 @@ import { type McpToolsDeps, flagExternalTasks, runGraphqlTool, toolError } from 
 
 // This file is the same in backend/src/mcp/tools/ and web/src/shared/hooks/mcp-tools/.
 
-const DECISION_FIELDS = `id displayId number question background status
+const DECISION_FIELDS = `id displayId number question title kind background status
   options { key title consequence } recommendedOption recommendationReason
   askedBy { type name user { id name } } decider { id name }
   attachments { id filename mimeType kind byteSize } chosenOption answer noneOfTheOptions answeredBy { id name } answeredAt
@@ -15,14 +15,24 @@ const DECISION_FIELDS = `id displayId number question background status
   blockedProjects { id name }
   workspace { id slug } createdAt updatedAt`;
 
-const DECISION_LIST_FIELDS = `id displayId question status askedBy { type name } decider { id name }
+const DECISION_LIST_FIELDS = `id displayId question title kind status askedBy { type name } decider { id name }
   chosenOption noneOfTheOptions answeredAt acknowledgedAt blockedTasks { id displayId } blockedProjects { id name }
   workspace { id slug } createdAt`;
 
 const DECISION_STATUS_FIELDS =
-  'id displayId status chosenOption answer noneOfTheOptions answeredAt acknowledgedAt';
+  'id displayId title kind status chosenOption answer noneOfTheOptions answeredAt acknowledgedAt';
 
 const DECISION_ID = z.string().describe('The decision ID, or its display ID such as ORCA-D3');
+
+// JSON Schema measures maxLength in Unicode code points.
+const TITLE_LENGTH = 80;
+const TITLE = z
+  .string()
+  .refine(
+    (title) => [...title.trim()].length <= TITLE_LENGTH,
+    'The title is longer than 80 characters',
+  )
+  .meta({ maxLength: TITLE_LENGTH });
 
 const OPTIONS = z
   .array(
@@ -42,10 +52,15 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'create_decision',
     {
       description:
-        'Ask a workspace member to make a decision. Records what is asked, who asks (a person, an agent or a bot), the member who answers it (the decider), the options with an optional recommendation, and the tasks and projects that wait on the answer. The decider sees it in Orca under Decisions.',
+        'Ask a workspace member to make a decision. Records the question, optional short title and kind (choose, approve, do or check), who asks (a person, an agent or a bot), the member who answers it (the decider), the options with an optional recommendation, and the tasks and projects that wait on the answer. The decider sees it in Orca under Decisions.',
       inputSchema: {
         workspaceId: z.string().describe('The workspace ID'),
         question: z.string().describe('What is being asked, as one question'),
+        title: TITLE.optional().describe('A short title, up to 80 characters'),
+        kind: z
+          .enum(['CHOOSE', 'APPROVE', 'DO', 'CHECK'])
+          .optional()
+          .describe('The kind of decision; omitted counts as CHOOSE'),
         background: z
           .string()
           .optional()
@@ -95,7 +110,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'get_decision',
     {
       description:
-        'Get a decision: its question, options, recommendation, decider, status, answer, whether its asker has acknowledged the answer, the answers it had before it was reopened, blocked tasks and its newest 50 comments (list_comments pages further).',
+        'Get a decision: its short title (or question), kind, question, options, recommendation, decider, status, answer, earlier answers, blocked tasks and newest comments.',
       inputSchema: { id: DECISION_ID },
     },
     async ({ id }) =>
@@ -115,7 +130,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'list_decisions',
     {
       description:
-        "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with askerName, deciderId, answeredSince, blockedTaskId, blockedProjectId and acknowledged; askerName with acknowledged false lists the answers to your own decisions that you haven't acted on yet. To page, pass the last ID of one page as `after` for the next.",
+        "List decisions, newest first (answered ones by when they were answered). With workspaceId, that workspace's decisions; without it, the decisions you are the decider for in every workspace. Narrow it with kind, askerName, deciderId, answeredSince, blockedTaskId, blockedProjectId and acknowledged; askerName with acknowledged false lists the answers to your own decisions that you haven't acted on yet. To page, pass the last ID of one page as `after` for the next.",
       inputSchema: {
         workspaceId: z.string().optional().describe('The workspace ID'),
         status: z
@@ -124,6 +139,10 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
           .describe(
             'Which decisions to list (default OPEN, or ANSWERED with answeredSince or acknowledged)',
           ),
+        kind: z
+          .enum(['CHOOSE', 'APPROVE', 'DO', 'CHECK'])
+          .optional()
+          .describe('Only decisions of this kind; unset kinds count as CHOOSE'),
         askerName: z
           .string()
           .optional()
@@ -194,7 +213,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'get_decisions',
     {
       description:
-        "Check several decisions at once: each one's status, chosen option, answer and when it was answered, and nothing else. A decision that can't be found comes back with an error in its place.",
+        "Check several decisions at once. Returns each one's IDs, title, kind, status, chosen option, answer, noneOfTheOptions, answeredAt and acknowledgedAt. A decision that can't be found comes back with an error in its place.",
       inputSchema: {
         ids: z
           .array(DECISION_ID)
@@ -222,10 +241,18 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
     'update_decision',
     {
       description:
-        'Change an open decision. Answered and cancelled decisions cannot be changed; reopen one first. New options replace all the old ones and clear the recommendation unless you give recommendedOption too.',
+        'Change an open decision, including its short title and kind. Answered and cancelled decisions cannot be changed; reopen one first.',
       inputSchema: {
         id: DECISION_ID,
         question: z.string().optional().describe('The new question'),
+        title: TITLE.nullable()
+          .optional()
+          .describe('The short title, up to 80 characters; null clears it'),
+        kind: z
+          .enum(['CHOOSE', 'APPROVE', 'DO', 'CHECK'])
+          .nullable()
+          .optional()
+          .describe('The kind of decision; null clears it and counts as CHOOSE'),
         background: z.string().optional().describe('The new background, in Markdown'),
         options: OPTIONS.optional(),
         recommendedOption: z

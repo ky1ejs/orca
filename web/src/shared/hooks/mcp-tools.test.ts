@@ -6,7 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSchema, parse, validate } from 'graphql';
+import { buildASTSchema, buildSchema, parse, validate, visit } from 'graphql';
 import { createMcpServer, type McpToolsDeps } from './mcp-tools.js';
 
 vi.mock('../../daemon/sessions.js', () => ({
@@ -210,7 +210,7 @@ describe('MCP tools', () => {
   });
 
   // Helper to start a mock backend that returns a canned response.
-  // Pass `{ raw: ... }` to return an arbitrary JSON response (e.g. GraphQL errors).
+  // Pass `{ raw: ... }` or a function of the request body for a custom response.
   async function withMockBackend(
     response: Record<string, unknown> | ((body: string) => unknown),
     fn: (received: { body: () => string }) => Promise<void>,
@@ -1983,6 +1983,61 @@ describe('MCP tools', () => {
       }
       return sets;
     }
+
+    it.each([false, true])(
+      'supports task reads and decision writes (old schema: %s)',
+      async (old) => {
+        const path = new URL('../../../../backend/src/schema/schema.graphql', import.meta.url);
+        const schema = buildASTSchema(
+          visit(parse(readFileSync(path, 'utf8')), {
+            ObjectTypeDefinition(node) {
+              if (old && node.name.value === 'Decision') {
+                return {
+                  ...node,
+                  fields: node.fields?.filter(
+                    ({ name }) => !['title', 'kind'].includes(name.value),
+                  ),
+                };
+              }
+            },
+          }),
+        );
+        const title = old ? 'Can we ship?' : 'Release approval';
+        const decision = { title, kind: old ? 'Decision' : 'APPROVE' };
+        let requests = 0;
+        await withMockBackend(
+          (body) => {
+            ++requests;
+            const errors = validate(schema, parse(JSON.parse(body).query));
+            return errors.length
+              ? { errors }
+              : { data: { task: { blockingDecisions: [decision] }, createDecision: decision } };
+          },
+          async (received) => {
+            const task = await callTool('get_task', { id: 't1' });
+            const input = {
+              workspaceId: 'ws1',
+              question: 'Can we ship?',
+              deciderId: 'u1',
+              askerType: 'PERSON',
+            };
+            const created = await callTool('create_decision', input);
+            const expected = { title, kind: old ? null : 'APPROVE' };
+            expect(JSON.parse(task.content[0].text).blockingDecisions).toEqual([expected]);
+            expect(JSON.parse(created.content[0].text)).toEqual(expected);
+            expect(JSON.parse(received.body()).variables.input).toEqual(input);
+            expect(requests).toBe(old ? 4 : 2);
+            const explicit = await callTool('create_decision', {
+              ...input,
+              title,
+              kind: 'APPROVE',
+            });
+            expect(!!explicit.isError).toBe(old);
+            expect(requests).toBe(old ? 5 : 3);
+          },
+        );
+      },
+    );
 
     it('validate against the schema', async () => {
       const backendDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../backend');

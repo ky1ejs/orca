@@ -9,6 +9,8 @@
       "decision": {
         "id": "cmxlmfqza002k7dx117h9jr9r",
         "question": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+        "title": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+        "kind": null,
         "status": "OPEN",
         "answeredAt": null,
         "createdAt": "2026-12-13T09:08:23.254Z",
@@ -444,6 +446,8 @@
         {
           "id": "cmxlmfqzm002o7dx141fqawl4",
           "question": "Which payment provider do we start with?",
+          "title": "Which payment provider do we start with?",
+          "kind": null,
           "status": "OPEN",
           "answeredAt": null,
           "createdAt": "2026-12-13T09:08:23.266Z",
@@ -470,6 +474,8 @@
         {
           "id": "cmxlmfqza002k7dx117h9jr9r",
           "question": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+          "title": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+          "kind": null,
           "status": "OPEN",
           "answeredAt": null,
           "createdAt": "2026-12-13T09:08:23.254Z",
@@ -829,6 +835,8 @@
           {
             "id": "cmxlmfqza002k7dx117h9jr9r",
             "question": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+            "title": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+            "kind": null,
             "status": "OPEN",
             "__typename": "Decision",
             "decider": {
@@ -1971,6 +1979,8 @@
         {
           "id": "cmxlmfqzm002o7dx141fqawl4",
           "question": "Which payment provider do we start with?",
+          "title": "Which payment provider do we start with?",
+          "kind": null,
           "status": "OPEN",
           "answeredAt": null,
           "createdAt": "2026-12-13T09:08:23.266Z",
@@ -1997,6 +2007,8 @@
         {
           "id": "cmxlmfqza002k7dx117h9jr9r",
           "question": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+          "title": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+          "kind": null,
           "status": "OPEN",
           "answeredAt": null,
           "createdAt": "2026-12-13T09:08:23.254Z",

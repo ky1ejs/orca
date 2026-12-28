@@ -42,6 +42,7 @@ type AuditChange = { field: string; oldValue: string | null; newValue: string | 
 
 const MAX_OPTIONS = 10;
 const MAX_QUESTION_LENGTH = 2_000;
+const MAX_TITLE_LENGTH = 80;
 const MAX_BACKGROUND_LENGTH = 50_000;
 const MAX_OPTION_TITLE_LENGTH = 300;
 const MAX_OPTION_CONSEQUENCE_LENGTH = 2_000;
@@ -88,6 +89,15 @@ function optionalText(
   if (!text) return null;
   if (text.length > max) throw invalidInput(`${field} is longer than ${max} characters`);
   return text;
+}
+
+function optionalTitle(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  const title = value?.trim() || null;
+  if (title && [...title].length > MAX_TITLE_LENGTH) {
+    throw invalidInput(`The title is longer than ${MAX_TITLE_LENGTH} characters`);
+  }
+  return title;
 }
 
 function toOptions(input: Array<{ title: string; consequence?: string | null }>): DecisionOption[] {
@@ -345,6 +355,13 @@ function filterWhere(filter: DecisionFilter | null | undefined): Prisma.Decision
     });
   }
   if (filter.deciderId) where.push({ deciderId: filter.deciderId });
+  if (filter.kind) {
+    where.push(
+      filter.kind === 'CHOOSE'
+        ? { OR: [{ kind: 'CHOOSE' }, { kind: null }] }
+        : { kind: filter.kind },
+    );
+  }
   if (filter.answeredSince) where.push({ answeredAt: { gt: filter.answeredSince } });
   if (filter.acknowledged != null) {
     where.push({
@@ -502,6 +519,7 @@ export const decisionResolvers = {
       await requireWorkspaceAccess(context.prisma, workspaceId, context.userId);
 
       const question = requiredText(input.question, 'The question', MAX_QUESTION_LENGTH);
+      const title = optionalTitle(input.title);
       const background = optionalText(input.background, 'The background', MAX_BACKGROUND_LENGTH);
       const askerType = input.askerType ?? 'PERSON';
       const askerName = optionalText(input.askerName, 'The asker name', MAX_ASKER_NAME_LENGTH);
@@ -546,6 +564,8 @@ export const decisionResolvers = {
             workspaceId,
             number: decisionCounter,
             question,
+            title,
+            kind: input.kind ?? null,
             background,
             options: options as unknown as Prisma.InputJsonValue,
             recommendedOption,
@@ -578,6 +598,15 @@ export const decisionResolvers = {
       if (input.question != null) {
         data.question = requiredText(input.question, 'The question', MAX_QUESTION_LENGTH);
         changes.push(...change('question', existing.question, data.question));
+      }
+      const title = optionalTitle(input.title);
+      if (title !== undefined && title !== existing.title) {
+        data.title = title;
+        changes.push(...change('title', existing.title, title));
+      }
+      if (input.kind !== undefined && input.kind !== existing.kind) {
+        data.kind = input.kind;
+        changes.push(...change('kind', existing.kind, input.kind));
       }
       const background = optionalText(input.background, 'The background', MAX_BACKGROUND_LENGTH);
       if (background !== undefined) {
@@ -887,6 +916,7 @@ export const decisionResolvers = {
     },
   } satisfies Pick<SubscriptionResolvers, 'decisionChanged' | 'myDecisionChanged'>,
   Decision: {
+    title: (parent) => parent.title ?? parent.question,
     images: async (parent, _, context) => onlyImages(await currentAnswerFiles(parent, context)),
     attachments: async (parent, _, context) =>
       (await currentAnswerFiles(parent, context)).map(withKind),

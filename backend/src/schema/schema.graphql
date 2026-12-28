@@ -898,6 +898,14 @@ enum DecisionStatus {
   CANCELLED
 }
 
+"The kind of decision: CHOOSE selects among options; APPROVE grants or denies; DO requests an action; CHECK asks for verification."
+enum DecisionKind {
+  CHOOSE
+  APPROVE
+  DO
+  CHECK
+}
+
 "What kind of asker raised a decision."
 enum DecisionAskerType {
   PERSON
@@ -939,6 +947,10 @@ type Decision {
   workspace: Workspace!
   "What is being asked."
   question: String!
+  "A short summary, or the question when no title was supplied."
+  title: String!
+  "The kind of decision. Unset decisions count as CHOOSE."
+  kind: DecisionKind
   "Markdown the decider needs to answer."
   background: String
   options: [DecisionOption!]!
@@ -992,6 +1004,8 @@ type DecisionAnswer {
 
 "Narrows a list of decisions. Every field given must match."
 input DecisionFilter {
+  "Only decisions of this kind. Unset kinds count as CHOOSE."
+  kind: DecisionKind
   "Who asked: an agent's or bot's name, or a person asker's name. Case doesn't matter."
   askerName: String
   "The decider's user ID."
@@ -1013,6 +1027,8 @@ input DecisionOptionInput {
 input CreateDecisionInput {
   workspaceId: ID!
   question: String!
+  title: String
+  kind: DecisionKind
   background: String
   "Leave out for an open question answered in words. Keys A, B, C... are given in order."
   options: [DecisionOptionInput!]
@@ -1032,6 +1048,8 @@ input CreateDecisionInput {
 
 input UpdateDecisionInput {
   question: String
+  title: String
+  kind: DecisionKind
   background: String
   "Replaces all options. Clears the recommendation and its reason unless recommendedOption is given too, since keys follow the new order."
   options: [DecisionOptionInput!]

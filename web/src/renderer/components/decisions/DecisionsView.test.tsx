@@ -43,6 +43,7 @@ describe('DecisionsView', () => {
       id: 'd2',
       displayId: 'PILLAR-D4',
       question: 'Ship the beta to TestFlight?',
+      title: 'Beta release',
       workspace: { __typename: 'Workspace', id: 'ws-2', name: 'Pillar', slug: 'pillar' },
     });
     const ownHere = testDecision();
@@ -67,7 +68,7 @@ describe('DecisionsView', () => {
     expect(others).toHaveTextContent('Sam decides');
     expect(screen.queryByTestId('decisions-answered')).not.toBeInTheDocument();
 
-    await userEvent.click(within(yours).getByText('Ship the beta to TestFlight?'));
+    await userEvent.click(within(yours).getByText('Beta release'));
     expect(mockNavigate).toHaveBeenCalledWith({
       view: 'decision',
       id: 'd2',

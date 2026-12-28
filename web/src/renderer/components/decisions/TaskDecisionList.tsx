@@ -10,7 +10,7 @@ import { DecisionStatusBadge } from './DecisionStatusBadge.js';
 type TaskBlockingDecision = NonNullable<TaskQuery['task']>['blockingDecisions'][number];
 type BlockingDecision = Pick<
   TaskBlockingDecision,
-  'id' | 'displayId' | 'question' | 'status' | 'decider'
+  'id' | 'displayId' | 'question' | 'title' | 'status' | 'decider'
 >;
 
 /** The decisions a task waits on. Shows nothing when there are none. */
@@ -61,7 +61,7 @@ export function BlockingDecisionList({
             <span
               className={`text-fg text-body-sm truncate ${target === 'project' ? 'max-md:order-last max-md:basis-full max-md:whitespace-normal max-md:break-words' : ''}`}
             >
-              {decision.question}
+              {decision.title ?? decision.question}
             </span>
             <div className="flex-1" />
             {decision.status === DecisionStatus.Open && (

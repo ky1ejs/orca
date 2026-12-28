@@ -1,6 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { connect, selectedFields } from './test-client.js';
 
+describe('decision write tools', () => {
+  it('accepts title and kind on create and update and returns both fields', async () => {
+    const { calls, call } = await connect({ createDecision: {}, updateDecision: {} });
+    await call('create_decision', {
+      workspaceId: 'ws1',
+      question: 'Ship it?',
+      title: 'Release approval',
+      kind: 'APPROVE',
+      deciderId: 'u1',
+    });
+    expect(calls[0].variables).toMatchObject({
+      input: { question: 'Ship it?', title: 'Release approval', kind: 'APPROVE' },
+    });
+    expect(selectedFields(calls[0].query)).toEqual(expect.arrayContaining(['title', 'kind']));
+    await call('update_decision', { id: 'd1', title: null, kind: 'CHECK' });
+    expect(calls[1].variables).toMatchObject({ input: { title: null, kind: 'CHECK' } });
+    expect(selectedFields(calls[1].query)).toEqual(expect.arrayContaining(['title', 'kind']));
+  });
+
+  it('accepts 80 Unicode code points and rejects 81 for decision titles', async () => {
+    const { calls, call } = await connect({ createDecision: {}, updateDecision: {} });
+    const create = (title: string) =>
+      call('create_decision', { workspaceId: 'ws1', question: 'Ship it?', deciderId: 'u1', title });
+    const update = (title: string) => call('update_decision', { id: 'd1', title });
+    const title = '🚢'.repeat(80);
+
+    for (const write of [create, update]) {
+      expect((await write(title)).isError).toBe(false);
+      expect(await write(title + '🚢')).toMatchObject({
+        isError: true,
+        text: expect.stringContaining('The title is longer than 80 characters'),
+      });
+    }
+    expect(calls).toHaveLength(2);
+    for (const { variables } of calls) expect(variables).toMatchObject({ input: { title } });
+  });
+});
+
 function task(
   id: string,
   updatedAt: string,
@@ -110,6 +148,15 @@ describe('search_tasks', () => {
 });
 
 describe('list_decisions', () => {
+  it('passes kind filtering and selects title and kind for both decision lists', async () => {
+    const { calls, call } = await connect({ decisions: [] });
+    await call('list_decisions', { workspaceId: 'ws1', kind: 'APPROVE' });
+    expect(calls[0].variables).toMatchObject({ filter: { kind: 'APPROVE' } });
+    expect(selectedFields(calls[0].query)).toEqual(expect.arrayContaining(['title', 'kind']));
+    await call('list_decisions', { kind: 'CHOOSE' });
+    expect(selectedFields(calls[1].query)).toEqual(expect.arrayContaining(['title', 'kind']));
+  });
+
   it('passes the filters and cursor, and defaults to answered decisions with answeredSince', async () => {
     const { calls, call } = await connect({ myDecisions: [] });
     await call('list_decisions', {
@@ -165,9 +212,17 @@ describe('answer_decision and acknowledge_decision', () => {
 
 describe('get_decisions', () => {
   it('returns each decision, with an error in place of one that was not found', async () => {
-    const found = { id: 'd1', displayId: 'ORCA-D1', status: 'ANSWERED', chosenOption: 'a' };
+    const found = {
+      id: 'd1',
+      displayId: 'ORCA-D1',
+      status: 'ANSWERED',
+      chosenOption: 'a',
+      title: 'Release approval',
+      kind: 'APPROVE',
+    };
     const { calls, call } = await connect({ decisionsByIds: [found, null] });
     const result = await call('get_decisions', { ids: ['ORCA-D1', 'ORCA-D404'] });
+    expect(selectedFields(calls[0].query)).toEqual(expect.arrayContaining(['title', 'kind']));
     expect(calls[0].variables).toEqual({ ids: ['ORCA-D1', 'ORCA-D404'] });
     expect(JSON.parse(result.text)).toEqual([
       found,

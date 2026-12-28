@@ -60,6 +60,7 @@ let mockTask: {
     id: string;
     displayId: string;
     question: string;
+    title?: string;
     status: DecisionStatus;
     decider: { id: string; name: string };
     blockedTasks: { id: string }[];
@@ -637,18 +638,18 @@ describe('TaskDetail', () => {
 
     it('lists the decisions the task waits on and opens one on click', async () => {
       mockTask.blockingDecisions = [
-        decision('1', DecisionStatus.Open, ['task-1']),
+        { ...decision('1', DecisionStatus.Open, ['task-1']), title: 'Release approval' },
         decision('2', DecisionStatus.Answered, ['task-1']),
       ];
       await importAndRender();
 
       const section = screen.getByTestId('task-decisions');
-      expect(section).toHaveTextContent('Question 1');
+      expect(section).toHaveTextContent('Release approval');
       expect(section).toHaveTextContent('Kai decides');
       expect(section).toHaveTextContent('Question 2');
       expect(section).toHaveTextContent('Answered');
 
-      await userEvent.click(screen.getByText('Question 1'));
+      await userEvent.click(screen.getByText('Release approval'));
       expect(mockNavigate).toHaveBeenCalledWith({
         view: 'decision',
         id: '1',

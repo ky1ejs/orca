@@ -48,6 +48,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(yours).toContainText('bot');
     const others = page.getByTestId('decisions-waiting-on-others');
     await expect(others.getByTestId('decision-row')).toHaveCount(1);
+    await expect(others).toContainText('Tracker name');
     await expect(others).toContainText('Sam Okafor decides');
     await expect(page.getByTestId('decisions-answered')).toContainText(
       'Keep task numbers per workspace?',
