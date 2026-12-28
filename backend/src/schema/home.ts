@@ -32,6 +32,7 @@ type ReadScope = {
 type Counted<T> = T & { totalCount: number };
 
 type HomeCount = { needsYou: { totalCount: number } };
+/** @public Referenced by the Home mapper in codegen.ts. */
 export type HomeParent =
   | HomeCount
   | (Omit<Home, 'needsYou' | 'decisions' | 'actions' | 'waitingTotal'> &
