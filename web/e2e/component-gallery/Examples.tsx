@@ -29,6 +29,50 @@ const statuses = [
   { value: 'merged', label: 'Merged' },
 ];
 const stages = ['Writing', 'In review', 'Merged'] as const;
+const longDialog = new URLSearchParams(location.search).has('long-dialog');
+
+function ConfirmationExamples({ onDelete }: { onDelete: () => void }) {
+  const [finishRemoval, setFinishRemoval] = useState<(() => void) | null>(null);
+  return (
+    <div className="grid justify-items-start gap-2">
+      <ConfirmInPlace
+        question="Remove for everyone?"
+        confirmLabel="Remove"
+        cancelLabel="Keep"
+        busyLabel="Removing…"
+        initiallyAsking
+        onConfirm={() => new Promise<void>((resolve) => setFinishRemoval(() => resolve))}
+      >
+        Remove file
+      </ConfirmInPlace>
+      {finishRemoval && (
+        <Button
+          variant="quiet"
+          size="sm"
+          onClick={() => {
+            finishRemoval();
+            setFinishRemoval(null);
+          }}
+        >
+          Finish removal
+        </Button>
+      )}
+      <ConfirmInPlace
+        question="Remove the archived notes?"
+        confirmLabel="Remove notes"
+        initiallyAsking
+        onConfirm={async () => {
+          throw new Error('Example failed removal');
+        }}
+      >
+        Remove archived notes
+      </ConfirmInPlace>
+      <ConfirmInPlace question="Remove the draft?" onConfirm={onDelete}>
+        Delete draft
+      </ConfirmInPlace>
+    </div>
+  );
+}
 
 export function Examples({ theme }: { theme: string }) {
   const [status, setStatus] = useState('review');
@@ -110,6 +154,15 @@ export function Examples({ theme }: { theme: string }) {
           />
           <OptionCard
             name={group}
+            value="pause"
+            title="Pause the review"
+            detail="Unavailable while a review is running"
+            checked={false}
+            disabled
+            onChange={setOption}
+          />
+          <OptionCard
+            name={group}
             value="change"
             title="No, change something first"
             detail="Say what to change"
@@ -119,21 +172,7 @@ export function Examples({ theme }: { theme: string }) {
         </fieldset>
       </Row>
       <Row label="ConfirmInPlace">
-        <div className="grid justify-items-start gap-2">
-          <ConfirmInPlace
-            question="Remove for everyone?"
-            confirmLabel="Remove"
-            cancelLabel="Keep"
-            busyLabel="Removing…"
-            initiallyAsking
-            onConfirm={report('File removed')}
-          >
-            Remove file
-          </ConfirmInPlace>
-          <ConfirmInPlace question="Remove the draft?" onConfirm={report('Draft deleted')}>
-            Delete draft
-          </ConfirmInPlace>
-        </div>
+        <ConfirmationExamples onDelete={report('Draft deleted')} />
       </Row>
       <Row label="FileTile / DropSlot">
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
@@ -190,7 +229,18 @@ export function Examples({ theme }: { theme: string }) {
           {dialog === 'preview' ? (
             <img src={boardPreview} alt="Example review board" className="w-full rounded-lg" />
           ) : (
-            <p className="text-body text-fg-secondary">Choose files to add to this review.</p>
+            <>
+              <p className="text-body text-fg-secondary">Choose files to add to this review.</p>
+              {longDialog && (
+                <ul className="mt-3 grid gap-2">
+                  {Array.from({ length: 40 }, (_, index) => (
+                    <li className="rounded-md bg-surface-raised p-3 text-body" key={index}>
+                      Review notes {index + 1}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </Dialog>
         <output className="block text-body text-fg-muted">{action}</output>

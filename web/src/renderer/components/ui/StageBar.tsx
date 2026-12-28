@@ -20,6 +20,9 @@ export function StageBar({ stages, current, waiting }: StageBarProps) {
             className={`block break-words text-label-sm ${index === current ? 'font-semibold text-fg' : 'text-fg-muted'}`}
           >
             {stage}
+            {index === current && waiting && (
+              <span className="block font-normal text-fg-secondary">Waiting on you</span>
+            )}
           </span>
         </div>
       ))}

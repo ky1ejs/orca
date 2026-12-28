@@ -30,7 +30,7 @@ export function Dialog({ open, title, onDismiss, children, actions }: DialogProp
         event.stopPropagation();
         onDismiss();
       }}
-      className="fixed inset-0 z-modal m-auto max-h-[calc(100dvh-2rem)] w-[min(calc(100%-2rem),32rem)] overflow-auto rounded-xl border border-edge bg-surface-overlay p-5 text-fg shadow-modal backdrop:z-modal-backdrop backdrop:bg-surface/70"
+      className="fathom-dialog fixed inset-0 z-modal m-auto max-h-[calc(100dvh-2rem)] w-[min(calc(100%-2rem),32rem)] overflow-auto overscroll-contain rounded-xl border border-edge bg-surface-overlay p-5 text-fg shadow-modal backdrop:z-modal-backdrop backdrop:bg-surface/70"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id={titleId} className="min-w-0 break-words text-heading-md">

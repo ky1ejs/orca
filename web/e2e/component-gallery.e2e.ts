@@ -83,6 +83,16 @@ for (const width of [1440, 375]) {
         await expect(panel.getByRole('dialog', { name: 'Attach files' })).toBeVisible();
         await capture(`${prefix}-dialog`);
         await page.keyboard.press('Escape');
+
+        const pending = panel.getByRole('group', { name: 'Remove for everyone?' });
+        const failure = panel.getByRole('group', { name: 'Remove the archived notes?' });
+        await pending.getByRole('button', { name: 'Remove', exact: true }).press('Enter');
+        await failure.getByRole('button', { name: 'Remove notes' }).press('Enter');
+        await expect(pending.getByRole('button', { name: 'Removing…' })).toBeDisabled();
+        await expect(failure.getByRole('alert')).toContainText('Try again');
+        await capture(`${prefix}-confirmation`);
+        await panel.getByRole('button', { name: 'Finish removal' }).press('Enter');
+        await failure.getByRole('button', { name: 'Cancel' }).press('Enter');
       }
     } finally {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -288,20 +298,21 @@ test('bands, stage bars and option cards expose actions, stages and radio state'
 }) => {
   await page.goto(gallery);
   const dark = page.getByRole('region', { name: 'Dark' });
-  await expect(dark.getByText('Waiting on you')).toBeVisible();
   await expect(dark.getByText('Moving', { exact: true })).toBeVisible();
   await dark.getByRole('button', { name: 'Yes, allow' }).press('Enter');
   await expect(dark.getByText('Review limit increased')).toBeVisible();
   await dark.getByRole('button', { name: 'Keep limit' }).press('Space');
   await expect(dark.getByText('Review limit kept')).toBeVisible();
-  await expect(
-    dark.getByRole('img', { name: 'Stage: In review (waiting on you)', exact: true }),
-  ).toBeVisible();
-  await expect(dark.getByRole('img', { name: 'Stage: In review', exact: true })).toBeVisible();
-  const darkBand = dark.getByText('Waiting on you', { exact: true }).locator('../..');
+  const waiting = dark.getByRole('img', { name: 'Stage: In review (waiting on you)', exact: true });
+  await expect(waiting.getByText('Waiting on you', { exact: true })).toBeVisible();
+  const moving = dark.getByRole('img', { name: 'Stage: In review', exact: true });
+  await expect(moving.getByText('Waiting on you', { exact: true })).toHaveCount(0);
+  const darkBand = dark
+    .getByText('Allow up to three more reviews?', { exact: true })
+    .locator('../..');
   const lightBand = page
     .getByRole('region', { name: 'Light' })
-    .getByText('Waiting on you', { exact: true })
+    .getByText('Allow up to three more reviews?', { exact: true })
     .locator('../..');
   await expect(lightBand).not.toHaveCSS(
     'background-color',
@@ -313,6 +324,7 @@ test('bands, stage bars and option cards expose actions, stages and radio state'
   const start = dark.getByRole('radio', { name: 'Yes, start as drafted' });
   const change = dark.getByRole('radio', { name: 'No, change something first' });
   await expect(start).toBeChecked();
+  await expect(dark.getByRole('radio', { name: 'Pause the review' })).toBeDisabled();
   await expect(start).toHaveAccessibleDescription('Recommended: Nothing else waits');
   await start.press('ArrowDown');
   await expect(change).toBeChecked();
@@ -362,7 +374,9 @@ test('inline confirmation offers a keyboard-safe exit', async ({ page }) => {
   const dark = page.getByRole('region', { name: 'Dark' });
   const trigger = dark.getByRole('button', { name: 'Delete draft' });
   await trigger.press('Enter');
-  await expect(dark.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(
+    dark.getByRole('group', { name: 'Remove the draft?' }).getByRole('button', { name: 'Cancel' }),
+  ).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
   await expect(dark.getByText('Draft deleted')).toBeHidden();
@@ -399,4 +413,34 @@ test('modal focus stays inside the dialog and returns to the opener', async ({ p
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
+});
+
+test('an open modal locks the document while leaving its own content scrollable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${gallery}?long-dialog`);
+  const dark = page.getByRole('region', { name: 'Dark' });
+  const opener = dark.getByRole('button', { name: 'Open dialog' });
+  await opener.click();
+  const dialog = dark.getByRole('dialog', { name: 'Attach files' });
+  await expect(dialog).toBeVisible();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  expect(scrollY).toBeGreaterThan(0);
+
+  await page.mouse.move(2, 2);
+  await page.mouse.wheel(0, 600);
+  await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
+  await dialog.hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => dialog.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+  await page.mouse.move(2, 2);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollY);
 });
