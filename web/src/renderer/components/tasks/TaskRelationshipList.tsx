@@ -1,16 +1,18 @@
 import { useState, memo } from 'react';
 import { useClient } from 'urql';
-import { Plus, LinkHorizontal, LoaderCircle } from 'lucide-react';
-import { iconSize } from '../../tokens/icon-size.js';
+import { Plus } from 'lucide-react';
 import {
   type TaskQuery,
   TaskRelationshipDisplayType,
   TaskRelationshipType,
 } from '../../graphql/__generated__/generated.js';
+import { Button } from '../ui/Button.js';
+import { Field } from '../ui/Field.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskLinkRow } from './TaskLinkRow.js';
 import { useCreateTaskRelationship, useRemoveTaskRelationship } from '../../hooks/useGraphQL.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
+import { isTerminalStatus } from '../../utils/task-status.js';
 import { lookupTaskByDisplayId } from '../../utils/lookup-task.js';
 
 type RelationshipItem = NonNullable<TaskQuery['task']>['relationships'][number];
@@ -33,8 +35,8 @@ const DISPLAY_TYPE_LABELS: Record<TaskRelationshipDisplayType, string> = {
 };
 
 const DISPLAY_TYPE_ORDER: TaskRelationshipDisplayType[] = [
-  TaskRelationshipDisplayType.BlockedBy,
   TaskRelationshipDisplayType.Blocks,
+  TaskRelationshipDisplayType.BlockedBy,
   TaskRelationshipDisplayType.RelatesTo,
   TaskRelationshipDisplayType.Duplicates,
   TaskRelationshipDisplayType.DuplicatedBy,
@@ -112,6 +114,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
   };
 
   const handleRemove = async (id: string) => {
+    setError(null);
     const result = await removeTaskRelationship(id);
     if (result.error) {
       setError(graphQLErrorMessage(result.error));
@@ -130,100 +133,102 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
   const grouped = groupByDisplayType(relationships);
 
   return (
-    <section>
+    <section className="min-w-0">
       <SectionHeading
         title="Relationships"
         count={relationships.length}
         action={
           !showForm && (
-            <button
-              type="button"
-              onClick={() => setShowForm(true)}
-              className="inline-flex items-center gap-1 text-fg-muted hover:text-fg text-label-md px-2 py-1 rounded-md hover:bg-surface-hover transition-colors"
-            >
-              <Plus className={iconSize.xs} />
+            <Button size="sm" variant="quiet" icon={<Plus />} onClick={() => setShowForm(true)}>
               Add link
-            </button>
+            </Button>
           )
         }
       />
-      {relationships.length > 0 && (
+      {relationships.length ? (
         <div className="space-y-3">
-          {DISPLAY_TYPE_ORDER.filter((dt) => grouped.has(dt)).map((dt) => (
-            <div key={dt}>
-              <span className="text-fg-faint text-label-sm font-medium uppercase tracking-wider block mb-1.5">
-                {DISPLAY_TYPE_LABELS[dt]}
-              </span>
-              <div className="space-y-1">
-                {grouped.get(dt)!.map((rel) => (
-                  <TaskLinkRow
-                    key={rel.id}
-                    task={rel.relatedTask}
-                    onRemove={() => handleRemove(rel.id)}
-                    removeDisabled={removing}
-                    removeTitle="Remove relationship"
-                    removeLabel={`Remove relationship with ${rel.relatedTask.displayId}`}
-                  />
-                ))}
+          {DISPLAY_TYPE_ORDER.map((displayType) => {
+            const links = grouped.get(displayType);
+            if (!links) return null;
+
+            const allClosed =
+              displayType === TaskRelationshipDisplayType.BlockedBy &&
+              links.every(({ relatedTask }) => isTerminalStatus(relatedTask.status));
+
+            return (
+              <div key={displayType}>
+                <div className="mb-1.5 flex items-baseline gap-2 text-label-sm">
+                  <h3 className="font-medium text-fg-secondary">
+                    {DISPLAY_TYPE_LABELS[displayType]}
+                  </h3>
+                  {allClosed && <span className="text-success">All closed</span>}
+                </div>
+                <ul className="space-y-1">
+                  {links.map((rel) => (
+                    <li key={rel.id}>
+                      <TaskLinkRow
+                        task={rel.relatedTask}
+                        fullTitle
+                        onRemove={() => void handleRemove(rel.id)}
+                        removeDisabled={removing}
+                        removeLabel={`Remove relationship with ${rel.relatedTask.displayId}`}
+                      />
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
+      ) : (
+        !showForm && <p className="text-body-sm text-fg-muted">No relationships.</p>
       )}
-      {showForm ? (
-        <div className="mt-3">
-          <div className="flex items-center gap-2">
-            <LinkHorizontal className={`${iconSize.sm} text-fg-faint flex-shrink-0`} />
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value as TaskRelationshipType)}
-              className="px-2 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm focus:outline-none focus:border-accent"
-            >
-              {MANUAL_RELATIONSHIP_TYPES.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={targetDisplayId}
-              onChange={(e) => setTargetDisplayId(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleAdd();
-                if (e.key === 'Escape') handleCancel();
-              }}
-              placeholder="WORKSPACE-123"
-              className="flex-1 px-3 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm placeholder-fg-faint focus:outline-none focus:border-accent"
-              autoFocus
-            />
-            <button
-              onClick={handleAdd}
-              disabled={creating || !targetDisplayId.trim()}
-              className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 inline-flex items-center gap-1"
-            >
-              {creating && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
-              Add
-            </button>
-            <button
-              onClick={handleCancel}
-              className="px-3 py-1.5 bg-surface-hover hover:bg-surface-overlay text-fg text-label-md rounded-md transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : relationships.length === 0 ? (
-        <button
-          type="button"
-          onClick={() => setShowForm(true)}
-          className="w-full mt-1 px-4 py-3 border border-dashed border-edge-subtle rounded-md text-fg-faint hover:text-fg-muted hover:border-edge text-label-md transition-colors inline-flex items-center justify-center gap-1.5"
+      {showForm && (
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!creating) void handleAdd();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') handleCancel();
+          }}
         >
-          <Plus className={iconSize.xs} />
-          Add Relationship
-        </button>
-      ) : null}
-      {error && <p className="text-error text-label-sm mt-2">{error}</p>}
+          <Field
+            label="Relationship type"
+            type="select"
+            value={type}
+            options={MANUAL_RELATIONSHIP_TYPES}
+            onChange={(value) => setType(value as TaskRelationshipType)}
+          />
+          <Field
+            label="Task ID"
+            value={targetDisplayId}
+            onChange={setTargetDisplayId}
+            placeholder="WORKSPACE-123"
+            inputProps={{ autoFocus: true }}
+          />
+          <div className="flex gap-2">
+            <Button
+              type="submit"
+              size="sm"
+              busy={creating}
+              busyLabel="Adding…"
+              disabled={!targetDisplayId.trim()}
+            >
+              Add
+            </Button>
+            <Button size="sm" variant="quiet" onClick={handleCancel}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="mt-2 text-label-sm text-error">
+          {error}
+        </p>
+      )}
     </section>
   );
 });

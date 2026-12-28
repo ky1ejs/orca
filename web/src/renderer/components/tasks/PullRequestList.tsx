@@ -1,16 +1,25 @@
 import { useState, memo } from 'react';
-import { ExternalLink, X, Plus, Link, LoaderCircle } from 'lucide-react';
+import { ExternalLink, GitBranch, Plus, X } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
-import { type TaskQuery } from '../../graphql/__generated__/generated.js';
+import { ReviewStatus, type TaskQuery } from '../../graphql/__generated__/generated.js';
 import { CIStatusBadge } from './CIStatusBadge.js';
 import { PullRequestBadge } from './PullRequestBadge.js';
 import { PullRequestIcon } from './PullRequestIcon.js';
-import { ReviewIndicator } from './ReviewIndicator.js';
+import { Button } from '../ui/Button.js';
+import { Field } from '../ui/Field.js';
+import { IconButton } from '../ui/IconButton.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
 import { useUnlinkPullRequest } from '../../hooks/useGraphQL.js';
 import { useLinkPrForm } from '../../hooks/useLinkPrForm.js';
 
 type PullRequestItem = NonNullable<TaskQuery['task']>['pullRequests'][number];
+
+const REVIEW_LABELS: Record<ReviewStatus, string> = {
+  [ReviewStatus.None]: 'Awaiting review',
+  [ReviewStatus.Approved]: 'Approved',
+  [ReviewStatus.ChangesRequested]: 'Changes requested',
+  [ReviewStatus.Commented]: 'Commented',
+};
 
 interface PullRequestListProps {
   pullRequests: PullRequestItem[];
@@ -29,6 +38,7 @@ export const PullRequestList = memo(function PullRequestList({
   const [unlinkError, setUnlinkError] = useState<string | null>(null);
 
   const handleUnlink = async (id: string) => {
+    setUnlinkError(null);
     const result = await unlinkPullRequest(id);
     if (result.error) {
       setUnlinkError(result.error.graphQLErrors[0]?.message ?? result.error.message);
@@ -38,109 +48,104 @@ export const PullRequestList = memo(function PullRequestList({
   };
 
   return (
-    <section>
+    <section className="min-w-0">
       <SectionHeading
         title="Pull Requests"
         count={pullRequests.length}
         action={
           !showForm && (
-            <button
-              type="button"
-              onClick={() => setShowForm(true)}
-              className="inline-flex items-center gap-1 text-fg-muted hover:text-fg text-label-md px-2 py-1 rounded-md hover:bg-surface-hover transition-colors"
-            >
-              <Plus className={iconSize.xs} />
+            <Button size="sm" variant="quiet" icon={<Plus />} onClick={() => setShowForm(true)}>
               Link PR
-            </button>
+            </Button>
           )
         }
       />
-      {pullRequests.length > 0 && (
-        <div className="space-y-1.5">
+      {pullRequests.length ? (
+        <ul className="space-y-2">
           {pullRequests.map((pr) => (
-            <div
-              key={pr.id}
-              className="group flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md transition-colors hover:bg-surface-hover/40 hover:border-edge"
-            >
-              <PullRequestIcon status={pr.status} className={iconSize.sm} />
+            <li key={pr.id} className="rounded-md border border-edge-subtle bg-surface-raised p-3">
+              <div className="flex items-center gap-2">
+                <PullRequestIcon status={pr.status} className={`${iconSize.sm} shrink-0`} />
+                <span className="font-mono text-code text-fg-muted">#{pr.number}</span>
+                <PullRequestBadge status={pr.status} draft={pr.draft} />
+                <IconButton
+                  onClick={() => void handleUnlink(pr.id)}
+                  disabled={unlinking}
+                  className="ml-auto -my-1"
+                  icon={<X />}
+                  label="Unlink pull request"
+                />
+              </div>
               <a
                 href={pr.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-fg hover:text-accent text-body-sm font-medium transition-colors inline-flex items-center gap-1.5 min-w-0"
+                className="focus-ring mt-1 block rounded-sm text-body-sm font-medium text-fg [overflow-wrap:anywhere] hover:text-accent"
               >
-                <span className="text-fg-faint font-mono text-code">#{pr.number}</span>
-                <span className="truncate">{pr.title}</span>
+                {pr.title}
                 <ExternalLink
-                  className={`${iconSize.xs} flex-shrink-0 text-fg-faint opacity-0 group-hover:opacity-100 transition-opacity`}
+                  aria-hidden="true"
+                  className={`${iconSize.xs} ml-1.5 inline text-fg-muted`}
                 />
               </a>
-              <div className="flex-1" />
-              <ReviewIndicator status={pr.reviewStatus} />
-              <CIStatusBadge status={pr.checkStatus} />
-              <PullRequestBadge status={pr.status} draft={pr.draft} />
-              <span className="text-fg-faint text-label-sm font-mono flex-shrink-0 hidden md:inline">
-                {pr.repository}
-              </span>
-              <span className="text-fg-muted text-label-sm flex-shrink-0 hidden md:inline">
-                {pr.author}
-              </span>
-              <button
-                onClick={() => handleUnlink(pr.id)}
-                disabled={unlinking}
-                className="reveal-on-hover tap-target p-1 text-fg-faint hover:text-error hover:bg-error-muted/40 rounded transition-all"
-                title="Unlink pull request"
-              >
-                <X className={iconSize.xs} />
-              </button>
-            </div>
+              <div className="mt-2 space-y-1 font-mono text-code text-fg-muted [overflow-wrap:anywhere]">
+                <p>{pr.repository}</p>
+                <p>
+                  <GitBranch aria-hidden="true" className={`${iconSize.xs} mr-1.5 inline`} />
+                  {pr.headBranch}
+                </p>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-fg-muted">
+                <span>Review: {REVIEW_LABELS[pr.reviewStatus]}</span>
+                <span className="inline-flex items-center gap-1">
+                  CI: {pr.checkStatus ? <CIStatusBadge status={pr.checkStatus} /> : 'No checks'}
+                </span>
+                {pr.author && <span className="[overflow-wrap:anywhere]">{pr.author}</span>}
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
+      ) : (
+        !showForm && <p className="text-body-sm text-fg-muted">No pull requests.</p>
       )}
-      {showForm ? (
-        <div className="mt-3">
-          <div className="flex items-center gap-2">
-            <Link className={`${iconSize.sm} text-fg-faint flex-shrink-0`} />
-            <input
-              type="text"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleLink();
-                if (e.key === 'Escape') handleCancel();
-              }}
-              placeholder="https://github.com/owner/repo/pull/123"
-              className="flex-1 px-3 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm placeholder-fg-faint focus:outline-none focus:border-accent"
-              autoFocus
-            />
-            <button
-              onClick={handleLink}
-              disabled={linking || !url.trim()}
-              className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 inline-flex items-center gap-1"
-            >
-              {linking && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
-              Link
-            </button>
-            <button
-              onClick={handleCancel}
-              className="px-3 py-1.5 bg-surface-hover hover:bg-surface-overlay text-fg text-label-md rounded-md transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : pullRequests.length === 0 ? (
-        <button
-          type="button"
-          onClick={() => setShowForm(true)}
-          className="w-full mt-1 px-4 py-3 border border-dashed border-edge-subtle rounded-md text-fg-faint hover:text-fg-muted hover:border-edge text-label-md transition-colors inline-flex items-center justify-center gap-1.5"
+      {showForm && (
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (url.trim() && !linking) void handleLink();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') handleCancel();
+          }}
         >
-          <Plus className={iconSize.xs} />
-          Link Pull Request
-        </button>
-      ) : null}
+          <Field
+            label="Pull request URL"
+            value={url}
+            onChange={setUrl}
+            placeholder="https://github.com/owner/repo/pull/123"
+            inputProps={{ autoFocus: true }}
+          />
+          <div className="flex gap-2">
+            <Button
+              type="submit"
+              size="sm"
+              busy={linking}
+              busyLabel="Linking…"
+              disabled={!url.trim()}
+            >
+              Link
+            </Button>
+            <Button size="sm" variant="quiet" onClick={handleCancel}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
       {(linkError || unlinkError) && (
-        <p className="text-error text-label-sm mt-2">{linkError ?? unlinkError}</p>
+        <p role="alert" className="mt-2 text-label-sm text-error">
+          {linkError ?? unlinkError}
+        </p>
       )}
     </section>
   );

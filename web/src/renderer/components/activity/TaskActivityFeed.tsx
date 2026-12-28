@@ -21,7 +21,6 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
   if (error) {
     return (
       <div>
-        <span className="text-fg-faint text-label-md block mb-2">Activity</span>
         <p className="text-error text-body-sm">
           Failed to load activity.{' '}
           <button
@@ -40,6 +39,7 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
 
   return (
     <ActivityTimeline
+      showHeading={false}
       edges={displayEdges}
       hasNextPage={hasNextPage}
       loading={fetching}

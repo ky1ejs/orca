@@ -16,7 +16,7 @@ export type FieldProps = {
       type?: 'text' | 'number' | 'date';
       inputProps?: Pick<
         ComponentPropsWithoutRef<'input'>,
-        'min' | 'max' | 'step' | 'name' | 'required' | 'autoComplete'
+        'min' | 'max' | 'step' | 'name' | 'required' | 'autoComplete' | 'autoFocus'
       >;
     }
   | { type: 'select'; options: readonly { value: string; label: string; disabled?: boolean }[] }

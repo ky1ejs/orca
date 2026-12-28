@@ -7,6 +7,8 @@ import { useNavigation } from '../../navigation/context.js';
 
 interface TaskLinkRowProps {
   task: { id: string; displayId: string; title: string; status: TaskStatus; isBlocked: boolean };
+  /** Give the title its own wrapping line at every width. */
+  fullTitle?: boolean;
   /** Left out for a row with no remove button. */
   onRemove?: () => void;
   removeDisabled?: boolean;
@@ -23,6 +25,7 @@ interface TaskLinkRowProps {
  */
 export function TaskLinkRow({
   task,
+  fullTitle = false,
   onRemove,
   removeDisabled,
   removeTitle,
@@ -42,10 +45,12 @@ export function TaskLinkRow({
           open();
         }
       }}
-      className="group flex max-md:flex-wrap items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md cursor-pointer transition-colors hover:bg-surface-hover/40 hover:border-edge"
+      className={`group flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md cursor-pointer transition-colors hover:bg-surface-hover/40 hover:border-edge ${fullTitle ? 'flex-wrap' : 'max-md:flex-wrap'}`}
     >
       <span className="text-fg-muted font-mono text-code flex-shrink-0">{task.displayId}</span>
-      <span className="min-w-0 text-fg text-body-sm max-md:order-last max-md:basis-full max-md:line-clamp-2 max-md:break-words md:truncate">
+      <span
+        className={`min-w-0 text-fg text-body-sm ${fullTitle ? 'order-last basis-full [overflow-wrap:anywhere]' : 'max-md:order-last max-md:basis-full max-md:line-clamp-2 max-md:break-words md:truncate'}`}
+      >
         {task.title}
       </span>
       <div className="flex-1" />

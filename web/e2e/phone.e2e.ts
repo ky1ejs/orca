@@ -428,14 +428,11 @@ test('a decision’s task shows its title in full and that it is blocked', async
     contentType: 'image/png',
   });
 
-  // The task's own page says so beside the status at the top.
+  // The task's own page says so beside the status in Properties.
   await row.click();
   await expect(page).toHaveURL(/ACME-1$/);
   await expect(
-    page
-      .getByTestId('status-chip-hero')
-      .locator('xpath=../..')
-      .getByText('Blocked', { exact: true }),
+    page.getByTestId('status-chip').locator('xpath=../..').getByText('Blocked', { exact: true }),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
 });

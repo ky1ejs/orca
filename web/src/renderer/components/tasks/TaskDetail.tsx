@@ -1,7 +1,14 @@
 import { createBatchUploader } from '../../graphql/uploads.js';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+  useRef,
+} from 'react';
 import { X } from 'lucide-react';
-import { iconSize } from '../../tokens/icon-size.js';
 import { SessionStatus, isActiveSessionStatus } from '../../../shared/session-status.js';
 import { useSetTaskHeaderControls } from './TaskHeaderContext.js';
 import {
@@ -29,15 +36,14 @@ import { CommentsSection } from '../comments/CommentsSection.js';
 import { TaskDetailHeader } from './TaskDetailHeader.js';
 import { TaskDetailDescription } from './TaskDetailDescription.js';
 import { TaskDetailSidebar } from './TaskDetailSidebar.js';
+import { useTaskDetailSection } from './useTaskDetailSection.js';
 import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { TaskAttachments } from './TaskAttachments.js';
 import { TaskDecisionList } from '../decisions/TaskDecisionList.js';
-import { BlockedTag } from './BlockedTag.js';
-import { StatusChip } from './StatusChip.js';
-import { PriorityChip } from './PriorityChip.js';
-import { ProjectChip } from './ProjectChip.js';
-import { AssigneeChip } from './AssigneeChip.js';
+import { Button } from '../ui/Button.js';
+import { IconButton } from '../ui/IconButton.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskDetailTabs, panelId, tabId, type TaskDetailTab } from './TaskDetailTabs.js';
 import { TaskGraphView } from './graph/TaskGraphView.js';
 
@@ -49,6 +55,19 @@ const EMPTY_PULL_REQUESTS: TaskPullRequests = [];
 const EMPTY_RELATIONSHIPS: TaskRelationships = [];
 const EMPTY_MEMBERS: WorkspaceMembers = [];
 
+// Tailwind's lg breakpoint, where the properties rail sits beside the description.
+const WIDE_TASK_LAYOUT = '(min-width: 64rem)';
+
+function subscribeToLayout(onChange: () => void) {
+  const query = window.matchMedia?.(WIDE_TASK_LAYOUT);
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+}
+
+function hasWideLayout() {
+  return window.matchMedia?.(WIDE_TASK_LAYOUT).matches ?? false;
+}
+
 interface TaskDetailProps {
   taskId: string;
   sessions: TerminalSessionInfo[];
@@ -57,6 +76,8 @@ interface TaskDetailProps {
 
 export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProps) {
   const [uploadFiles] = useState(createBatchUploader);
+  const railRef = useRef<HTMLDivElement>(null);
+  const wide = useSyncExternalStore(subscribeToLayout, hasWideLayout, () => false);
   const platform = usePlatform();
   const { data, fetching, error, refetch } = useTask(taskId);
   const { updateTask, attachTaskImages } = useUpdateTask();
@@ -85,6 +106,9 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
   const workspaceMembers = useMemo(() => rawMembers ?? EMPTY_MEMBERS, [rawMembers]);
 
   const task = data?.task;
+  const detailsTaskId = tab === 'details' && !error ? (task?.id ?? null) : null;
+  const descriptionSection = useTaskDetailSection(wide, detailsTaskId);
+  const activitySection = useTaskDetailSection(wide, detailsTaskId);
   const activeSession = useMemo(
     () => sessions.find((s) => isActiveSessionStatus(s.status)),
     [sessions],
@@ -197,6 +221,19 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
     setHeaderControls,
   ]);
 
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    if (!wide || !rail || typeof ResizeObserver === 'undefined') return;
+
+    // A short rail sticks below the header. A tall rail scrolls with the page
+    // until its bottom clears the terminal, so every item can be reached.
+    const measure = () => rail.style.setProperty('--task-rail-height', `${rail.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(rail);
+    return () => observer.disconnect();
+  }, [task?.id, error, wide]);
+
   if (fetching && !data) {
     return <TaskDetailSkeleton />;
   }
@@ -220,109 +257,131 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
     );
   }
 
-  return (
-    <div className="max-w-[1100px] mx-auto px-4 md:px-6 pt-6 pb-10">
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-10 items-start">
-        <div className="min-w-0 animate-fade-in">
-          <div className="mb-8" style={{ animationDelay: '0ms' }}>
-            {task.parent && (
-              <TaskParentLink parent={task.parent} taskId={taskId} onMutate={handleMutate} />
-            )}
-            <TaskDetailHeader
-              displayId={task.displayId}
-              title={task.title}
-              isExternal={task.isExternal}
-              taskId={taskId}
-              updateTask={updateTask}
-            />
-            <div className="flex items-center gap-2 flex-wrap mt-4">
-              <StatusChip
-                status={task.status}
-                onChange={handleStatusChange}
-                variant="inline"
-                testId="status-chip-hero"
-              />
-              {task.isBlocked && <BlockedTag className="text-label-sm" />}
-              <PriorityChip
-                priority={task.priority}
-                onChange={(priority) => updateTask(task.id, { priority })}
-                variant="inline"
-                testId="priority-chip-hero"
-              />
-              <ProjectChip
-                projectId={task.projectId}
-                projects={workspaceProjects}
-                onChange={(projectId) => updateTask(task.id, { projectId })}
-                variant="inline"
-                testId="project-chip-hero"
-              />
-              <AssigneeChip
-                assignee={task.assignee ?? null}
-                members={workspaceMembers}
-                onChange={(assigneeId) => updateTask(task.id, { assigneeId })}
-                variant="inline"
-                testId="assignee-chip-hero"
-              />
-            </div>
-          </div>
+  const description = (
+    <section>
+      <SectionHeading title="Description" />
+      <TaskDetailDescription
+        description={task.description ?? null}
+        isExternal={task.isExternal}
+        taskId={taskId}
+        updateTask={updateTask}
+      />
+    </section>
+  );
+  const activity = (
+    <section className="space-y-6" aria-labelledby="task-activity-heading">
+      <SectionHeading id="task-activity-heading" title="Activity" />
+      <CommentsSection subject={{ kind: 'task', id: taskId }} />
+      <TaskActivityFeed taskId={taskId} />
+    </section>
+  );
+  const project = task.project;
 
-          {agentError && (
-            <div
-              className="mb-6 p-3 bg-error-muted border border-error-strong rounded-md"
-              data-testid="agent-error"
-            >
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-error text-body-sm">{agentError.message}</p>
-                  <p className="text-error/70 text-label-sm mt-1">{agentError.suggestion}</p>
-                </div>
-                <button
-                  onClick={() => setAgentError(null)}
-                  className="text-error hover:text-error text-label-md ml-2"
-                  data-testid="dismiss-error"
-                >
-                  <X className={iconSize.sm} />
-                </button>
-              </div>
+  return (
+    <div className="mx-auto max-w-[1160px] px-5 pt-6 pb-10 md:px-8 xl:pt-9">
+      <div className="mb-4">
+        {task.parent && (
+          <TaskParentLink parent={task.parent} taskId={taskId} onMutate={handleMutate} />
+        )}
+        <TaskDetailHeader
+          key={task.id}
+          workspaceName={currentWorkspace?.name ?? currentWorkspace?.slug}
+          project={
+            project
+              ? {
+                  name: project.name,
+                  open: () =>
+                    navigate({ view: 'project', id: project.id, projectName: project.name }),
+                }
+              : undefined
+          }
+          displayId={task.displayId}
+          title={task.title}
+          isExternal={task.isExternal}
+          taskId={taskId}
+          updateTask={updateTask}
+        />
+      </div>
+
+      {agentError && (
+        <div
+          className="mb-6 rounded-md border border-error-strong bg-error-muted p-3"
+          data-testid="agent-error"
+        >
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-body-sm text-error">{agentError.message}</p>
+              <p className="mt-1 text-label-sm text-error/70">{agentError.suggestion}</p>
+            </div>
+            <IconButton
+              label="Dismiss agent error"
+              icon={<X />}
+              onClick={() => setAgentError(null)}
+              data-testid="dismiss-error"
+            />
+          </div>
+        </div>
+      )}
+
+      <TaskDetailTabs selected={tab} onSelect={selectTab} />
+
+      <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} className="pt-5">
+        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] lg:items-start lg:gap-x-8 xl:gap-x-12">
+          {tab === 'graph' ? (
+            <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+              <TaskGraphView taskId={taskId} />
+            </div>
+          ) : (
+            <div className="contents lg:col-start-1 lg:row-start-1 lg:block lg:min-w-0 lg:space-y-8">
+              <div ref={descriptionSection.desktopSlot} className="empty:hidden" />
+              <div ref={activitySection.desktopSlot} className="empty:hidden" />
             </div>
           )}
-
-          <TaskDetailTabs selected={tab} onSelect={selectTab} />
-
           <div
-            role="tabpanel"
-            id={panelId(tab)}
-            aria-labelledby={tabId(tab)}
-            className={tab === 'details' ? 'pt-8' : 'pt-6 animate-fade-in'}
+            ref={railRef}
+            data-testid="task-detail-rail"
+            className="min-w-0 space-y-6 lg:sticky lg:col-start-2 lg:row-start-1 lg:space-y-5 lg:top-[min(calc(var(--page-header-height)+1rem),calc(100dvh-var(--page-footer-height,0px)-var(--task-rail-height,0px)-1rem))]"
           >
-            {tab === 'details' ? (
-              <>
-                <div
-                  className="animate-fade-in"
-                  style={{ animationDelay: '80ms', animationFillMode: 'backwards' }}
-                >
-                  <TaskDetailDescription
-                    description={task.description ?? null}
-                    isExternal={task.isExternal}
+            <TaskDetailSidebar
+              task={task}
+              updateTask={updateTask}
+              handleStatusChange={handleStatusChange}
+              handleArchive={handleArchive}
+              workspaceProjects={workspaceProjects}
+              workspaceMembers={workspaceMembers}
+              currentWorkspaceId={currentWorkspaceId}
+              projectDirectory={projectDirectory ?? null}
+              dirLoading={dirLoading}
+              updateDirectory={updateDirectory}
+            >
+              {tab === 'details' && (
+                <>
+                  <PullRequestList
+                    pullRequests={pullRequests}
                     taskId={taskId}
-                    updateTask={updateTask}
-                  />
-                </div>
-
-                <div
-                  className="mt-10 space-y-8 animate-fade-in"
-                  style={{ animationDelay: '160ms', animationFillMode: 'backwards' }}
-                >
-                  <TaskDecisionList decisions={task.blockingDecisions} taskId={taskId} />
-                  <TaskSubTaskList
-                    subTasks={task.subTasks}
-                    taskId={taskId}
-                    workspaceId={currentWorkspaceId}
-                    projectId={task.projectId ?? null}
                     onMutate={handleMutate}
                   />
-                  <div>
-                    <TaskAttachments attachments={task.attachments} />
+                  <div ref={descriptionSection.phoneSlot} className="empty:hidden" />
+                  <TaskRelationshipList
+                    relationships={relationships}
+                    taskId={taskId}
+                    workspaceId={currentWorkspaceId}
+                    onMutate={handleMutate}
+                  />
+                  <div className="min-w-0">
+                    <TaskDecisionList decisions={task.blockingDecisions} taskId={taskId} />
+                  </div>
+                  <div className="min-w-0">
+                    <TaskSubTaskList
+                      subTasks={task.subTasks}
+                      taskId={taskId}
+                      workspaceId={currentWorkspaceId}
+                      projectId={task.projectId ?? null}
+                      onMutate={handleMutate}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <TaskAttachments attachments={task.attachments} showWhenEmpty />
                     <TaskFileUpload
                       key={task.id}
                       upload={async (files) => {
@@ -336,50 +395,18 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                       }}
                     />
                   </div>
-                  <PullRequestList
-                    pullRequests={pullRequests}
-                    taskId={taskId}
-                    onMutate={handleMutate}
-                  />
-                  <TaskRelationshipList
-                    relationships={relationships}
-                    taskId={taskId}
-                    workspaceId={currentWorkspaceId}
-                    onMutate={handleMutate}
-                  />
-                  <CommentsSection subject={{ kind: 'task', id: taskId }} />
-                </div>
-
-                <div
-                  className="mt-10 pt-8 border-t border-edge-subtle animate-fade-in"
-                  style={{ animationDelay: '240ms', animationFillMode: 'backwards' }}
-                >
-                  <TaskActivityFeed taskId={taskId} />
-                </div>
-              </>
-            ) : (
-              <TaskGraphView taskId={taskId} />
-            )}
+                </>
+              )}
+            </TaskDetailSidebar>
           </div>
+          {tab === 'details' && <div ref={activitySection.phoneSlot} className="empty:hidden" />}
         </div>
-
-        <aside
-          className="mt-10 pt-8 border-t border-edge-subtle lg:mt-0 lg:pt-0 lg:border-t-0 lg:sticky lg:top-[calc(var(--page-header-height)+1.5rem)] lg:self-start lg:max-h-[calc(100dvh-var(--page-header-height)-var(--page-footer-height,0px)-3rem)] lg:overflow-y-auto lg:pl-8 lg:border-l lg:border-edge animate-fade-in"
-          style={{ animationDelay: '120ms', animationFillMode: 'backwards' }}
-        >
-          <TaskDetailSidebar
-            task={task}
-            updateTask={updateTask}
-            handleStatusChange={handleStatusChange}
-            handleArchive={handleArchive}
-            workspaceProjects={workspaceProjects}
-            workspaceMembers={workspaceMembers}
-            currentWorkspaceId={currentWorkspaceId}
-            projectDirectory={projectDirectory ?? null}
-            dirLoading={dirLoading}
-            updateDirectory={updateDirectory}
-          />
-        </aside>
+        {tab === 'details' && (
+          <>
+            {descriptionSection.render(description)}
+            {activitySection.render(activity)}
+          </>
+        )}
       </div>
     </div>
   );
@@ -404,14 +431,9 @@ function TaskFileUpload({
     <>
       <AttachmentPicker picker={picker} disabled={busy} />
       {picker.files.length > 0 && (
-        <button
-          type="button"
-          className="rounded-md bg-accent text-on-accent text-label-md px-3 py-1.5"
-          disabled={busy}
-          onClick={() => void submit()}
-        >
-          {busy ? 'Uploading…' : 'Upload to task'}
-        </button>
+        <Button size="sm" busy={busy} busyLabel="Uploading…" onClick={() => void submit()}>
+          Upload to task
+        </Button>
       )}
       {error && (
         <p role="alert" className="text-error">
