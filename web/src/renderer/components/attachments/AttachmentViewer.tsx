@@ -1,11 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, Link, X } from 'lucide-react';
-import { attachmentReference } from '../../graphql/client.js';
 import { Button } from '../ui/Button.js';
 import { IconButton } from '../ui/IconButton.js';
 import { useAttachmentImage } from './AttachmentImage.js';
-import { downloadAttachment, type AttachmentItem } from './attachment-files.js';
+import { attachmentLink, downloadAttachment, type AttachmentItem } from './attachment-files.js';
 
 export function useAttachmentViewer(images: AttachmentItem[]) {
   const [selectedId, setSelected] = useState<string>();
@@ -157,9 +156,7 @@ function ViewerContent({
             onClick={async () => {
               setError('');
               try {
-                await navigator.clipboard.writeText(
-                  attachment.reference ?? attachmentReference(attachment.id),
-                );
+                await navigator.clipboard.writeText(attachmentLink(attachment.id));
                 setStatus('Link copied.');
               } catch {
                 setError('Could not copy the link.');

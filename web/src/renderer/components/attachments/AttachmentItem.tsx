@@ -1,11 +1,11 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { ImageIcon } from 'lucide-react';
-import { attachmentReference } from '../../graphql/client.js';
 import { FileRow } from '../ui/FileRow.js';
 import { FileTile } from '../ui/FileTile.js';
 import { ConfirmInPlace } from '../ui/ConfirmInPlace.js';
 import { useAttachmentImage, useNearViewport } from './AttachmentImage.js';
 import {
+  attachmentLink,
   downloadAttachment,
   fileType,
   formatByteSize,
@@ -72,9 +72,7 @@ export function AttachmentItem({
     setError('');
     setFeedback('');
     try {
-      await navigator.clipboard.writeText(
-        attachment.reference ?? attachmentReference(attachment.id),
-      );
+      await navigator.clipboard.writeText(attachmentLink(attachment.id));
       setFeedback('Link copied.');
     } catch {
       setError('Could not copy the link.');

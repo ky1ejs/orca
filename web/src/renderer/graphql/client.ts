@@ -125,12 +125,11 @@ function authHeaders(token: string | null): Record<string, string> {
  * like the GraphQL client's auth errors: the cached token is dropped and the
  * app is told to sign in again.
  */
-export function attachmentReference(attachmentId: string): string {
-  return `${BACKEND_URL}/attachments/${encodeURIComponent(attachmentId)}`;
-}
-
-export async function fetchAttachment(attachmentId: string, signal?: AbortSignal): Promise<Blob> {
-  const res = await fetch(attachmentReference(attachmentId), {
+export async function fetchAttachmentResponse(
+  attachmentId: string,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const res = await fetch(`${BACKEND_URL}/attachments/${encodeURIComponent(attachmentId)}`, {
     headers: authHeaders(await getToken()),
     signal,
   });
@@ -139,7 +138,11 @@ export async function fetchAttachment(attachmentId: string, signal?: AbortSignal
     onAuthError?.();
   }
   if (!res.ok) throw new Error(`Attachment download failed (${res.status})`);
-  return res.blob();
+  return res;
+}
+
+export async function fetchAttachment(attachmentId: string, signal?: AbortSignal): Promise<Blob> {
+  return (await fetchAttachmentResponse(attachmentId, signal)).blob();
 }
 
 function isForbiddenClose(event: unknown): boolean {

@@ -1,6 +1,19 @@
 import { AttachmentKind } from '../../graphql/__generated__/generated.js';
-import { fetchAttachment } from '../../graphql/client.js';
+import { BACKEND_URL, fetchAttachment } from '../../graphql/client.js';
 import { getPlatform } from '../../platform/usePlatform.js';
+
+const LINK_PREFIX = '/_attachments/';
+
+export function attachmentLink(id: string): string {
+  const origin = getPlatform().kind === 'electron' ? BACKEND_URL : window.location.origin;
+  return new URL(LINK_PREFIX + encodeURIComponent(id), origin).href;
+}
+
+export function attachmentIdFromPath(pathname: string): string | undefined {
+  if (!pathname.startsWith(LINK_PREFIX)) return undefined;
+  const id = pathname.slice(LINK_PREFIX.length);
+  return /^[a-z0-9-]+$/i.test(id) ? id : undefined;
+}
 
 export interface AttachmentItem {
   id: string;
@@ -8,7 +21,6 @@ export interface AttachmentItem {
   mimeType: string;
   kind: AttachmentKind;
   byteSize: number;
-  reference?: string;
 }
 
 export function isImage(attachment: AttachmentItem) {
@@ -40,7 +52,7 @@ export function fileType(mimeType: string) {
  * `download` link doesn't save. The browser saves through a temporary
  * `download` link.
  */
-async function saveBlob(blob: Blob, filename: string): Promise<void> {
+export async function saveAttachmentBlob(blob: Blob, filename: string): Promise<void> {
   const platform = getPlatform();
   if (platform.kind === 'electron') {
     await platform.orca.files.save(filename, new Uint8Array(await blob.arrayBuffer()));
@@ -56,5 +68,5 @@ async function saveBlob(blob: Blob, filename: string): Promise<void> {
 }
 
 export async function downloadAttachment(attachment: AttachmentItem, blob?: Blob) {
-  await saveBlob(blob ?? (await fetchAttachment(attachment.id)), attachment.filename);
+  await saveAttachmentBlob(blob ?? (await fetchAttachment(attachment.id)), attachment.filename);
 }

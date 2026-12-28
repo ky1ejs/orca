@@ -21,7 +21,7 @@ cp .env.example .env
 # attachment references and OAuth.
 # PUBLIC_URL: origin used in OAuth metadata. Required when NODE_ENV=production;
 # optional locally (defaults to the request's host)
-# ORCA_APP_URL: the web app's address, for links to it from emails and task link pages (optional, see below)
+# ORCA_APP_URL: the web app's address, for links to it from emails, task link pages, and copied desktop attachment links
 # RESEND_API_KEY, EMAIL_FROM: notification emails (optional, see below)
 # WEBHOOK_SIGNING_KEY, WEBHOOK_ALLOW_PRIVATE_URLS: outgoing webhooks (optional, see below)
 

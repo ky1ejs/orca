@@ -465,6 +465,7 @@ test('settings opened from their address show the workspace', async ({ page }) =
 for (const target of ['PROJECT', 'TASK'] as const) {
   test(`drops an attachment on the ${target === 'PROJECT' ? 'project page' : 'task Graph tab'} and keeps its preview`, async ({
     page,
+    context,
   }, testInfo) => {
     if (target === 'PROJECT') await openCheckout(page);
     else {
@@ -474,6 +475,8 @@ for (const target of ['PROJECT', 'TASK'] as const) {
     const image = await page.screenshot();
     const staged = `${PHONE_BACKEND_ORIGIN}/test-upload`;
     const requests: string[] = [];
+    let member = true;
+    let authorization: string | null = null;
     let finishPut!: () => void;
     const pendingPut = new Promise<void>((resolve) => {
       finishPut = resolve;
@@ -521,7 +524,18 @@ for (const target of ['PROJECT', 'TASK'] as const) {
     });
     await page.route(`${PHONE_BACKEND_ORIGIN}/attachments/test-image`, async (route) => {
       await pendingGet;
-      await route.fulfill({ headers, contentType: 'image/png', body: image });
+      authorization = await route.request().headerValue('authorization');
+      if (!member || !authorization?.startsWith('Bearer '))
+        return route.fulfill({ status: 404, headers });
+      await route.fulfill({
+        headers: {
+          ...headers,
+          'Access-Control-Expose-Headers': 'Content-Disposition',
+          'Content-Disposition': 'inline; filename="checkout-design.png"',
+        },
+        contentType: 'image/png',
+        body: image,
+      });
     });
     try {
       const transfer = await page.evaluateHandle((base64) => {
@@ -558,6 +572,25 @@ for (const target of ['PROJECT', 'TASK'] as const) {
       expect(requests).toEqual([target, 'test-upload']);
       finishGet();
       await expect(preview).not.toHaveAttribute('src', local!);
+
+      if (target === 'TASK') {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await page.getByRole('button', { name: 'Open checkout-design.png' }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Copy link' }).click();
+        const readClipboard = () => page.evaluate(() => navigator.clipboard.readText());
+        await expect.poll(readClipboard).toBe(`${PHONE_ORIGIN}/_attachments/test-image`);
+        const url = await readClipboard();
+        authorization = null;
+        await page.goto(url);
+        await expect(page.getByRole('img', { name: 'checkout-design.png' })).toBeVisible();
+        expect(authorization).toMatch(/^Bearer /);
+        await expect(page.getByRole('button', { name: 'Download' })).toBeEnabled();
+        member = false;
+        await page.reload();
+        await expect(page.getByRole('alert')).toHaveText('Attachment unavailable.');
+        await expect(page.getByRole('img')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0);
+      }
     } finally {
       finishPut();
       finishGet();

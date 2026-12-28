@@ -361,7 +361,7 @@ test('opens the file menu, keeps or removes the file, and navigates the viewer b
   await page.keyboard.press('Enter');
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toMatch(/\/attachments\/shot$/);
+    .toBe(`${E2E_ORIGIN}/_attachments/shot`);
 
   await menu.focus();
   await page.keyboard.press('Enter');

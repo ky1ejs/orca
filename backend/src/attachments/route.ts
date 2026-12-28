@@ -4,8 +4,23 @@ import { verifyJwt } from '../auth/jwt.js';
 import { requireTaskAccess, requireWorkspaceAccess } from '../auth/workspace.js';
 import { MAX_ATTACHMENT_BYTES, attachmentKind } from './file-types.js';
 import { getAttachmentStorage } from './storage.js';
+import { webAppOrigin } from '../http-origin.js';
 
 export const ATTACHMENT_PATH_PREFIX = '/attachments/';
+export const ATTACHMENT_LINK_PATH_PREFIX = '/_attachments/';
+
+/** A desktop-copied link hands the ID to the configured web app. */
+export function handleAttachmentLink(request: Request, pathname: string): Response {
+  if (request.method !== 'GET' && request.method !== 'HEAD')
+    return textResponse(405, 'Method not allowed');
+  const origin = webAppOrigin();
+  const id = pathname.slice(ATTACHMENT_LINK_PATH_PREFIX.length);
+  if (!origin || !/^[a-z0-9-]+$/i.test(id)) return textResponse(404, 'Attachment page unavailable');
+  return new Response(null, {
+    status: 302,
+    headers: { Location: new URL(pathname, origin).href, 'Cache-Control': 'no-store' },
+  });
+}
 
 /**
  * Largest file this route reads. Uploads are capped below this, so only a bad
@@ -151,6 +166,7 @@ export function createAttachmentHandler(prisma: PrismaClient) {
       headers: {
         ...CORS_HEADERS,
         ...servedHeaders(file.mimeType, file.filename),
+        'Access-Control-Expose-Headers': 'Content-Disposition',
         'Content-Length': String(data.byteLength),
         'X-Content-Type-Options': 'nosniff',
         // Never cached: access can be revoked, and these may hold personal data.
