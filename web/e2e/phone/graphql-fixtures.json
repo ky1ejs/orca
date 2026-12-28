@@ -618,7 +618,8 @@
             "pullRequestCount": 0,
             "labels": []
           }
-        ]
+        ],
+        "doneWhen": []
       }
     }
   },
@@ -638,7 +639,8 @@
         "createdAt": "2026-12-13T09:08:23.030Z",
         "updatedAt": "2026-12-13T09:08:23.030Z",
         "__typename": "Project",
-        "tasks": []
+        "tasks": [],
+        "doneWhen": []
       }
     }
   },

@@ -95,6 +95,10 @@ export const UpdateProjectDocument = /* GraphQL */ `
       description
       defaultDirectory
       initiativeId
+      doneWhen {
+        text
+        met
+      }
       completedAt
       archivedAt
       createdAt

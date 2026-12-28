@@ -289,6 +289,10 @@ export const InitiativeQueryDocument = /* GraphQL */ `
 export const ProjectQueryDocument = /* GraphQL */ `
   query Project($id: ID!) {
     project(id: $id) {
+      doneWhen {
+        text
+        met
+      }
       attachments {
         id
         filename
@@ -898,6 +902,89 @@ export const DecisionProjectLinksQueryDocument = /* GraphQL */ `
       blockedProjects {
         id
         name
+      }
+    }
+  }
+`;
+
+export const ProjectGoalDecisionFragment = /* GraphQL */ `
+  fragment ProjectGoalDecision on Decision {
+    id
+    displayId
+    question
+    title
+    background
+    recommendationReason
+    recommendedOption
+    options {
+      key
+      title
+    }
+    decider {
+      id
+    }
+    status
+    updatedAt
+    blockedTasks {
+      id
+      status
+      archivedAt
+    }
+    blockedProjects {
+      id
+      tasks {
+        id
+        status
+      }
+    }
+  }
+`;
+
+export const ProjectGoalQueryDocument = /* GraphQL */ `
+  query ProjectGoal($id: ID!) {
+    project(id: $id) {
+      id
+      blockingDecisions {
+        ...ProjectGoalDecision
+      }
+      tasks {
+        id
+        activity(first: 100) {
+          edges {
+            node {
+              id
+              createdAt
+              changes {
+                field
+                newValue
+              }
+            }
+          }
+        }
+        metadata {
+          key
+          value
+        }
+        blockingDecisions {
+          ...ProjectGoalDecision
+        }
+        relationships {
+          id
+          displayType
+          relatedTask {
+            id
+            displayId
+            status
+            archivedAt
+          }
+        }
+        pullRequests {
+          id
+          number
+          url
+          status
+          draft
+        }
       }
     }
   }

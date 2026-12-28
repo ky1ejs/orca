@@ -5,6 +5,7 @@ import { ConfirmInPlace } from '../ui/ConfirmInPlace.js';
 
 interface DetailHeaderProps {
   title: string;
+  largeTitle?: boolean;
   onEdit: () => void;
   /** Asked before deleting, such as "Delete this project?". */
   deleteQuestion: string;
@@ -21,6 +22,7 @@ interface DetailHeaderProps {
  */
 export function DetailHeader({
   title,
+  largeTitle = false,
   onEdit,
   deleteQuestion,
   onDelete,
@@ -30,7 +32,11 @@ export function DetailHeader({
   return (
     <div className="mb-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
-        <h1 className="min-w-0 break-words text-heading-lg font-bold text-fg">{title}</h1>
+        <h1
+          className={`min-w-0 break-words font-bold text-fg ${largeTitle ? 'text-heading-xl' : 'text-heading-lg'}`}
+        >
+          {title}
+        </h1>
         <div className="flex flex-wrap items-center gap-2 md:flex-shrink-0">
           {actions}
           <button

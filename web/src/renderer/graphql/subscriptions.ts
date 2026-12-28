@@ -44,6 +44,10 @@ export const ProjectChangedDocument = /* GraphQL */ `
         title
         status
       }
+      doneWhen {
+        text
+        met
+      }
       completedAt
       archivedAt
       createdAt

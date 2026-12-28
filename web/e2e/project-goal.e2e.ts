@@ -1,0 +1,183 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures.js';
+import { PHONE_BACKEND_ORIGIN, PHONE_ORIGIN } from './origin.js';
+import { useFakeBackend } from './phone/fake-backend.js';
+
+const projectId = 'cmxlmfqs7000e7dx127f2nx62';
+const fixtureDate = '2026-12-20T12:00:00.000Z';
+
+async function fakeGoal(page: Page) {
+  let viewerId = '';
+  const tasks = [
+    ['Preparing the rollout', 'IN_PROGRESS'],
+    ['Build in review', 'IN_REVIEW'],
+    ['Merged build', 'IN_REVIEW'],
+    ['Notify the pilot team', 'TODO'],
+    ['Check the rollout', 'TODO'],
+    ...Array.from({ length: 7 }, (_, index) => [`Finished step ${index + 1}`, 'DONE']),
+  ].map(([title, status], index) => ({
+    __typename: 'Task',
+    id: `goal-task-${index}`,
+    displayId: `ACME-${index + 100}`,
+    title,
+    status,
+    priority: 'NONE',
+    assignee: null,
+    isBlocked: index === 1 || index === 3,
+    pullRequestCount: index === 1 || index === 2 ? 1 : 0,
+    labels: [],
+    createdAt: fixtureDate,
+    updatedAt: fixtureDate,
+  }));
+  const missing = await useFakeBackend(page, (operation, result) => {
+    if (operation === 'Me') {
+      viewerId = (result as { data: { me: { id: string } } }).data.me.id;
+    }
+    if (operation === 'Project') {
+      Object.assign((result as { data: { project: object } }).data.project, {
+        name: 'Launch a smoother checkout',
+        description: 'Customers can see shipping costs before they pay.',
+        tasks,
+        doneWhen: [
+          { __typename: 'ProjectCheck', text: 'Shipping costs appear before payment', met: true },
+          { __typename: 'ProjectCheck', text: 'Pilot team confirms the purchase flow', met: false },
+        ],
+      });
+    }
+    return result;
+  });
+  await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
+    if (route.request().postDataJSON()?.operationName !== 'ProjectGoal') return route.fallback();
+    const blocker = {
+      __typename: 'Decision',
+      id: 'goal-decision',
+      displayId: 'ACME-D99',
+      question: 'Approve this rollout?',
+      title: 'Approve the pilot rollout?',
+      background: null,
+      recommendationReason: 'The pilot team is ready to test the purchase flow.',
+      recommendedOption: 'A',
+      status: 'OPEN',
+      options: [{ __typename: 'DecisionOption', key: 'A', title: 'Yes, start the pilot' }],
+      decider: { __typename: 'User', id: viewerId },
+      updatedAt: fixtureDate,
+      blockedTasks: [{ ...tasks[1], archivedAt: null }],
+      blockedProjects: [{ __typename: 'Project', id: projectId, tasks }],
+    };
+    return route.fulfill({
+      json: {
+        data: {
+          project: {
+            __typename: 'Project',
+            id: projectId,
+            blockingDecisions: [blocker],
+            tasks: tasks.map((task, index) => ({
+              id: task.id,
+              __typename: 'Task',
+              metadata: [],
+              activity: {
+                __typename: 'AuditEventConnection',
+                edges:
+                  index >= 5
+                    ? [
+                        {
+                          __typename: 'AuditEventEdge',
+                          node: {
+                            __typename: 'AuditEvent',
+                            id: `goal-finish-${index}`,
+                            createdAt: `2026-12-${index + 10}T12:00:00.000Z`,
+                            changes: [
+                              { __typename: 'AuditEventChange', field: 'status', newValue: 'DONE' },
+                            ],
+                          },
+                        },
+                      ]
+                    : [],
+              },
+              blockingDecisions: index === 1 ? [blocker] : [],
+              relationships:
+                index === 3
+                  ? [
+                      {
+                        id: 'wait-link',
+                        __typename: 'TaskRelationship',
+                        displayType: 'BLOCKED_BY',
+                        relatedTask: { ...tasks[1], archivedAt: null },
+                      },
+                    ]
+                  : [],
+              pullRequests: task.pullRequestCount
+                ? [
+                    {
+                      id: `fake-pr-${index}`,
+                      __typename: 'PullRequest',
+                      number: 90 + index,
+                      url: `https://github.com/example/checkout/pull/${90 + index}`,
+                      status: index === 1 ? 'OPEN' : 'MERGED',
+                      draft: false,
+                    },
+                  ]
+                : [],
+            })),
+          },
+        },
+      },
+    });
+  });
+  return missing;
+}
+
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
+for (const width of [1440, 375]) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`shows a goal at ${width}px in ${theme} mode`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 1000 });
+      await page.emulateMedia({ colorScheme: theme });
+      const missing = await fakeGoal(page);
+      await page.goto(`${PHONE_ORIGIN}/acme/projects/${projectId}`);
+      const main = page.locator('main');
+      await expect(main.getByRole('heading', { name: 'Launch a smoother checkout' })).toBeVisible();
+      await expect(
+        main.getByText('Customers can see shipping costs before they pay.'),
+      ).toBeVisible();
+      await expect(main.getByRole('region', { name: 'Task progress' })).toHaveText(
+        /7 done2 moving1 waiting on you2 to come/,
+      );
+      await expect(main.getByRole('button', { name: 'Yes, start the pilot' })).toBeVisible();
+      await expect(main.getByText('Review before answering')).toBeVisible();
+      await expect(main.getByText('Not met', { exact: true })).toBeVisible();
+      await expect(main.getByRole('img', { name: 'Stage: Writing' })).toBeVisible();
+      await expect(
+        main.getByRole('img', { name: 'Stage: In review (waiting on you)' }),
+      ).toBeVisible();
+      await expect(main.getByRole('img', { name: 'Stage: Merged' })).toBeVisible();
+      await expect(main.getByRole('link', { name: '#91' })).toHaveAttribute(
+        'href',
+        'https://github.com/example/checkout/pull/91',
+      );
+      await expect(main.getByText('ACME-103 · Waiting for ACME-101')).toBeVisible();
+      const done = main.getByRole('region', { name: 'Done', exact: true });
+      await expect(done.getByRole('listitem')).toHaveCount(5);
+      await expect(done.getByRole('listitem').first()).toContainText('Finished step 7');
+      expect(
+        await main.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(0);
+      const screenshot = await page.screenshot({ animations: 'disabled' });
+      await testInfo.attach(`goal-${width}-${theme}.png`, {
+        body: screenshot,
+        contentType: 'image/png',
+      });
+      if (process.env.ORCA_GOAL_CAPTURES) {
+        await page.screenshot({
+          path: `${process.env.ORCA_GOAL_CAPTURES}/goal-${width}-${theme}.png`,
+        });
+      }
+      await done.getByRole('button', { name: 'Show 2 more' }).click();
+      await expect(done.getByRole('listitem')).toHaveCount(7);
+      await main.getByRole('button', { name: 'Add task', exact: true }).click();
+      await expect(main.getByPlaceholder('Task title')).toBeVisible();
+      expect(missing).toEqual([]);
+    });
+  }
+}
