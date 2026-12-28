@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { CombinedError, Provider, type Client, type Operation } from 'urql';
-import { fromValue, makeSubject, map, merge, never, pipe, type Source } from 'wonka';
+import { fromPromise, fromValue, makeSubject, map, merge, never, pipe, type Source } from 'wonka';
 import type { OperationDefinitionNode } from 'graphql';
 import '../../src/renderer/index.css';
 import { NavigationProvider, useNavigation } from '../../src/renderer/navigation/context.js';
@@ -8,14 +8,13 @@ import { WorkspaceProvider, useWorkspace } from '../../src/renderer/workspace/co
 import { WorkspaceDataProvider } from '../../src/renderer/workspace/workspace-data-context.js';
 import { ProjectDetail } from '../../src/renderer/components/projects/ProjectDetail.js';
 import { DecisionsView } from '../../src/renderer/components/decisions/DecisionsView.js';
-import { DecisionDetail } from '../../src/renderer/components/decisions/DecisionDetail.js';
 import { testDecision } from '../../src/renderer/components/decisions/test-decisions.js';
 import {
   DecisionAskerType,
+  DecisionKind,
   DecisionStatus,
   WorkspaceRole,
   type AnswerDecisionInput,
-  type DecisionDetailFragment,
 } from '../../src/renderer/graphql/__generated__/generated.js';
 
 const HOUR_MS = 3_600_000;
@@ -28,6 +27,8 @@ const pillar = { __typename: 'Workspace' as const, id: 'ws-2', name: 'Pillar', s
 const blockedProject = { __typename: 'Project' as const, id: 'p1', name: 'Mail client' };
 let syncEngine = testDecision();
 const pillarBeta = testDecision({
+  kind: DecisionKind.Check,
+  background: '1. Install the beta.\n2. Verify that it opens.',
   id: 'd4',
   displayId: 'PILLAR-D4',
   question: 'Ship the beta to TestFlight this week?',
@@ -42,6 +43,13 @@ const pillarBeta = testDecision({
   recommendedOption: null,
   blockedTasks: [],
   createdAt: ago(26),
+});
+const noRecommendation = testDecision({
+  id: 'd5',
+  displayId: 'ORCA-D5',
+  title: 'What should we call the tracker?',
+  recommendedOption: null,
+  recommendationReason: null,
 });
 const rename = testDecision({
   id: 'd3',
@@ -67,24 +75,66 @@ const answered = testDecision({
   answeredAt: ago(30),
 });
 
-/** Pushes the decision page's new data after a mutation, as graphcache would. */
-const decisionChanges = makeSubject<DecisionDetailFragment>();
+const mine = new Map([syncEngine, pillarBeta, noRecommendation].map((d) => [d.id, d]));
+const params = new URLSearchParams(location.search);
+const decisionChanges = makeSubject<DemoDecision>();
+type DemoDecision = ReturnType<typeof testDecision>;
+const impact = new Map([
+  [syncEngine.id, 6],
+  [pillarBeta.id, 2],
+  [noRecommendation.id, 1],
+]);
 
-function decisionResult(operation: Operation, decision: DecisionDetailFragment) {
-  return { operation, data: { decision }, stale: false, hasNext: false };
+function save(decision: DemoDecision) {
+  mine.set(decision.id, decision);
+  if (decision.id === syncEngine.id) syncEngine = decision;
+  setTimeout(() => decisionChanges.next(decision));
+  return decision;
 }
 
-function answer(input: AnswerDecisionInput): DecisionDetailFragment {
-  syncEngine = {
-    ...syncEngine,
+function answer(decision: DemoDecision, input: AnswerDecisionInput): DemoDecision {
+  const timestamp = new Date().toISOString();
+  return save({
+    ...decision,
     status: DecisionStatus.Answered,
     chosenOption: input.chosenOption ?? null,
     answer: input.answer ?? null,
     noneOfTheOptions: input.noneOfTheOptions ?? false,
     answeredBy: kyle,
-    answeredAt: new Date().toISOString(),
-  };
-  return syncEngine;
+    answeredAt: timestamp,
+    updatedAt: timestamp,
+  });
+}
+
+function reopen(decision: DemoDecision) {
+  const reopenedAt = new Date().toISOString();
+  return save({
+    ...decision,
+    status: DecisionStatus.Open,
+    chosenOption: null,
+    answer: null,
+    noneOfTheOptions: false,
+    answeredBy: null,
+    answeredAt: null,
+    updatedAt: reopenedAt,
+    earlierAnswers: [
+      {
+        __typename: 'DecisionAnswer',
+        id: 'earlier',
+        attachments: [],
+        chosenOption: decision.chosenOption,
+        chosenOptionTitle:
+          decision.options.find(({ key }) => key === decision.chosenOption)?.title ?? null,
+        answer: decision.answer,
+        noneOfTheOptions: decision.noneOfTheOptions,
+        answeredBy: decision.answeredBy,
+        answeredAt: decision.answeredAt!,
+        reopenedAt,
+        reopenedBy: kyle,
+      },
+      ...decision.earlierAnswers,
+    ],
+  });
 }
 
 function respond(operation: Operation): Source<unknown> {
@@ -94,6 +144,13 @@ function respond(operation: Operation): Source<unknown> {
     DecisionProjectLinks: 'Cannot query field "blockedProjects" on type "Decision".',
     ProjectDecisionLinks: 'Cannot query field "blockingDecisions" on type "Project".',
   };
+  const failure = (message: string, code?: string) =>
+    fromValue({
+      operation,
+      error: new CombinedError({ graphQLErrors: [{ message, extensions: { code } }] }),
+      stale: false,
+      hasNext: false,
+    });
   const error = legacyErrors[definition.name?.value ?? ''];
   if (error && new URLSearchParams(location.search).has('legacyBackend')) {
     return fromValue({
@@ -153,32 +210,95 @@ function respond(operation: Operation): Source<unknown> {
       return result({ project: { id: blockedProject.id, comments: [] } });
     case 'DecisionComments':
       return result({ decision: { id: operation.variables.id, comments: [] } });
-    case 'MyDecisions':
-      return result({ myDecisions: [syncEngine, pillarBeta].filter((d) => d.status === 'OPEN') });
+    case 'DecisionQueue': {
+      const fetchQueue = () => ({
+        operation,
+        data: {
+          home: {
+            needsYou: {
+              items: [...mine.values()]
+                .filter((d) => d.status === DecisionStatus.Open)
+                .map((decision) => ({ decision, blockedTaskCount: impact.get(decision.id) })),
+            },
+          },
+        },
+        stale: false,
+        hasNext: false,
+      });
+      return merge([fromValue(fetchQueue()), pipe(decisionChanges.source, map(fetchQueue))]);
+    }
     case 'WorkspaceDecisions': {
       const status = operation.variables.status as DecisionStatus;
       return result({
         decisions: [syncEngine, rename, answered].filter((d) => d.status === status),
       });
     }
+    case 'DecisionEdits':
+      return result({
+        decision: {
+          id: operation.variables.id,
+          activity: {
+            edges: params.has('changed')
+              ? [
+                  {
+                    node: {
+                      id: 'edit',
+                      createdAt: new Date(Date.now() + 100).toISOString(),
+                      actor: kyle,
+                      changes: [{ field: 'background' }, { field: 'options' }],
+                    },
+                  },
+                ]
+              : [],
+          },
+        },
+      });
     case 'Decision': {
       const ref = operation.variables.id as string;
-      const decision = [syncEngine, pillarBeta, rename, answered].find(
+      const decision = [...mine.values(), rename, answered].find(
         (d) => d.id === ref || d.displayId === ref,
       );
-      if (decision !== syncEngine) return result({ decision: decision ?? null });
+      if (!decision || !mine.has(decision.id)) return result({ decision: decision ?? null });
       return merge([
-        fromValue(decisionResult(operation, syncEngine)),
+        result({ decision }),
         pipe(
           decisionChanges.source,
-          map((changed) => decisionResult(operation, changed)),
+          map(() => ({
+            operation,
+            data: { decision: mine.get(decision.id) },
+            stale: false,
+            hasNext: false,
+          })),
         ),
       ]);
     }
     case 'AnswerDecision': {
-      const decision = answer(operation.variables.input as AnswerDecisionInput);
-      setTimeout(() => decisionChanges.next(decision));
-      return result({ answerDecision: decision });
+      if (params.has('failAnswer'))
+        return failure('The decision changed while you were acting on it');
+      const decision = mine.get(operation.variables.id)!;
+      const data = () => ({
+        answerDecision: answer(decision, operation.variables.input as AnswerDecisionInput),
+      });
+      if (params.has('slowAnswer')) {
+        return fromPromise(
+          new Promise((resolve) => {
+            window.addEventListener(
+              'finish-test-answer',
+              () => resolve({ operation, data: data(), stale: false, hasNext: false }),
+              { once: true },
+            );
+          }),
+        );
+      }
+      return result(data());
+    }
+    case 'ReopenDecision':
+    case 'UndoDecision': {
+      if (params.has('acknowledged') && !operation.variables.undo?.allowAcknowledged) {
+        return failure('The asker has already acknowledged this answer.', 'ANSWER_ACKNOWLEDGED');
+      }
+      const decision = mine.get(operation.variables.id)!;
+      return result({ reopenDecision: reopen(decision) });
     }
     default:
       return never;
@@ -193,11 +313,9 @@ const client = {
 
 function Page() {
   const { current } = useNavigation();
-  if (current.view === 'decision') {
-    return <DecisionDetail decisionRef={current.id ?? current.displayId ?? ''} />;
-  }
   if (current.view === 'project') return <ProjectDetail projectId={current.id} />;
-  return <DecisionsView />;
+  if (current.view === 'my-tasks') return <h1>My Tasks</h1>;
+  return <DecisionsView decisionRef={current.displayId ?? current.id} />;
 }
 
 /** Addresses follow the open workspace, as in the app. */

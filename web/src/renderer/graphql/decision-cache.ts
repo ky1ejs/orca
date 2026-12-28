@@ -4,6 +4,9 @@ import type { Cache, KeyingConfig } from '@urql/exchange-graphcache';
 export const decisionKeys: KeyingConfig = {
   DecisionAsker: () => null,
   DecisionOption: () => null,
+  Home: () => null,
+  HomeDecisionList: () => null,
+  HomeDecision: () => null,
   MyDecisionChange: () => null,
 };
 
@@ -24,22 +27,6 @@ export function invalidateForDecision(cache: Cache, decision: ChangedDecision | 
   for (const field of cache.inspectFields('Query')) {
     // Removed targets are absent from the event. Refresh task views so their badges clear too.
     if (
-      ['decisions', 'myDecisions', 'workspace', 'workspaces', 'project', 'task'].includes(
+      ['decisions', 'myDecisions', 'home', 'workspace', 'workspaces', 'project', 'task'].includes(
         field.fieldName,
       )
-    ) {
-      cache.invalidate('Query', field.fieldName, field.arguments);
-    }
-  }
-  if (decision.id) {
-    cache.invalidate({ __typename: 'Decision', id: decision.id }, 'blockedProjects');
-  }
-  for (const task of decision.blockedTasks) {
-    cache.invalidate({ __typename: 'Task', id: task.id }, 'blockingDecisions');
-  }
-}
-
-/** Whether a decision listed on a task still blocks it, by the decision's latest data. */
-export function stillBlocks(decision: ChangedDecision, taskId: string): boolean {
-  return decision.blockedTasks.some((task) => task.id === taskId);
-}

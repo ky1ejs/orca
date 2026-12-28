@@ -696,6 +696,49 @@ export const WorkspaceDecisionsQueryDocument = /* GraphQL */ `
   }
 `;
 
+export const DecisionQueueQueryDocument = /* GraphQL */ `
+  query DecisionQueue {
+    home(includeFullDecisionQueue: true) {
+      needsYou {
+        items {
+          blockedTaskCount
+          decision {
+            id
+            displayId
+            ...DecisionMetadata
+            status
+            updatedAt
+          }
+        }
+      }
+    }
+  }
+`;
+
+export const DecisionEditsQueryDocument = /* GraphQL */ `
+  query DecisionEdits($id: ID!) {
+    decision(id: $id) {
+      id
+      activity(first: 200) {
+        edges {
+          node {
+            id
+            createdAt
+            actor {
+              ... on User {
+                id
+              }
+            }
+            changes {
+              field
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
 export const DecisionDetailFragmentDocument = /* GraphQL */ `
   fragment DecisionDetail on Decision {
     ...DecisionBasics

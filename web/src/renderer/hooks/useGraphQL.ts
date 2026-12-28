@@ -1,3 +1,4 @@
+import type { OperationContext, UseQueryState } from 'urql';
 import { useQuery, useMutation, useSubscription, useClient } from 'urql';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DECISION_STREAM_READY } from '../graphql/client.js';
@@ -62,6 +63,7 @@ import {
   CancelDecisionDocument,
   ReopenDecisionDocument,
   UndoDecisionDocument,
+  DecisionQueueDocument,
   AcknowledgeDecisionDocument,
   MyDecisionChangedDocument,
   DecisionStatus,
@@ -214,6 +216,23 @@ export function useMyOpenDecisions() {
     variables: { status: DecisionStatus.Open },
     requestPolicy: 'cache-and-network',
   });
+  useDecisionQueryRefresh(result, reexecute);
+  return { ...result, refetch: reexecute };
+}
+
+export function useDecisionQueue() {
+  const [result, reexecute] = useQuery({
+    query: DecisionQueueDocument,
+    requestPolicy: 'cache-and-network',
+  });
+  useDecisionQueryRefresh(result, reexecute);
+  return { ...result, refetch: reexecute };
+}
+
+function useDecisionQueryRefresh(
+  result: Pick<UseQueryState, 'fetching' | 'stale' | 'error'>,
+  reexecute: (context?: Partial<OperationContext>) => void,
+) {
   const [readiness, setReadiness] = useState(0);
   const catchUp = useRef({ generation: 0, retryDelay: 0 });
   useLayoutEffect(() => {
@@ -229,7 +248,7 @@ export function useMyOpenDecisions() {
   useEffect(() => {
     // urql deduplicates an in-flight query. Let that response finish, then make
     // a new request even if readiness arrived before the cache had any data.
-    if (result.fetching || result.stale) return;
+    if (result.fetching || (result.stale && !result.error)) return;
     const attempt = catchUp.current;
     if (attempt.generation !== readiness) {
       catchUp.current = { generation: readiness, retryDelay: 250 };
@@ -249,7 +268,6 @@ export function useMyOpenDecisions() {
     }
     attempt.retryDelay = 0;
   }, [readiness, result.fetching, result.stale, result.error, reexecute]);
-  return { ...result, refetch: reexecute };
 }
 
 /** A workspace's decisions, newest first: at most `first` of them (200 by default). */

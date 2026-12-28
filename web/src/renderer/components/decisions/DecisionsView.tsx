@@ -1,94 +1,301 @@
-import { ArrowUpRight, Scale } from 'lucide-react';
-import { iconSize, iconStroke } from '../../tokens/icon-size.js';
+import { ArrowUpRight } from 'lucide-react';
+import { iconSize } from '../../tokens/icon-size.js';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   DecisionStatus,
+  type DecisionQueueQuery,
   type DecisionSummaryFragment,
 } from '../../graphql/__generated__/generated.js';
-import { useMe, useMyOpenDecisions, useWorkspaceDecisions } from '../../hooks/useGraphQL.js';
+import {
+  useDecisionQueue,
+  useMe,
+  useUndoDecision,
+  useWorkspaceDecisions,
+} from '../../hooks/useGraphQL.js';
+import { graphQLErrorMessage } from '../../utils/graphql-error.js';
+import { HOME } from '../../navigation/routes.js';
+import { Button } from '../ui/Button.js';
+import { DecisionDetail } from './DecisionDetail.js';
+
 import { useNavigation } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
-import { EmptyState } from '../layout/EmptyState.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
 import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
 
 /** How many answered decisions the page shows. */
 const RECENT_ANSWERED = 10;
 
-/**
- * Every decision waiting on you, in all your workspaces, then this
- * workspace's other open decisions and its latest answers.
- */
-export function DecisionsView() {
-  const { currentWorkspace } = useWorkspace();
-  const workspaceId = currentWorkspace?.id ?? '';
-  const { data: meData } = useMe();
-  const meId = meData?.me?.id;
-  const mine = useMyOpenDecisions();
-  const open = useWorkspaceDecisions(workspaceId, DecisionStatus.Open);
-  const answered = useWorkspaceDecisions(workspaceId, DecisionStatus.Answered, RECENT_ANSWERED);
+type QueueItem = DecisionQueueQuery['home']['needsYou']['items'][number];
+type Receipt = { id: string; displayId: string; title: string; answeredAt: string };
 
-  const waitingOnYou = mine.data?.myDecisions ?? [];
-  const waitingOnOthers = (open.data?.decisions ?? []).filter((d) => d.decider.id !== meId);
-  const recentlyAnswered = answered.data?.decisions ?? [];
-  const loaded = mine.data !== undefined && open.data !== undefined;
-  const error = mine.error ?? open.error ?? answered.error;
+export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
+  const { navigate } = useNavigation();
+  const { currentWorkspace } = useWorkspace();
+  const result = useDecisionQueue();
+  const { refetch: refresh } = result;
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const queue = result.data?.home.needsYou.items ?? [];
+  const answeredAtById = new Map(receipts.map(({ id, answeredAt }) => [id, answeredAt]));
+  // An answer can beat the refreshed rank list to the client. Suppress that
+  // stale row while allowing a later reopen to return it to the queue.
+  const open = queue.filter(({ decision }) => {
+    const answeredAt = answeredAtById.get(decision.id);
+    return (
+      decision.status === DecisionStatus.Open &&
+      (!answeredAt || Date.parse(decision.updatedAt) > Date.parse(answeredAt))
+    );
+  });
+  const ready = open.filter(({ decision }) => !skipped.includes(decision.id));
+  const current = decisionRef
+    ? open.find(({ decision }) => decision.id === decisionRef || decision.displayId === decisionRef)
+    : ready[0];
+  const ref = decisionRef ?? current?.decision.displayId;
+  const activeRef = useRef(ref);
+  useLayoutEffect(() => {
+    activeRef.current = ref;
+  }, [ref]);
+  const refetch = () => refresh({ requestPolicy: 'network-only' });
+
+  function select(item: QueueItem | undefined) {
+    navigate(
+      item
+        ? { view: 'decision', id: item.decision.id, displayId: item.decision.displayId }
+        : { view: 'decisions' },
+    );
+  }
+
+  function next(after: string) {
+    const index = ready.findIndex(({ decision }) => decision.id === after);
+    select(
+      index === -1
+        ? ready[0]
+        : (ready[index + 1] ?? ready.find(({ decision }) => decision.id !== after)),
+    );
+  }
 
   return (
-    <div className="px-4 max-md:pt-4 md:px-6 pb-10">
-      <div className="flex items-center gap-3 mb-6">
-        <h1 className="text-heading-lg font-semibold text-fg">Decisions</h1>
-        {waitingOnYou.length > 0 && (
-          <span className="text-label-sm text-fg-faint bg-surface-inset rounded-full px-2 py-0.5">
-            {waitingOnYou.length}
-          </span>
+    <div className="grid min-h-screen gap-6 md:grid-cols-[minmax(12rem,20rem)_minmax(0,45rem)] md:gap-8 xl:gap-12">
+      <aside className="min-w-0 border-b border-edge bg-surface-raised p-4 md:border-r md:border-b-0 md:p-6">
+        <Button variant="quiet" onClick={() => navigate(HOME)}>
+          ← Home
+        </Button>
+        <details className="mt-3 md:hidden">
+          <summary className="cursor-pointer text-label-md">{open.length} decisions left</summary>
+          <QueueList items={open} current={current} skipped={skipped} select={select} />
+        </details>
+        <div className="hidden md:block" data-testid="decisions-waiting-on-you">
+          <h2 className="mt-4 text-label-md">
+            {open.length} {open.length === 1 ? 'decision' : 'decisions'} left
+          </h2>
+          <QueueList items={open} current={current} skipped={skipped} select={select} />
+        </div>
+        <OtherDecisions workspaceId={currentWorkspace?.id ?? ''} />
+      </aside>
+      <section
+        aria-label="Selected decision"
+        className="min-w-0 px-5 pb-10 md:pt-8 md:pr-6 md:pl-0"
+      >
+        {receipts.length > 0 && (
+          <ul className="mb-4 space-y-2" aria-label="Answers recorded">
+            {[...receipts].reverse().map((receipt) => (
+              <AnswerReceipt
+                key={receipt.answeredAt + receipt.id}
+                receipt={receipt}
+                reopened={() => {
+                  setReceipts((items) => items.filter((item) => item !== receipt));
+                  setSkipped((ids) => ids.filter((id) => id !== receipt.id));
+                  navigate({ view: 'decision', id: receipt.id, displayId: receipt.displayId });
+                  refetch();
+                }}
+              />
+            ))}
+          </ul>
         )}
-      </div>
+        {result.error && (
+          <p role="alert" className="mb-4 text-body text-error">
+            Couldn't load the queue.{' '}
+            <Button variant="quiet" onClick={refetch}>
+              Try again
+            </Button>
+          </p>
+        )}
+        {ref ? (
+          <DecisionDetail
+            key={ref}
+            decisionRef={ref}
+            followWorkspace={!!decisionRef}
+            blockedTaskCount={current?.blockedTaskCount}
+            onSkip={(id) => {
+              setSkipped((ids) => (ids.includes(id) ? ids : [...ids, id]));
+              next(id);
+            }}
+            onAnswered={(receipt) => {
+              setReceipts((items) => [...items, receipt]);
+              // Recording can finish after the decider opens another row.
+              if (activeRef.current === receipt.displayId || activeRef.current === receipt.id) {
+                next(receipt.id);
+              }
+              refetch();
+            }}
+          />
+        ) : result.data ? (
+          <section className="space-y-3">
+            <h1 className="text-heading-lg font-semibold">
+              {open.length ? 'Decisions saved for later' : 'You’re all caught up'}
+            </h1>
+            {open.length ? (
+              <Button onClick={() => setSkipped([])}>Resume skipped decisions</Button>
+            ) : (
+              <Button variant="quiet" onClick={() => navigate({ view: 'my-tasks' })}>
+                See your to-dos
+              </Button>
+            )}
+          </section>
+        ) : !result.error ? (
+          <p role="status">Loading decisions…</p>
+        ) : null}
+      </section>
+    </div>
+  );
+}
 
+function QueueList({
+  items,
+  current,
+  skipped,
+  select,
+}: {
+  items: QueueItem[];
+  current: QueueItem | undefined;
+  skipped: string[];
+  select: (item: QueueItem) => void;
+}) {
+  return (
+    <ul className="mt-3 space-y-1" aria-label="Open decisions">
+      {items.map((item) => {
+        const { decision, blockedTaskCount } = item;
+        const active = current?.decision.id === decision.id;
+        return (
+          <li key={decision.id}>
+            <Button
+              data-testid="queue-decision"
+              aria-current={active ? 'true' : undefined}
+              variant="quiet"
+              onClick={() => select(item)}
+              className={`h-auto min-h-10 w-full justify-items-start py-2 text-left [&>span]:items-start ${active ? 'bg-surface-hover text-fg' : ''}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`w-6 shrink-0 text-center tabular-nums ${blockedTaskCount >= 5 ? 'text-permission' : ''}`}
+              >
+                {blockedTaskCount}
+              </span>
+              <span className="min-w-0 wrap-anywhere">
+                <span className="sr-only">
+                  {blockedTaskCount} {blockedTaskCount === 1 ? 'task' : 'tasks'} held up.{' '}
+                </span>
+                {decision.title}
+                {skipped.includes(decision.id) && (
+                  <span className="block text-label-sm text-fg-muted">Skipped</span>
+                )}
+              </span>
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function AnswerReceipt({ receipt, reopened }: { receipt: Receipt; reopened: () => void }) {
+  const { undoDecision, fetching } = useUndoDecision();
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function undo(allowAcknowledged = false) {
+    setError(null);
+    try {
+      const result = await undoDecision(receipt.id, {
+        answeredAt: receipt.answeredAt,
+        allowAcknowledged,
+      });
+      if (
+        result.error?.graphQLErrors.some(
+          (entry) => entry.extensions?.code === 'ANSWER_ACKNOWLEDGED',
+        )
+      ) {
+        setAcknowledged(true);
+      } else if (result.error) {
+        setError(graphQLErrorMessage(result.error));
+      } else if (result.data?.reopenDecision) {
+        reopened();
+      }
+    } catch {
+      setError('Couldn’t undo the answer. Try again.');
+    }
+  }
+
+  return (
+    <li className="rounded-lg border border-edge bg-surface-band p-3 wrap-anywhere">
+      <p role="status" className="text-body text-fg-secondary">
+        Answer recorded for {receipt.title}.
+        {acknowledged && ' The asker has already acknowledged this answer.'}
+      </p>
+      {acknowledged ? (
+        <>
+          <Button variant="secondary" busy={fetching} onClick={() => void undo(true)}>
+            Reopen anyway
+          </Button>
+          <Button variant="quiet" disabled={fetching} onClick={() => setAcknowledged(false)}>
+            Keep answer
+          </Button>
+        </>
+      ) : (
+        <Button variant="quiet" busy={fetching} onClick={() => void undo()}>
+          Undo
+        </Button>
+      )}
       {error && (
-        <p className="text-body-sm text-error mb-4" role="alert">
-          Couldn't load decisions: {error.message}
+        <p role="alert" className="text-body text-error">
+          {error}
         </p>
       )}
+    </li>
+  );
+}
 
-      {loaded &&
-      waitingOnYou.length === 0 &&
-      waitingOnOthers.length === 0 &&
-      recentlyAnswered.length === 0 ? (
-        <EmptyState
-          icon={<Scale className={iconSize.lg} strokeWidth={iconStroke.lg} />}
-          title="No decisions yet"
-          description="When a person, agent or bot needs someone to decide something, the question appears here."
+function OtherDecisions({ workspaceId }: { workspaceId: string }) {
+  const { data: meData } = useMe();
+  const open = useWorkspaceDecisions(workspaceId, DecisionStatus.Open);
+  const answered = useWorkspaceDecisions(workspaceId, DecisionStatus.Answered, RECENT_ANSWERED);
+  const waitingOnOthers = (open.data?.decisions ?? []).filter(
+    (decision) => decision.decider.id !== meData?.me?.id,
+  );
+
+  return (
+    <details className="mt-4 text-body-sm text-fg-secondary">
+      <summary className="cursor-pointer py-2">Other decisions</summary>
+      <div className="space-y-4">
+        <DecisionSection
+          title="Waiting on others"
+          decisions={waitingOnOthers}
+          empty="No one else has a decision open in this workspace."
+          currentWorkspaceId={workspaceId}
+          showDecider
+          testId="decisions-waiting-on-others"
         />
-      ) : (
-        <div className="space-y-8">
-          <DecisionSection
-            title="Waiting on you"
-            decisions={waitingOnYou}
-            empty="Nothing is waiting on you."
-            currentWorkspaceId={workspaceId}
-            testId="decisions-waiting-on-you"
-          />
-          <DecisionSection
-            title="Waiting on others"
-            decisions={waitingOnOthers}
-            empty="No one else has a decision open in this workspace."
-            currentWorkspaceId={workspaceId}
-            showDecider
-            testId="decisions-waiting-on-others"
-          />
-          {recentlyAnswered.length > 0 && (
-            <DecisionSection
-              title="Recently answered"
-              decisions={recentlyAnswered}
-              currentWorkspaceId={workspaceId}
-              showDecider
-              testId="decisions-answered"
-            />
-          )}
-        </div>
-      )}
-    </div>
+        <DecisionSection
+          title="Recently answered"
+          decisions={answered.data?.decisions ?? []}
+          empty="No recent answers in this workspace."
+          currentWorkspaceId={workspaceId}
+          showDecider
+          testId="decisions-answered"
+        />
+      </div>
+    </details>
   );
 }
 

@@ -4,7 +4,11 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { DecisionAskerType, DecisionStatus } from '../../graphql/__generated__/generated.js';
+import {
+  DecisionAskerType,
+  DecisionKind,
+  DecisionStatus,
+} from '../../graphql/__generated__/generated.js';
 import { DecisionDetailContent } from './DecisionDetail.js';
 import { testDecision } from './test-decisions.js';
 
@@ -64,10 +68,11 @@ describe('DecisionDetailContent', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
       'Which sync engine should the mail client use?',
     );
+    expect(screen.getByRole('radio', { name: 'Local queue with IMAP fallback' })).toBeChecked();
     expect(screen.getByText('Pillar loop')).toBeInTheDocument();
     expect(screen.getByText('agent')).toBeInTheDocument();
-    expect(screen.getByText('Kyle (you)')).toBeInTheDocument();
-    expect(screen.getByText('Recommended')).toBeInTheDocument();
+    expect(screen.getByText(/Decider: Kyle \(you\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Recommended:/)).toBeInTheDocument();
     expect(screen.getByText(/You asked for seamless offline/)).toBeInTheDocument();
     expect(screen.getByText('Build the offline queue')).toBeInTheDocument();
   });
@@ -86,24 +91,34 @@ describe('DecisionDetailContent', () => {
   });
 
   it('lets the decider choose an option and add a note', async () => {
-    const { onAnswer } = renderDecision();
-    const record = screen.getByRole('button', { name: 'Record answer' });
+    const { onAnswer } = renderDecision(testDecision({ recommendedOption: null }));
+    const record = screen.getByRole('button', { name: 'Answer and open next' });
     expect(record).toBeDisabled();
 
     await userEvent.click(screen.getAllByRole('radio')[1]);
-    await userEvent.type(screen.getByLabelText('Your answer'), '  Ship it  ');
-    await userEvent.click(screen.getByRole('button', { name: 'Choose B' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /Your answer|Add a note/ }),
+      '  Ship it  ',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Answer and open next' }));
 
-    expect(onAnswer).toHaveBeenCalledWith({ chosenOption: 'B', answer: 'Ship it' });
+    expect(onAnswer).toHaveBeenCalledWith({
+      chosenOption: 'B',
+      answer: 'Ship it',
+      ifUpdatedAt: expect.any(String),
+    });
   });
 
   it('asks which option words alone mean, or None of these', async () => {
-    const { onAnswer } = renderDecision();
-    const record = screen.getByRole('button', { name: 'Record answer' });
+    const { onAnswer } = renderDecision(testDecision({ recommendedOption: null }));
+    const record = screen.getByRole('button', { name: 'Answer and open next' });
 
-    await userEvent.type(screen.getByLabelText('Your answer'), 'Neither, wait a week');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /Your answer|Add a note/ }),
+      'Neither, wait a week',
+    );
     expect(record).toBeDisabled();
-    expect(screen.getByText(/Which option does your answer mean/)).toBeInTheDocument();
+    expect(screen.getAllByRole('radio').every((radio) => !radio.matches(':checked'))).toBe(true);
 
     await userEvent.click(screen.getByRole('radio', { name: 'None of these' }));
     expect(record).toBeEnabled();
@@ -112,6 +127,7 @@ describe('DecisionDetailContent', () => {
     expect(onAnswer).toHaveBeenCalledWith({
       noneOfTheOptions: true,
       answer: 'Neither, wait a week',
+      ifUpdatedAt: expect.any(String),
     });
   });
 
@@ -119,7 +135,7 @@ describe('DecisionDetailContent', () => {
     renderDecision();
     await userEvent.click(screen.getByRole('radio', { name: 'None of these' }));
 
-    expect(screen.getByRole('button', { name: 'Record answer' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Answer and open next' })).toBeDisabled();
     expect(screen.getByText('Say why none of the options fits.')).toBeInTheDocument();
   });
 
@@ -127,18 +143,29 @@ describe('DecisionDetailContent', () => {
     const { onAnswer } = renderDecision(testDecision({ options: [], recommendedOption: null }));
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
 
-    await userEvent.type(screen.getByLabelText('Your answer'), 'Yes');
-    await userEvent.click(screen.getByRole('button', { name: 'Record answer' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /Your answer|Add a note/ }), 'Yes');
+    await userEvent.click(screen.getByRole('button', { name: 'Answer and open next' }));
 
-    expect(onAnswer).toHaveBeenCalledWith({ answer: 'Yes' });
+    expect(onAnswer).toHaveBeenCalledWith({ answer: 'Yes', ifUpdatedAt: expect.any(String) });
   });
+
+  it.each([DecisionKind.Do, DecisionKind.Check])(
+    'shows the %s steps and records Done without options',
+    async (kind) => {
+      const { onAnswer } = renderDecision(testDecision({ kind, background: '1. Check sync logs' }));
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+      expect(screen.getByText('Check sync logs')).toBeVisible();
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+      expect(onAnswer).toHaveBeenCalledWith({ answer: 'Done', ifUpdatedAt: expect.any(String) });
+    },
+  );
 
   it('shows the server error when recording fails', async () => {
     renderDecision(undefined, 'u-kyle', {
       onAnswer: vi.fn().mockResolvedValue('The decision changed while you were acting on it'),
     });
     await userEvent.click(screen.getAllByRole('radio')[0]);
-    await userEvent.click(screen.getByRole('button', { name: 'Choose A' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Answer and open next' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The decision changed');
   });
@@ -147,7 +174,9 @@ describe('DecisionDetailContent', () => {
     const { onCancel } = renderDecision(undefined, 'u-other');
 
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Your answer')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('textbox', { name: /Your answer|Add a note/ }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText('Waiting on Kyle to decide.')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel decision' }));
@@ -161,7 +190,9 @@ describe('DecisionDetailContent', () => {
     expect(outcome).toHaveTextContent('Kyle chose B: Local queue with IMAP fallback');
     expect(outcome).toHaveTextContent('Queue it all.');
     expect(screen.getByText('Chosen')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Your answer')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('textbox', { name: /Your answer|Add a note/ }),
+    ).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Reopen' }));
     expect(onReopen).toHaveBeenCalled();
@@ -240,7 +271,7 @@ describe('DecisionDetailContent', () => {
     expect(earlier).toHaveTextContent('Try the history API first.');
     expect(earlier).toHaveTextContent('Reopened by Pillar');
     // An open decision still takes a new answer.
-    expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Your answer|Add a note/ })).toBeInTheDocument();
   });
 
   it('says a cancelled decision needs no answer', () => {
@@ -259,7 +290,7 @@ it('attaches an image to the chosen answer', async () => {
     new File(['abc'], 'screen.jpg', { type: 'image/jpeg' }),
   );
   await screen.findByRole('button', { name: 'Remove screen.jpg' });
-  await userEvent.click(screen.getByRole('button', { name: 'Choose B' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Answer and open next' }));
   expect(onAnswer).toHaveBeenCalledWith({
     chosenOption: 'B',
     ifUpdatedAt: expect.any(String),

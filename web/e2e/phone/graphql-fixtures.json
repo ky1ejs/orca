@@ -95,6 +95,44 @@
       }
     }
   },
+  "DecisionQueue {}": {
+    "data": {
+      "home": {
+        "needsYou": {
+          "items": [
+            {
+              "blockedTaskCount": 1,
+              "decision": {
+                "id": "cmxlmfqza002k7dx117h9jr9r",
+                "displayId": "ACME-D1",
+                "title": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+                "status": "OPEN",
+                "kind": null,
+                "__typename": "Decision",
+                "updatedAt": "2026-12-13T09:08:23.254Z"
+              },
+              "__typename": "HomeDecision"
+            },
+            {
+              "blockedTaskCount": 0,
+              "decision": {
+                "id": "cmxlmfqzm002o7dx141fqawl4",
+                "displayId": "ACME-D2",
+                "title": "Which payment provider do we start with?",
+                "status": "OPEN",
+                "kind": null,
+                "__typename": "Decision",
+                "updatedAt": "2026-12-13T09:08:23.266Z"
+              },
+              "__typename": "HomeDecision"
+            }
+          ],
+          "__typename": "HomeDecisionList"
+        },
+        "__typename": "Home"
+      }
+    }
+  },
   "Initiative {\"id\":\"cmxlmfqrs000a7dx19n7qjpgj\"}": {
     "data": {
       "initiative": {

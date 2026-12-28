@@ -212,6 +212,10 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
         keys: {
           ...taskGraphKeys,
           ...decisionKeys,
+          AuditEventConnection: () => null,
+          AuditEventEdge: () => null,
+          AuditEventChange: () => null,
+          SystemActor: () => null,
           // One per signed-in user, with no id: a fixed key lets the
           // updateNotificationSettings result replace the cached query's copy.
           NotificationSettings: () => 'viewer',
@@ -339,6 +343,12 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
               if (event.decision) {
                 invalidateForDecision(cache, event.decision);
                 invalidateComments(cache, { __typename: 'Decision', id: event.decision.id });
+              }
+              if (!event.decision) {
+                for (const field of cache.inspectFields('Query')) {
+                  if (field.fieldName === 'home')
+                    cache.invalidate('Query', 'home', field.arguments);
+                }
               }
               if (refreshAfterQuery && typeof window !== 'undefined') {
                 window.dispatchEvent(new Event(DECISION_STREAM_READY));

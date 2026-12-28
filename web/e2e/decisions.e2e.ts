@@ -3,133 +3,146 @@ import { E2E_ORIGIN } from './origin.js';
 
 const PAGE = `${E2E_ORIGIN}/e2e/decisions/`;
 
-// These are the only changed tokens used by the Decisions list at main commit
-// 34013d1. The list's components and fake data are the same in both captures.
-const baselineTokens = {
-  light: '--warning-text: #a16207',
-  dark: '--fg-muted: #8d8d8b; --edge: #252525; --edge-subtle: #363635',
-};
+const SYNC = 'Which sync engine should the mail client use?';
+const BETA = 'Ship the beta to TestFlight this week?';
 
 for (const width of [1440, 375]) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`ORCA-257 Decisions comparison at ${width}px in ${theme} mode`, async ({
+    test(`the ranked queue scrolls with the page at ${width}px in ${theme}`, async ({
       page,
-    }, testInfo) => {
-      await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    }, info) => {
+      await page.setViewportSize({ width, height: 620 });
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(`${PAGE}#/orca/decisions`);
-      await expect(page.getByTestId('decision-row')).toHaveCount(4);
-
-      const baseline = await page.addStyleTag({ content: `:root { ${baselineTokens[theme]} }` });
-      await testInfo.attach(`before-${width}-${theme}`, {
-        body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
+      if (width === 375) {
+        await expect(
+          page.getByTestId('decision-detail').getByRole('heading', { level: 1 }),
+        ).toHaveText(SYNC);
+        await info.attach(`queue-phone-${theme}`, {
+          body: await page.screenshot({ fullPage: true }),
+          contentType: 'image/png',
+        });
+        await page.locator('summary').filter({ hasText: '3 decisions left' }).click();
+      }
+      const rows = page.locator('[data-testid="queue-decision"]:visible');
+      await expect(rows).toHaveCount(3);
+      await expect(rows.first()).toContainText(SYNC);
+      await expect(rows.first()).toHaveAttribute('aria-current', 'true');
+      await expect(rows.first()).toHaveAccessibleName(/6 tasks held up/);
+      const detail = page.getByTestId('decision-detail');
+      await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
+      await expect(
+        detail.getByRole('radio', { name: 'Local queue with IMAP fallback' }),
+      ).toBeChecked();
+      await expect(detail.getByText(/Recommended: You asked/)).toBeVisible();
+      await expect(
+        detail.getByText('The offline queue has to replay', { exact: false }),
+      ).toBeHidden();
+      const capture = info.outputPath(`queue-${width}-${theme}.png`);
+      await page.screenshot({ path: capture, fullPage: true });
+      await info.attach(`queue-${width}-${theme}`, {
+        path: capture,
         contentType: 'image/png',
       });
-      await baseline.evaluate((style) => style.remove());
-      await testInfo.attach(`after-${width}-${theme}`, {
-        body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
-        contentType: 'image/png',
-      });
+      await detail.getByText('Read the details').click();
+      await expect(
+        detail.getByText('The offline queue has to replay', { exact: false }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(() => {
+          const root = document.documentElement;
+          return (
+            root.scrollWidth <= root.clientWidth && (document.scrollingElement?.scrollTop ?? 0) > 0
+          );
+        }),
+      ).toBe(true);
+      const priorTop = (await rows.first().boundingBox())!.y;
+      await page.evaluate(() => window.scrollBy(0, -100));
+      expect((await rows.first().boundingBox())!.y).toBeGreaterThan(priorTop);
     });
   }
 }
 
-for (const theme of ['light', 'dark'] as const) {
-  test(`the decisions page lists what waits on you and on others in ${theme} mode`, async ({
-    page,
-  }, testInfo) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto(`${PAGE}#/orca/decisions`);
+test('answers open the next decision, undo reopens a selected answer, and skips return on request', async ({
+  page,
+}) => {
+  await page.goto(`${PAGE}#/orca/decisions`);
+  const detail = page.getByTestId('decision-detail');
+  await detail.getByRole('button', { name: 'Answer and open next' }).click();
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(BETA);
+  await expect(detail.getByText('Install the beta.')).toBeVisible();
+  await expect(detail.getByRole('radio')).toHaveCount(0);
+  await detail.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(
+    'What should we call the tracker?',
+  );
+  expect(await detail.locator('input[type=radio]:checked').count()).toBe(0);
+  await detail.getByRole('button', { name: 'Come back to this' }).click();
+  await expect(page.getByRole('heading', { name: 'Decisions saved for later' })).toBeVisible();
+  await page.getByRole('button', { name: 'Resume skipped decisions' }).click();
+  await detail.getByText('None of these', { exact: true }).click();
+  const record = detail.getByRole('button', { name: 'Answer and open next' });
+  await expect(record).toBeDisabled();
+  await detail.getByLabel('Add a note (required)').fill('Give it another week.');
+  await record.click();
+  await expect(page.getByRole('heading', { name: 'You’re all caught up' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(3);
+  const firstReceipt = page
+    .getByRole('list', { name: 'Answers recorded' })
+    .getByRole('listitem')
+    .filter({ hasText: SYNC });
+  await firstReceipt.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
+  await expect(detail.getByTestId('decision-earlier-answers')).toContainText('Kyle chose B');
+  await detail.getByRole('button', { name: 'Answer and open next' }).click();
+  await page.getByRole('button', { name: 'See your to-dos' }).click();
+  await expect(page.getByRole('heading', { name: 'My Tasks' })).toBeVisible();
+});
 
-    const yours = page.getByTestId('decisions-waiting-on-you');
-    await expect(yours.getByTestId('decision-row')).toHaveCount(2);
-    await expect(yours).toContainText('Which sync engine should the mail client use?');
-    await expect(yours).toContainText('Pillar');
-    await expect(yours).toContainText('bot');
-    const others = page.getByTestId('decisions-waiting-on-others');
-    await expect(others.getByTestId('decision-row')).toHaveCount(1);
-    await expect(others).toContainText('Tracker name');
-    await expect(others).toContainText('Sam Okafor decides');
-    await expect(page.getByTestId('decisions-answered')).toContainText(
-      'Keep task numbers per workspace?',
-    );
+test('Undo warns about acknowledgement before reopening and shows the earlier answer and edits', async ({
+  page,
+}) => {
+  await page.goto(`${PAGE}?acknowledged&changed#/orca/decisions/ORCA-D1`);
+  const detail = page.getByTestId('decision-detail');
+  await detail.getByRole('button', { name: 'Answer and open next' }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText(/The asker has already acknowledged/)).toBeVisible();
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(BETA);
+  await page.getByRole('button', { name: 'Reopen anyway' }).click();
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
+  await expect(detail.getByTestId('decision-earlier-answers')).toContainText('Kyle chose B');
+  await expect(detail.getByText(/changed the background and options/)).toBeVisible();
+});
 
-    // Each row keeps to the page's width, with its question on one line.
-    const width = await page.evaluate(() => document.documentElement.clientWidth);
-    for (const row of await page.getByTestId('decision-row').all()) {
-      const box = (await row.boundingBox())!;
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
-      expect(box.height).toBeGreaterThan(30);
-      expect(box.height).toBeLessThan(90);
-    }
+test('finishing an answer keeps a different decision that the decider opened in the meantime', async ({
+  page,
+}) => {
+  await page.goto(`${PAGE}?slowAnswer#/orca/decisions`);
+  await page.getByRole('button', { name: 'Answer and open next' }).click();
+  await page.getByRole('button', { name: /What should we call the tracker/ }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-test-answer')));
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  await expect(page.getByTestId('decision-detail').getByRole('heading', { level: 1 })).toHaveText(
+    'What should we call the tracker?',
+  );
+});
 
-    await testInfo.attach(`decisions-${theme}`, {
-      body: await page.screenshot({ fullPage: true }),
-      contentType: 'image/png',
-    });
-  });
-
-  test(`the decider picks an option and sees the answer in ${theme} mode`, async ({
-    page,
-  }, testInfo) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.goto(`${PAGE}#/orca/decisions`);
-    await page.getByText('Which sync engine should the mail client use?').click();
-
-    const detail = page.getByTestId('decision-detail');
-    await expect(detail.getByRole('heading', { level: 1 })).toHaveText(
-      'Which sync engine should the mail client use?',
-    );
-    await expect(detail.getByText('Recommended')).toBeVisible();
-    await expect(detail.getByText('Build the offline queue')).toBeVisible();
-    const options = detail.getByRole('radio');
-    // The two options and "None of these".
-    await expect(options).toHaveCount(3);
-    for (const option of await options.all()) await expect(option).toBeVisible();
-    const record = detail.getByRole('button', { name: 'Record answer' });
-    await expect(record).toBeDisabled();
-
-    const picker = detail.getByLabel('Attach files').first();
-    await picker.setInputFiles({
-      name: 'queue.png',
-      mimeType: 'image/png',
-      buffer: await page.screenshot(),
-    });
-    const remove = detail.getByRole('button', { name: 'Remove queue.png' });
-    await expect(remove).toBeVisible();
-
-    await testInfo.attach(`decision-open-${theme}`, {
-      body: await page.screenshot({ fullPage: true }),
-      contentType: 'image/png',
-    });
-
-    await remove.click();
-    await expect(remove).toHaveCount(0);
-
-    // Words alone don't record: the page asks which option they mean.
-    await detail.getByLabel('Your answer').fill('Queue every action and replay it in order.');
-    await expect(detail.getByText(/Which option does your answer mean/)).toBeVisible();
-    await expect(record).toBeDisabled();
-    await detail.getByText('Local queue with IMAP fallback').click();
-    await detail.getByRole('button', { name: 'Choose B' }).click();
-
-    const outcome = page.getByTestId('decision-outcome');
-    await expect(outcome).toContainText('Kyle chose B: Local queue with IMAP fallback');
-    await expect(outcome).toContainText('Queue every action and replay it in order.');
-    await expect(detail.getByText('Chosen')).toBeVisible();
-    await expect(detail.getByRole('radio')).toHaveCount(0);
-    await expect(outcome).toContainText('Not yet acknowledged by Pillar loop');
-
-    await testInfo.attach(`decision-answered-${theme}`, {
-      body: await page.screenshot({ fullPage: true }),
-      contentType: 'image/png',
-    });
-  });
-}
+test('a failed answer keeps the current decision and draft note', async ({ page }) => {
+  await page.goto(`${PAGE}?failAnswer#/orca/decisions`);
+  const detail = page.getByTestId('decision-detail');
+  await detail.getByLabel('Add a note (optional)').fill('Prefer the local queue.');
+  await detail.getByRole('button', { name: 'Answer and open next' }).click();
+  await expect(detail.getByRole('alert')).toContainText('The decision changed');
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
+  await expect(detail.getByLabel('Add a note (optional)')).toHaveValue('Prefer the local queue.');
+});
 
 test('a decision from another workspace opens in that workspace', async ({ page }) => {
   await page.goto(`${PAGE}#/orca/decisions`);
-  await page.getByText('Ship the beta to TestFlight this week?').click();
+  await page
+    .getByRole('button', { name: /Ship the beta to TestFlight/ })
+    .last()
+    .click();
 
   await expect(page.getByTestId('decision-detail').getByRole('heading', { level: 1 })).toHaveText(
     'Ship the beta to TestFlight this week?',
@@ -190,9 +203,9 @@ test('project and decision pages work before the backend supports links', async 
   await page.goto(`${PAGE}?legacyBackend#/orca/decisions/ORCA-D1`);
   const detail = page.getByTestId('decision-detail');
   await expect(detail.getByRole('heading', { level: 1 })).toBeVisible();
+  await detail.getByText('Read the details').click();
   await expect(detail.getByText('Build the offline queue')).toBeVisible();
   await expect(detail.getByRole('button', { name: 'Project Mail client' })).toHaveCount(0);
-  await detail.getByText('Local queue with IMAP fallback').click();
-  await detail.getByRole('button', { name: 'Choose B' }).click();
-  await expect(page.getByTestId('decision-outcome')).toBeVisible();
+  await detail.getByRole('button', { name: 'Answer and open next' }).click();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 });
