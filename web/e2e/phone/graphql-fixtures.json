@@ -748,6 +748,162 @@
       }
     }
   },
+  "ProjectsOverview {}": {
+    "data": {
+      "me": {
+        "id": "cmxlmfqq600007dx1z5pd5xj7",
+        "__typename": "User"
+      },
+      "workspaces": [
+        {
+          "id": "cmxlmfqqa00027dx1gl3wpddf",
+          "name": "Personal",
+          "slug": "sam-rivera",
+          "__typename": "Workspace",
+          "projects": [],
+          "initiatives": []
+        },
+        {
+          "id": "cmxlmfqre00067dx1j70ttnon",
+          "name": "Acme",
+          "slug": "acme",
+          "__typename": "Workspace",
+          "projects": [
+            {
+              "id": "cmxlmfqt1000q7dx1zo144gvl",
+              "name": "Support inbox",
+              "updatedAt": "2026-12-13T09:08:23.030Z",
+              "completedAt": null,
+              "__typename": "Project",
+              "doneWhen": [],
+              "blockingDecisions": [],
+              "tasks": []
+            },
+            {
+              "id": "cmxlmfqsw000m7dx1z8jc04rq",
+              "name": "A project with a long name that has to wrap on a phone",
+              "updatedAt": "2026-12-13T09:08:23.024Z",
+              "completedAt": null,
+              "__typename": "Project",
+              "doneWhen": [],
+              "blockingDecisions": [],
+              "tasks": [
+                {
+                  "id": "cmxlmfqwo001o7dx1e50233av",
+                  "status": "IN_REVIEW",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.024Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                },
+                {
+                  "id": "cmxlmfqx3001s7dx14t4chtw8",
+                  "status": "DONE",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.024Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                },
+                {
+                  "id": "cmxlmfqxh001w7dx1vf76c4na",
+                  "status": "TODO",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.024Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                }
+              ]
+            },
+            {
+              "id": "cmxlmfqsj000i7dx1gyca02i7",
+              "name": "Design system",
+              "updatedAt": "2026-12-13T09:08:23.012Z",
+              "completedAt": null,
+              "__typename": "Project",
+              "doneWhen": [],
+              "blockingDecisions": [],
+              "tasks": [
+                {
+                  "id": "cmxlmfqvc001c7dx1y8y3qp74",
+                  "status": "DONE",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.012Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                },
+                {
+                  "id": "cmxlmfqvs001g7dx1u9g5th33",
+                  "status": "TODO",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.012Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                },
+                {
+                  "id": "cmxlmfqw9001k7dx18nd167ob",
+                  "status": "IN_PROGRESS",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.012Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                }
+              ]
+            },
+            {
+              "id": "cmxlmfqs7000e7dx127f2nx62",
+              "name": "Checkout",
+              "updatedAt": "2026-12-13T09:08:23.000Z",
+              "completedAt": null,
+              "__typename": "Project",
+              "doneWhen": [],
+              "blockingDecisions": [],
+              "tasks": [
+                {
+                  "id": "cmxlmfqu500107dx1d29z7ue7",
+                  "status": "TODO",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.000Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                },
+                {
+                  "id": "cmxlmfqul00147dx1scbxlfx1",
+                  "status": "IN_PROGRESS",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.000Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                },
+                {
+                  "id": "cmxlmfquy00187dx1i89aweem",
+                  "status": "IN_REVIEW",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.000Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                },
+                {
+                  "id": "cmxlmfqxz00207dx1uple6d9w",
+                  "status": "TODO",
+                  "__typename": "Task",
+                  "updatedAt": "2026-12-13T09:08:23.000Z",
+                  "pullRequestsChangedAt": null,
+                  "blockingDecisions": []
+                }
+              ]
+            }
+          ],
+          "initiatives": [
+            {
+              "id": "cmxlmfqrs000a7dx19n7qjpgj",
+              "name": "Relaunch the website",
+              "__typename": "Initiative"
+            }
+          ]
+        }
+      ]
+    }
+  },
   "Task {\"id\":\"cmxlmfqu500107dx1d29z7ue7\"}": {
     "data": {
       "task": {

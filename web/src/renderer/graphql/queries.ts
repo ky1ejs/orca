@@ -21,6 +21,54 @@ export const WorkspacesQueryDocument = /* GraphQL */ `
   }
 `;
 
+export const ProjectsOverviewQueryDocument = /* GraphQL */ `
+  query ProjectsOverview {
+    me {
+      id
+    }
+    workspaces {
+      id
+      name
+      slug
+      initiatives {
+        id
+        name
+      }
+      projects {
+        id
+        name
+        updatedAt
+        completedAt
+        doneWhen {
+          met
+        }
+        blockingDecisions {
+          ...ProjectAttentionDecision
+        }
+        tasks {
+          id
+          status
+          updatedAt
+          pullRequestsChangedAt
+          blockingDecisions {
+            ...ProjectAttentionDecision
+          }
+        }
+      }
+    }
+  }
+`;
+
+export const ProjectAttentionDecisionFragmentDocument = /* GraphQL */ `
+  fragment ProjectAttentionDecision on Decision {
+    id
+    status
+    decider {
+      id
+    }
+  }
+`;
+
 export const WorkspaceQueryDocument = /* GraphQL */ `
   query Workspace($slug: String!) {
     workspace(slug: $slug) {
