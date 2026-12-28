@@ -3,7 +3,6 @@ import { useClient } from 'urql';
 import { Plus } from 'lucide-react';
 import {
   type TaskQuery,
-  TaskStatus,
   TaskRelationshipDisplayType,
   TaskRelationshipType,
 } from '../../graphql/__generated__/generated.js';
@@ -13,6 +12,7 @@ import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskLinkRow } from './TaskLinkRow.js';
 import { useCreateTaskRelationship, useRemoveTaskRelationship } from '../../hooks/useGraphQL.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
+import { isTerminalStatus } from '../../utils/task-status.js';
 import { lookupTaskByDisplayId } from '../../utils/lookup-task.js';
 
 type RelationshipItem = NonNullable<TaskQuery['task']>['relationships'][number];
@@ -133,7 +133,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
   const grouped = groupByDisplayType(relationships);
 
   return (
-    <section className="order-4 min-w-0">
+    <section className="min-w-0">
       <SectionHeading
         title="Relationships"
         count={relationships.length}
@@ -151,9 +151,9 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
             const links = grouped.get(displayType);
             if (!links) return null;
 
-            const allDone =
+            const allClosed =
               displayType === TaskRelationshipDisplayType.BlockedBy &&
-              links.every(({ relatedTask }) => relatedTask.status === TaskStatus.Done);
+              links.every(({ relatedTask }) => isTerminalStatus(relatedTask.status));
 
             return (
               <div key={displayType}>
@@ -161,7 +161,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
                   <h3 className="font-medium text-fg-secondary">
                     {DISPLAY_TYPE_LABELS[displayType]}
                   </h3>
-                  {allDone && <span className="text-success">All done</span>}
+                  {allClosed && <span className="text-success">All closed</span>}
                 </div>
                 <ul className="space-y-1">
                   {links.map((rel) => (

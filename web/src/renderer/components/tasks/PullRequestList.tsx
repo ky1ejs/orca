@@ -48,7 +48,7 @@ export const PullRequestList = memo(function PullRequestList({
   };
 
   return (
-    <section className="order-2 min-w-0">
+    <section className="min-w-0">
       <SectionHeading
         title="Pull Requests"
         count={pullRequests.length}

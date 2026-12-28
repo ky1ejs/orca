@@ -72,7 +72,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
 
   return (
     <>
-      <section className="order-1 min-w-0">
+      <section className="min-w-0">
         <SectionHeading title="Properties" />
         <div className="space-y-1.5">
           <PropertyRow label="Status">
@@ -131,7 +131,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
 
       {children}
 
-      <div className="order-9 min-w-0 space-y-4">
+      <div className="min-w-0 space-y-4">
         {!worktreeLoading && worktree && (
           <div className="min-w-0">
             <SectionHeading title="Worktree" />

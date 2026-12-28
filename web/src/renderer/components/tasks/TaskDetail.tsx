@@ -1,5 +1,13 @@
 import { createBatchUploader } from '../../graphql/uploads.js';
-import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+  useRef,
+} from 'react';
 import { X } from 'lucide-react';
 import { SessionStatus, isActiveSessionStatus } from '../../../shared/session-status.js';
 import { useSetTaskHeaderControls } from './TaskHeaderContext.js';
@@ -46,6 +54,19 @@ const EMPTY_PULL_REQUESTS: TaskPullRequests = [];
 const EMPTY_RELATIONSHIPS: TaskRelationships = [];
 const EMPTY_MEMBERS: WorkspaceMembers = [];
 
+// Tailwind's lg breakpoint, where the properties rail sits beside the description.
+const WIDE_TASK_LAYOUT = '(min-width: 64rem)';
+
+function subscribeToLayout(onChange: () => void) {
+  const query = window.matchMedia?.(WIDE_TASK_LAYOUT);
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+}
+
+function hasWideLayout() {
+  return window.matchMedia?.(WIDE_TASK_LAYOUT).matches ?? false;
+}
+
 interface TaskDetailProps {
   taskId: string;
   sessions: TerminalSessionInfo[];
@@ -55,6 +76,7 @@ interface TaskDetailProps {
 export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProps) {
   const [uploadFiles] = useState(createBatchUploader);
   const railRef = useRef<HTMLDivElement>(null);
+  const wide = useSyncExternalStore(subscribeToLayout, hasWideLayout, () => false);
   const platform = usePlatform();
   const { data, fetching, error, refetch } = useTask(taskId);
   const { updateTask, attachTaskImages } = useUpdateTask();
@@ -197,7 +219,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
 
   useLayoutEffect(() => {
     const rail = railRef.current;
-    if (!rail || typeof ResizeObserver === 'undefined') return;
+    if (!wide || !rail || typeof ResizeObserver === 'undefined') return;
 
     // A short rail sticks below the header. A tall rail scrolls with the page
     // until its bottom clears the terminal, so every item can be reached.
@@ -206,7 +228,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
     const observer = new ResizeObserver(measure);
     observer.observe(rail);
     return () => observer.disconnect();
-  }, [task?.id, error]);
+  }, [task?.id, error, wide]);
 
   if (fetching && !data) {
     return <TaskDetailSkeleton />;
@@ -231,6 +253,24 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
     );
   }
 
+  const description = (
+    <section>
+      <SectionHeading title="Description" />
+      <TaskDetailDescription
+        description={task.description ?? null}
+        isExternal={task.isExternal}
+        taskId={taskId}
+        updateTask={updateTask}
+      />
+    </section>
+  );
+  const activity = (
+    <section className="space-y-6" aria-labelledby="task-activity-heading">
+      <SectionHeading id="task-activity-heading" title="Activity" />
+      <CommentsSection subject={{ kind: 'task', id: taskId }} />
+      <TaskActivityFeed taskId={taskId} />
+    </section>
+  );
   const project = task.project;
 
   return (
@@ -282,33 +322,23 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
       <TaskDetailTabs selected={tab} onSelect={selectTab} />
 
       <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} className="pt-5">
-        <div className="flex flex-col gap-6 [reading-flow:flex-visual] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] lg:items-start lg:gap-x-8 lg:[reading-flow:normal] xl:gap-x-12">
-          <div className="contents lg:col-start-1 lg:row-start-1 lg:block lg:min-w-0 lg:space-y-8">
-            {tab === 'graph' ? (
-              <TaskGraphView taskId={taskId} />
-            ) : (
-              <>
-                <section className="order-3">
-                  <SectionHeading title="Description" />
-                  <TaskDetailDescription
-                    description={task.description ?? null}
-                    isExternal={task.isExternal}
-                    taskId={taskId}
-                    updateTask={updateTask}
-                  />
-                </section>
-                <section className="order-10 space-y-6" aria-labelledby="task-activity-heading">
-                  <SectionHeading id="task-activity-heading" title="Activity" />
-                  <CommentsSection subject={{ kind: 'task', id: taskId }} />
-                  <TaskActivityFeed taskId={taskId} />
-                </section>
-              </>
-            )}
-          </div>
+        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] lg:items-start lg:gap-x-8 xl:gap-x-12">
+          {(wide || tab === 'graph') && (
+            <div className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
+              {tab === 'graph' ? (
+                <TaskGraphView taskId={taskId} />
+              ) : (
+                <>
+                  {description}
+                  {activity}
+                </>
+              )}
+            </div>
+          )}
           <div
             ref={railRef}
             data-testid="task-detail-rail"
-            className="contents lg:sticky lg:col-start-2 lg:row-start-1 lg:block lg:min-w-0 lg:space-y-5 lg:top-[min(calc(var(--page-header-height)+1rem),calc(100dvh-var(--page-footer-height,0px)-var(--task-rail-height,0px)-1rem))]"
+            className="min-w-0 space-y-6 lg:sticky lg:col-start-2 lg:row-start-1 lg:space-y-5 lg:top-[min(calc(var(--page-header-height)+1rem),calc(100dvh-var(--page-footer-height,0px)-var(--task-rail-height,0px)-1rem))]"
           >
             <TaskDetailSidebar
               task={task}
@@ -329,16 +359,17 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                     taskId={taskId}
                     onMutate={handleMutate}
                   />
+                  {!wide && description}
                   <TaskRelationshipList
                     relationships={relationships}
                     taskId={taskId}
                     workspaceId={currentWorkspaceId}
                     onMutate={handleMutate}
                   />
-                  <div className="order-5 min-w-0">
+                  <div className="min-w-0">
                     <TaskDecisionList decisions={task.blockingDecisions} taskId={taskId} />
                   </div>
-                  <div className="order-6 min-w-0">
+                  <div className="min-w-0">
                     <TaskSubTaskList
                       subTasks={task.subTasks}
                       taskId={taskId}
@@ -347,7 +378,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                       onMutate={handleMutate}
                     />
                   </div>
-                  <div className="order-7 min-w-0">
+                  <div className="min-w-0">
                     <TaskAttachments attachments={task.attachments} showWhenEmpty />
                     <TaskFileUpload
                       key={task.id}
@@ -366,6 +397,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
               )}
             </TaskDetailSidebar>
           </div>
+          {!wide && tab === 'details' && activity}
         </div>
       </div>
     </div>

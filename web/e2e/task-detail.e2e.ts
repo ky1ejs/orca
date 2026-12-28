@@ -113,7 +113,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(pr).toContainText('fix/preserve-returning-customers-cart');
     await expect(pr).toContainText('Review: Changes requested');
     await expect(pr).toContainText('CI: Passing');
-    await expect(heading('Blocked by').locator('..')).toContainText('All done');
+    await expect(heading('Blocked by').locator('..')).toContainText('All closed');
     await expect(heading('Relates to')).toBeVisible();
 
     const linked = page.getByRole('button', { name: new RegExp(LONG_TITLE) });
@@ -144,6 +144,7 @@ for (const theme of ['light', 'dark'] as const) {
       'Sub-tasks 1',
       'Attachments',
       'Project Directory',
+      'Activity',
     ];
     const offsets = await Promise.all(
       sections.map(async (name) => (await heading(name).boundingBox())!.y),
@@ -208,3 +209,86 @@ test('folds longer descriptions and sticks a short rail during document scroll',
   await expect(rail.getByLabel('Attach files')).toBeAttached();
   expect(missing).toEqual([]);
 });
+
+test('phone keyboard order follows the shown sections without CSS reading-flow', async ({
+  page,
+}) => {
+  const missing = await open(page, () => {}, 375);
+  await page.addStyleTag({ content: '* { reading-flow: normal !important }' });
+  await page.getByRole('tab', { name: 'Details' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Change status' })).toBeFocused();
+
+  const linkPR = page.getByRole('button', { name: 'Link PR', exact: true });
+  const addLink = page.getByRole('button', { name: 'Add link', exact: true });
+  const descriptionEditor = page.getByTestId('task-description').getByRole('button');
+  const focusOrder: string[] = [];
+  for (let index = 0; index < 20; index++) {
+    await page.keyboard.press('Tab');
+    if (await linkPR.evaluate((el) => el === document.activeElement)) focusOrder.push('pr');
+    if (await descriptionEditor.evaluate((el) => el === document.activeElement)) {
+      focusOrder.push('description');
+    }
+    if (await addLink.evaluate((el) => el === document.activeElement)) {
+      focusOrder.push('relationships');
+      break;
+    }
+  }
+  expect(focusOrder).toEqual(['pr', 'description', 'relationships']);
+  expect(missing).toEqual([]);
+});
+
+for (const hasSegmenter of [true, false]) {
+  test(`folds a long Chinese description ${hasSegmenter ? 'with segmentation' : 'with the fallback'}`, async ({
+    page,
+  }) => {
+    if (!hasSegmenter) {
+      await page.addInitScript(() =>
+        Object.defineProperty(Intl, 'Segmenter', { value: undefined }),
+      );
+    }
+    const missing = await open(
+      page,
+      (task) => {
+        task.description = '客户返回结账时应保留购物车和配送地址。'.repeat(280);
+      },
+      375,
+    );
+    const frame = page.getByTestId('collapsible-content');
+    await expect(frame).toHaveAttribute('data-collapsed', 'true');
+    expect((await frame.boundingBox())!.height).toBe(384);
+    await page.getByRole('button', { name: 'Show more' }).click();
+    await expect(frame).toHaveAttribute('data-collapsed', 'false');
+    expect(missing).toEqual([]);
+  });
+}
+
+for (const active of [true, false]) {
+  test(`shows clearance only when every blocker is closed (active blocker: ${active})`, async ({
+    page,
+  }) => {
+    const missing = await open(page, (task) => {
+      const blocker = task.relationships.find(
+        (rel) => rel.displayType === TaskRelationshipDisplayType.BlockedBy,
+      )!;
+      blocker.relatedTask = { ...blocker.relatedTask, status: TaskStatus.Cancelled };
+      if (!active) return;
+      task.relationships.push({
+        ...blocker,
+        id: 'active-blocker',
+        relatedTask: {
+          ...blocker.relatedTask,
+          id: 'other-blocker',
+          displayId: 'ACME-99',
+          title: 'Active blocker',
+          status: TaskStatus.Todo,
+        },
+      });
+    });
+    const group = page.getByRole('heading', { name: 'Blocked by' }).locator('../..');
+    await expect(group.getByText('Cancelled', { exact: true })).toBeVisible();
+    await expect(group.getByText('Active blocker', { exact: true })).toHaveCount(active ? 1 : 0);
+    await expect(group.getByText('All closed')).toHaveCount(active ? 0 : 1);
+    expect(missing).toEqual([]);
+  });
+}
