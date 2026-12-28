@@ -15,7 +15,9 @@ Home and the project and task decision bands measure impact by counting each
 active task once across direct links and non-archived project links. Finished,
 cancelled and archived tasks do not count. The bands use the GraphQL
 `activeBlockedTaskCount` field and open the decision first when the count
-reaches five or is unavailable.
+reaches five or is unavailable. Quick answers also check the current count
+in the answer transaction, so a recently reopened task can require review
+even before the band refreshes.
 
 ## Reason
 

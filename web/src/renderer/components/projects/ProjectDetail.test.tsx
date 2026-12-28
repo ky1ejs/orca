@@ -163,7 +163,7 @@ describe('ProjectDetail goal', () => {
     await userEvent.click(within(decisions).getByRole('button', { name: 'Yes, proceed' }));
     expect(mutate.mock.calls[0][0].variables).toEqual({
       id: 'direct',
-      input: { chosenOption: 'A', ifUpdatedAt: '2026-12-27T12:00:00Z' },
+      input: { chosenOption: 'A', quickAnswer: true, ifUpdatedAt: '2026-12-27T12:00:00Z' },
     });
   });
 

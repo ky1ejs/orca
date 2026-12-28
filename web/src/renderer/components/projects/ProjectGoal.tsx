@@ -8,7 +8,10 @@ import {
   type ProjectGoalQuery,
   type ProjectQuery,
 } from '../../graphql/__generated__/generated.js';
-import { decisionRequiresOpening } from '../../graphql/decision-cache.js';
+import {
+  decisionRequiresOpening,
+  quickAnswerRequiresReview,
+} from '../../graphql/decision-cache.js';
 import { useAnswerDecision } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
@@ -78,8 +81,13 @@ function ProjectBlocker({ decision }: { decision: ProjectGoalDecisionFragment })
   async function answer(key: string) {
     const result = await answerDecision(decision.id, {
       chosenOption: key,
+      quickAnswer: true,
       ifUpdatedAt: decision.updatedAt,
     });
+    if (quickAnswerRequiresReview(result.error)) {
+      open();
+      return;
+    }
     setError(result.error ? graphQLErrorMessage(result.error) : undefined);
   }
 

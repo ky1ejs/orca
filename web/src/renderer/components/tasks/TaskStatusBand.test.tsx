@@ -139,6 +139,7 @@ describe('TaskStatusBand', () => {
     await waitFor(() =>
       expect(answerDecision).toHaveBeenCalledWith('decision-1', {
         chosenOption: 'A',
+        quickAnswer: true,
         ifUpdatedAt: task.blockingDecisions[0].updatedAt,
       }),
     );
@@ -181,6 +182,24 @@ describe('TaskStatusBand', () => {
       displayId: 'ORCA-D1',
     });
     expect(answerDecision).not.toHaveBeenCalled();
+  });
+
+  it('opens the decision if the server rejects a recommendation whose impact grew', async () => {
+    const task = baseTask();
+    task.isBlocked = true;
+    task.blockingDecisions = [decision('me')];
+    answerDecision.mockResolvedValue({
+      error: { graphQLErrors: [{ extensions: { code: 'DECISION_REVIEW_REQUIRED' } }] },
+    });
+    await renderBand(task);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        view: 'decision',
+        id: 'decision-1',
+        displayId: 'ORCA-D1',
+      }),
+    );
   });
 
   it('links to someone else’s decision when it blocks the task', async () => {

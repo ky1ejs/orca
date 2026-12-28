@@ -88,3 +88,77 @@ describe('a link between two tasks', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('decision impact', () => {
+  const taskQuery = `query Task($id: ID!) {
+    task(id: $id) { id blockingDecisions { id activeBlockedTaskCount } }
+  }`;
+  const projectQuery = `query ProjectGoal($id: ID!) {
+    project(id: $id) { id tasks { id blockingDecisions { id activeBlockedTaskCount } } }
+  }`;
+  const projectChanged = `subscription ProjectChanged($workspaceId: ID!) {
+    projectChanged(workspaceId: $workspaceId) { id initiativeId archivedAt }
+  }`;
+  const taskDeleted = `subscription TaskDeleted($workspaceId: ID!) {
+    taskDeleted(workspaceId: $workspaceId)
+  }`;
+
+  it('refreshes both views after an unseen task reopens, a project is archived, or a task is deleted', async () => {
+    let count = 4;
+    fetchMock.mockImplementation(async (_url, init: RequestInit) => {
+      const { operationName } = JSON.parse(String(init.body));
+      const task = {
+        __typename: 'Task',
+        id: 'a',
+        blockingDecisions: [
+          { __typename: 'Decision', id: 'decision', activeBlockedTaskCount: count },
+        ],
+      };
+      const project = { __typename: 'Project', id: 'p', tasks: [task] };
+      return new Response(
+        JSON.stringify({ data: operationName === 'Task' ? { task } : { project } }),
+        {
+          headers: { 'content-type': 'application/json' },
+        },
+      );
+    });
+    const seen: Record<string, number> = {};
+    client.query(taskQuery, { id: 'a' }).subscribe(({ data }) => {
+      if (data?.task) seen.task = data.task.blockingDecisions[0].activeBlockedTaskCount;
+    });
+    client.query(projectQuery, { id: 'p' }).subscribe(({ data }) => {
+      if (data?.project)
+        seen.project = data.project.tasks[0].blockingDecisions[0].activeBlockedTaskCount;
+    });
+    await vi.waitFor(() => expect(seen).toEqual({ task: 4, project: 4 }));
+    for (const subscription of [TASK_CHANGED, projectChanged, taskDeleted]) {
+      client.subscription(subscription, { workspaceId: 'w' }).subscribe(() => {});
+    }
+    await vi.waitFor(() => expect(sinks).toHaveLength(3));
+
+    count = 5;
+    sinks[0].next({
+      data: {
+        taskChanged: { ...task('fifth', false, 'BLOCKS', other('b', false)), projectId: 'p' },
+      },
+    });
+    await vi.waitFor(() => expect(seen).toEqual({ task: 5, project: 5 }));
+
+    count = 4;
+    sinks[1].next({
+      data: {
+        projectChanged: {
+          __typename: 'Project',
+          id: 'other',
+          initiativeId: null,
+          archivedAt: '2026-01-01',
+        },
+      },
+    });
+    await vi.waitFor(() => expect(seen).toEqual({ task: 4, project: 4 }));
+
+    count = 3;
+    sinks[2].next({ data: { taskDeleted: 'fifth' } });
+    await vi.waitFor(() => expect(seen).toEqual({ task: 3, project: 3 }));
+  });
+});

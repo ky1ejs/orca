@@ -6,7 +6,11 @@ import {
   TaskStatus,
   type TaskQuery,
 } from '../../graphql/__generated__/generated.js';
-import { decisionRequiresOpening, stillBlocks } from '../../graphql/decision-cache.js';
+import {
+  decisionRequiresOpening,
+  quickAnswerRequiresReview,
+  stillBlocks,
+} from '../../graphql/decision-cache.js';
 import { useAnswerDecision, useDecision, useUndoDecision } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { usePlatform } from '../../platform/usePlatform.js';
@@ -212,8 +216,13 @@ function CurrentTaskStatus({
       setAnswerError(null);
       const result = await answerDecision(ownDecision.id, {
         chosenOption: recommendation.key,
+        quickAnswer: true,
         ifUpdatedAt: ownDecision.updatedAt,
       });
+      if (quickAnswerRequiresReview(result?.error)) {
+        open();
+        return;
+      }
       if (result?.error) {
         setAnswerError('Could not record this answer. Review the options and try again.');
         onMutate();

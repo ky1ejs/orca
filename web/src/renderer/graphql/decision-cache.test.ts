@@ -40,6 +40,7 @@ describe('invalidateForDecision', () => {
     expect(cache.invalidate.mock.calls).toEqual([
       [{ __typename: 'Decision', id: 'd2' }, 'blockedProjects'],
       [{ __typename: 'Decision', id: 'd2' }, 'askerChangedFieldsSinceReopen'],
+      [{ __typename: 'Decision', id: 'd2' }, 'activeBlockedTaskCount'],
     ]);
   });
 

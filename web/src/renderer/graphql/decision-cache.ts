@@ -15,6 +15,49 @@ export function decisionRequiresOpening(activeBlockedTaskCount: number | null | 
   return activeBlockedTaskCount == null || activeBlockedTaskCount >= 5;
 }
 
+export function quickAnswerRequiresReview(
+  error:
+    | {
+        graphQLErrors?: readonly { extensions?: Record<string, unknown> }[];
+      }
+    | undefined,
+) {
+  return error?.graphQLErrors?.some(
+    ({ extensions }) => extensions?.code === 'DECISION_REVIEW_REQUIRED',
+  );
+}
+
+function linkedKeys(cache: Cache, key: string, field: string) {
+  const result = cache.resolve(key, field);
+  return Array.isArray(result)
+    ? result.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+}
+
+/** Refresh only impact fields that a task or goal has read, retaining the cached task and project data. */
+export function invalidateDecisionImpact(cache: Cache) {
+  const holders = new Set<string>();
+  for (const field of cache.inspectFields('Query')) {
+    if (field.fieldName !== 'task' && field.fieldName !== 'project') continue;
+    const key = cache.resolve('Query', field.fieldKey);
+    if (typeof key !== 'string') continue;
+    holders.add(key);
+    if (field.fieldName === 'project') {
+      for (const task of linkedKeys(cache, key, 'tasks')) holders.add(task);
+    }
+  }
+
+  const decisions = new Set<string>();
+  for (const key of holders) {
+    for (const decision of linkedKeys(cache, key, 'blockingDecisions')) decisions.add(decision);
+  }
+  for (const key of decisions) {
+    if (cache.resolve(key, 'activeBlockedTaskCount') !== undefined) {
+      cache.invalidate(key, 'activeBlockedTaskCount');
+    }
+  }
+}
+
 interface ChangedDecision {
   id?: string;
   blockedTasks: readonly { id: string }[];
@@ -43,6 +86,7 @@ export function invalidateForDecision(cache: Cache, decision: ChangedDecision | 
     const entity = { __typename: 'Decision', id: decision.id };
     cache.invalidate(entity, 'blockedProjects');
     cache.invalidate(entity, 'askerChangedFieldsSinceReopen');
+    cache.invalidate(entity, 'activeBlockedTaskCount');
   }
   for (const task of decision.blockedTasks) {
     cache.invalidate({ __typename: 'Task', id: task.id }, 'blockingDecisions');

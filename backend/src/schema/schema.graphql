@@ -1186,6 +1186,8 @@ input UndoDecisionInput {
 }
 
 input AnswerDecisionInput {
+  "Set for a quick answer that must be rejected when five or more active tasks are affected."
+  quickAnswer: Boolean
   "Required with uploadIds. The updatedAt the decider saw before uploading."
   ifUpdatedAt: DateTime
   uploadIds: [ID!]

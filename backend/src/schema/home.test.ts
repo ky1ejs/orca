@@ -636,6 +636,44 @@ describe('Home GraphQL against Postgres', () => {
     expect(forbidden.errors).toHaveLength(2);
   });
 
+  it('rejects a stale quick answer after a fifth task reopens and allows a reviewed answer', async () => {
+    const target = await project('Quick answer scope');
+    await Promise.all(
+      Array.from({ length: 4 }, (_, index) =>
+        task(`Active ${index}`, 'member', { projectId: target.id }),
+      ),
+    );
+    const fifth = await task('Fifth', 'member', { projectId: target.id, status: 'DONE' });
+    const blocker = await decision('Quick answer', 'member', {
+      blockedProjects: { connect: { id: target.id } },
+      options: [{ key: 'A', title: 'Proceed' }],
+      recommendedOption: 'A',
+    });
+    const before = await query(
+      'query ($id: ID!) { decision(id: $id) { activeBlockedTaskCount updatedAt } }',
+      { id: blocker.id },
+    );
+    const version = blocker.updatedAt.toISOString();
+    expect(before.data).toEqual({ decision: { activeBlockedTaskCount: 4, updatedAt: version } });
+    await prisma.task.update({ where: { id: fifth.id }, data: { status: 'TODO' } });
+    const answer = `mutation ($id: ID!, $input: AnswerDecisionInput!) {
+      answerDecision(id: $id, input: $input) { status }
+    }`;
+    const input = { chosenOption: 'A', ifUpdatedAt: version, quickAnswer: true };
+    const stale = await query(answer, { id: blocker.id, input });
+    expect(stale.errors?.[0]?.extensions?.code).toBe('DECISION_REVIEW_REQUIRED');
+    expect(await prisma.decision.findUnique({ where: { id: blocker.id } })).toMatchObject({
+      status: 'OPEN',
+      updatedAt: blocker.updatedAt,
+    });
+    const reviewed = await query(answer, {
+      id: blocker.id,
+      input: { ...input, quickAnswer: false },
+    });
+    expect(reviewed.errors).toBeUndefined();
+    expect(reviewed.data).toEqual({ answerDecision: { status: 'ANSWERED' } });
+  });
+
   it('leaves a decision readable when its active task count cannot be loaded', async () => {
     const blocker = await decision('Unavailable impact');
     const count = vi.spyOn(prisma, '$queryRaw').mockRejectedValueOnce(new Error('Unavailable'));

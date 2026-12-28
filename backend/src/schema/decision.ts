@@ -29,6 +29,7 @@ import { insertAuditEvent, recordAuditEvent } from '../audit/record-event.js';
 import { invalidInput } from './errors.js';
 import { queryAuditEvents } from './audit-event.js';
 import { decisionDisplayId, parseDecisionDisplayId } from './decision-display-id.js';
+import { QUICK_ANSWER_TASK_LIMIT, readActiveDecisionImpact } from './decision-impact.js';
 import { queueDecisionEmail } from '../notifications/notification-email.js';
 
 /** A choice as stored in `Decision.options`. */
@@ -773,6 +774,7 @@ export const decisionResolvers = {
 
       // Guarded on the decider too, so an answer can't land after the
       // decision was handed to someone else.
+      const quickAnswer = args.input.quickAnswer === true;
       const answeredAt = new Date();
       const decision = await staged(
         context,
@@ -794,18 +796,31 @@ export const decisionResolvers = {
             },
             {
               guard: { deciderId: context.userId, updatedAt: version ?? existing.updatedAt },
-              alongside: images.length
-                ? async (tx) => {
-                    await consume(tx);
-                    return tx.messageImage.createMany({
-                      data: images.map((image) => ({
-                        ...image,
-                        decisionId: existing.id,
-                        answeredAt,
-                      })),
-                    });
-                  }
-                : undefined,
+              alongside:
+                quickAnswer || images.length
+                  ? async (tx) => {
+                      // The decision row is locked by the guarded update. Read current task
+                      // impact in the same transaction and roll back if it requires review.
+                      if (quickAnswer) {
+                        const impact = await readActiveDecisionImpact(tx, [existing.id]);
+                        if ((impact.get(existing.id) ?? 0) >= QUICK_ANSWER_TASK_LIMIT) {
+                          throw new GraphQLError('Open the decision before answering', {
+                            extensions: { code: 'DECISION_REVIEW_REQUIRED' },
+                          });
+                        }
+                      }
+                      if (images.length) {
+                        await consume(tx);
+                        await tx.messageImage.createMany({
+                          data: images.map((image) => ({
+                            ...image,
+                            decisionId: existing.id,
+                            answeredAt,
+                          })),
+                        });
+                      }
+                    }
+                  : undefined,
             },
           ),
       );
