@@ -396,6 +396,23 @@ describe('Home GraphQL against Postgres', () => {
     expect((await snapshot()).sinceLastVisit.totalCount).toBe(0);
   });
 
+  it('keeps the newest database snapshot when request timestamps are out of order', async () => {
+    vi.setSystemTime(previous);
+    await acknowledge((await snapshot()).visitToken);
+    vi.setSystemTime(now);
+    const earlierRead = await snapshot();
+    await project('Completed between the reads', 'member', { completedAt: now });
+    vi.setSystemTime(new Date(now.getTime() - 1000));
+    const laterRead = await snapshot();
+
+    expect(laterRead.asOf < earlierRead.asOf).toBe(true);
+    expect(earlierRead.sinceLastVisit.totalCount).toBe(0);
+    expect(laterRead.sinceLastVisit.totalCount).toBe(1);
+    await acknowledge(laterRead.visitToken);
+    await acknowledge(earlierRead.visitToken);
+    expect((await snapshot()).sinceLastVisit.totalCount).toBe(0);
+  });
+
   it('does not acknowledge filtered reads, forged tokens or another person’s snapshot', async () => {
     vi.setSystemTime(previous);
     await acknowledge((await snapshot()).visitToken);

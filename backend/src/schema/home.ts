@@ -281,10 +281,18 @@ export const homeResolvers = {
   Mutation: {
     recordHomeVisit: async (_parent, { visitToken }, { prisma, userId }) => {
       const { asOf, snapshot } = await verifyHomeVisit(visitToken, userId);
-      await prisma.user.updateMany({
-        where: { id: userId, OR: [{ lastHomeVisitAt: null }, { lastHomeVisitAt: { lt: asOf } }] },
-        data: { lastHomeVisitAt: asOf, homeCompletionSnapshot: snapshot },
-      });
+      // Only advance to a snapshot that still sees every previously visible transaction.
+      await prisma.$executeRaw`
+        UPDATE "User" SET "lastHomeCompletionSnapshot" = ${snapshot},
+          "lastHomeVisitAt" = GREATEST("lastHomeVisitAt", ${asOf}), "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${userId} AND ("lastHomeCompletionSnapshot" IS NULL OR (
+          pg_snapshot_xmax(${snapshot}::pg_snapshot) >= pg_snapshot_xmax("lastHomeCompletionSnapshot"::pg_snapshot)
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_snapshot_xip(${snapshot}::pg_snapshot) AS pending(xid)
+            WHERE pg_visible_in_snapshot(pending.xid, "lastHomeCompletionSnapshot"::pg_snapshot)
+          )
+        ))
+      `;
       return true;
     },
   } satisfies Pick<MutationResolvers, 'recordHomeVisit'>,
