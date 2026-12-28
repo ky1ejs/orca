@@ -17,6 +17,37 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('keeps keyboard focus in an open listbox after the focused option is removed', () => {
+  const alpha = { value: 'alpha', label: 'Alpha' };
+  const beta = { value: 'beta', label: 'Beta' };
+  const listbox = (items: (typeof alpha)[]) => (
+    <Menu
+      kind="listbox"
+      label="Assignee"
+      items={items}
+      value="alpha"
+      onSelect={() => undefined}
+      trigger={(props) => <button {...props}>Assignee</button>}
+    />
+  );
+  const { rerender } = render(listbox([alpha, beta]));
+  const trigger = screen.getByRole('button', { name: 'Assignee' });
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(screen.getByRole('option', { name: 'Alpha' }));
+
+  rerender(listbox([beta]));
+  const option = screen.getByRole('option', { name: 'Beta' });
+  expect(document.activeElement).toBe(option);
+  fireEvent.keyDown(option, { key: 'Escape' });
+  expect(document.activeElement).toBe(trigger);
+  expect(screen.queryByRole('listbox')).toBeNull();
+
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+  rerender(listbox([]));
+  expect(document.activeElement).toBe(trigger);
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
 it('places destructive actions last and leaves disabled actions inactive', () => {
   const onSelect = vi.fn();
   render(

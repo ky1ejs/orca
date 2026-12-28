@@ -91,6 +91,13 @@ export function Menu({ label, trigger, onSelect, className = '', disabled, ...pr
     triggerRef.current?.focus();
   }
 
+  useLayoutEffect(() => {
+    if (!open || document.activeElement !== document.body) return;
+    const available = itemButtons().find((item) => item.getAttribute('aria-disabled') !== 'true');
+    if (available) available.focus();
+    else close();
+  });
+
   function onPopupKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const buttons = itemButtons();
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
