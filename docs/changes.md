@@ -63,6 +63,8 @@ A script that keeps polling should watch tasks and decisions by ID, not display 
 
 Each event has its own `cursor`, its `event` type, `occurredAt`, the `taskId`, `projectId` and `decisionId` it is about, and `data`: the same JSON a webhook's `data` holds ([webhooks](webhooks.md#requests)), ids and state only, never titles, descriptions, answers or comment bodies. Fetch those with `get_task`, `get_decision` or `list_comments`.
 
+A project check or metadata edit produces a `PROJECT_CHANGED` event. Read the latest values with `get_project`.
+
 A comment on a task gives two events, the task's `TASK_CHANGED` and the `COMMENT_ADDED`, as for webhooks.
 
 ## Keeping

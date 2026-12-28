@@ -309,6 +309,39 @@ async function openCheckout(page: Page) {
   await expect(page.getByRole('grid', { name: 'Tasks' })).toBeVisible();
 }
 
+test('unbroken project metadata fits the phone activity timeline', async ({ page }) => {
+  test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses synthetic activity');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const value = 'x'.repeat(2000);
+  missingFixtures = await useFakeBackend(page, (operation, answer) => {
+    if (operation === 'ProjectActivity') {
+      const { project } = (
+        answer as { data: { project: { activity: { edges: Array<{ node: object }> } } } }
+      ).data;
+      Object.assign(project.activity.edges[0].node, {
+        action: 'UPDATED',
+        changes: [
+          {
+            __typename: 'AuditChange',
+            field: 'metadata',
+            oldValue: null,
+            newValue: `run=${value}`,
+          },
+        ],
+      });
+    }
+    return answer;
+  });
+
+  await openCheckout(page);
+  const change = page.getByText(`set metadata run to ${value}`, { exact: true });
+  await expect(change).toBeVisible();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectNoSidewaysScroll(page);
+  }
+});
+
 test('a task table shows each title in full, with its details under it', async ({ page }) => {
   await openCheckout(page);
   const row = page.getByRole('row').filter({ hasText: 'Show delivery dates before checkout' });

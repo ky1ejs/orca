@@ -505,6 +505,221 @@ describe('server integration', () => {
     await call('delete_project', { id });
   });
 
+  it('edits ordered project checks and metadata through MCP with a guarded write', async () => {
+    const client = new Client({ name: 'project-goals-test', version: '1.0.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${TEST_PORT}/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${authToken}` } },
+      }),
+    );
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await client.callTool({ name, arguments: args });
+      expect(response.isError).toBeFalsy();
+      const content = response.content as Array<{ text: string }>;
+      return JSON.parse(content[0].text);
+    };
+
+    try {
+      const start = [
+        { text: 'Prototype approved 🎯', met: false },
+        { text: 'Pilot complete', met: false },
+      ];
+      const { id, updatedAt } = await call('create_project', {
+        workspaceId,
+        name: 'Checks and metadata',
+        doneWhen: start,
+        metadata: { 'loop.owner': 'agent 🎯', 'loop.round': 1 },
+      }).then((project) => {
+        expect(project).toMatchObject({
+          doneWhen: start,
+          metadata: [
+            { key: 'loop.owner', value: 'agent 🎯' },
+            { key: 'loop.round', value: '1' },
+          ],
+        });
+        return project;
+      });
+      const feed = await call('list_changes', { workspaceId, projectIds: [id] });
+      const edited = [
+        { text: 'Pilot complete', met: true },
+        { text: 'Final prototype approved', met: true },
+        { text: 'Report published', met: true },
+      ];
+      expect(
+        await call('update_project', {
+          id,
+          ifUpdatedAt: updatedAt,
+          doneWhen: edited,
+          metadata: { 'loop.round': null, 'loop.stage': 'review' },
+        }),
+      ).toMatchObject({
+        doneWhen: edited,
+        metadata: [
+          { key: 'loop.round', value: null },
+          { key: 'loop.stage', value: 'review' },
+        ],
+      });
+      expect(await call('get_project', { id })).toMatchObject({
+        completedAt: null,
+        doneWhen: edited,
+        metadata: [
+          { key: 'loop.owner', value: 'agent 🎯' },
+          { key: 'loop.stage', value: 'review' },
+        ],
+      });
+
+      const update = `mutation Update($id: ID!, $input: UpdateProjectInput!) {
+        updateProject(id: $id, input: $input) { id }
+      }`;
+      const tryUpdate = (input: Record<string, unknown>, token = authToken) =>
+        gql(update, token, { variables: { id, input } });
+      const stale = await tryUpdate({
+        ifUpdatedAt: updatedAt,
+        doneWhen: [],
+        metadata: [{ key: 'loop.owner', value: null }],
+      });
+      expect(errorCode(stale.body)).toBe('CONFLICT');
+      const blank = await tryUpdate({ doneWhen: [{ text: '  ', met: false }] });
+      expect(errorCode(blank.body)).toBe('BAD_USER_INPUT');
+      const create = `mutation Create($input: CreateProjectInput!) {
+        createProject(input: $input) { id }
+      }`;
+      for (const invalidText of ['\0', '\uD800', '\uDC00']) {
+        for (const input of [
+          { doneWhen: [{ text: `Pilot ${invalidText}`, met: false }] },
+          { metadata: [{ key: 'loop.stage', value: `review ${invalidText}` }] },
+        ]) {
+          expect(errorCode((await tryUpdate(input)).body)).toBe('BAD_USER_INPUT');
+          const invalid = await gql(create, authToken, {
+            variables: { input: { workspaceId, name: 'Invalid JSON text', ...input } },
+          });
+          expect(errorCode(invalid.body)).toBe('BAD_USER_INPUT');
+        }
+      }
+      const overLimit = await tryUpdate({
+        doneWhen: [],
+        metadata: Array.from({ length: 49 }, (_, i) => ({ key: `key-${i}`, value: 'test' })),
+      });
+      expect(errorCode(overLimit.body)).toBe('BAD_USER_INPUT');
+      const other = await loginAs('other@orca.local');
+      expect(errorCode((await tryUpdate({ doneWhen: [] }, other)).body)).toBe('NOT_FOUND');
+      expect(
+        errorCode(
+          (
+            await gql(
+              `query Project($id: ID!) {
+        project(id: $id) { doneWhen { text } metadata { key } }
+      }`,
+              other,
+              { variables: { id } },
+            )
+          ).body,
+        ),
+      ).toBe('NOT_FOUND');
+      expect(await call('get_project', { id })).toMatchObject({ doneWhen: edited });
+
+      const changes = await call('list_changes', {
+        workspaceId,
+        projectIds: [id],
+        after: feed.cursor,
+      });
+      expect(changes.events).toEqual([
+        expect.objectContaining({ event: 'PROJECT_CHANGED', projectId: id }),
+      ]);
+      const auditQuery = `query Project($id: ID!) {
+        project(id: $id) { activity { edges { node { changes { field oldValue newValue } } } } }
+      }`;
+      const { body } = await gql(auditQuery, authToken, { variables: { id } });
+      expect(body).toMatchObject({
+        data: {
+          project: {
+            activity: {
+              edges: expect.arrayContaining([
+                expect.objectContaining({
+                  node: {
+                    changes: expect.arrayContaining([
+                      {
+                        field: 'doneWhen',
+                        oldValue: JSON.stringify(start),
+                        newValue: JSON.stringify(edited),
+                      },
+                    ]),
+                  },
+                }),
+              ]),
+            },
+          },
+        },
+      });
+
+      await Promise.all([
+        call('update_project', { id, metadata: { one: 1 } }),
+        call('update_project', { id, metadata: { two: 2 } }),
+      ]);
+      const full = await call('update_project', { id, doneWhen: [], full: true });
+      expect(full).toMatchObject({
+        completedAt: null,
+        doneWhen: [],
+        metadata: expect.arrayContaining([
+          { key: 'one', value: '1' },
+          { key: 'two', value: '2' },
+        ]),
+      });
+      const empty = await call('create_project', { workspaceId, name: 'Task list' });
+      expect(empty).toMatchObject({ doneWhen: [], metadata: [] });
+      await call('delete_project', { id: empty.id });
+      await call('delete_project', { id });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('preserves legacy project text edits when recording activity', async () => {
+    const { body: created } = await gql(
+      `mutation Create($input: CreateProjectInput!) { createProject(input: $input) { id } }`,
+      authToken,
+      { variables: { input: { name: 'Legacy project text', workspaceId } } },
+    );
+    expect(created.errors).toBeUndefined();
+    const { id } = (created.data as { createProject: { id: string } }).createProject;
+    const update = (input: Record<string, string>) =>
+      gql(
+        `mutation Update($id: ID!, $input: UpdateProjectInput!) {
+          updateProject(id: $id, input: $input) { description }
+        }`,
+        authToken,
+        { variables: { id, input } },
+      );
+    const { body: replaced } = await update({ description: 'First line \uD800' });
+    expect(replaced).toMatchObject({ data: { updateProject: { description: 'First line �' } } });
+    const { body: appended } = await update({ descriptionAppend: 'Second line \uDC00' });
+    expect(appended).toMatchObject({
+      data: { updateProject: { description: 'First line �\nSecond line �' } },
+    });
+
+    const { body: activity } = await gql(
+      `query Project($id: ID!) {
+        project(id: $id) { activity { edges { node { changes { field oldValue newValue } } } } }
+      }`,
+      authToken,
+      { variables: { id } },
+    );
+    const project = (
+      activity.data as {
+        project: { activity: { edges: Array<{ node: { changes: unknown[] } }> } };
+      }
+    ).project;
+    expect(project.activity.edges.flatMap(({ node }) => node.changes)).toEqual(
+      expect.arrayContaining([
+        { field: 'description', oldValue: null, newValue: 'First line �' },
+        { field: 'descriptionAppended', oldValue: null, newValue: 'Second line �' },
+      ]),
+    );
+    await gql(`mutation Archive($id: ID!) { archiveProject(id: $id) { id } }`, authToken, {
+      variables: { id },
+    });
+  });
+
   it('creates and deletes a workspace', async () => {
     const createRes = await gql(
       `mutation CreateWorkspace($input: CreateWorkspaceInput!) {

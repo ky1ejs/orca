@@ -22,6 +22,7 @@ import {
   changedAt,
   presentTasks,
   taskListSelection,
+  PROJECT_GOAL_SELECTION,
   taskSelection,
   withDescriptionTail,
 } from './task-replies.js';
@@ -405,7 +406,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
     'get_project',
     {
       description:
-        "Get a single project by ID, including its tasks. Each task comes as list_tasks returns it, with changedAt. Use summary or descriptionTail to keep the tasks' descriptions out of the result.",
+        "Get a single project by ID, including its Done when checks, metadata and tasks. Each task comes as list_tasks returns it, with changedAt. Use summary or descriptionTail to keep the tasks' descriptions out of the result.",
       inputSchema: {
         id: z.string().describe('The project ID'),
         summary: SUMMARY,
@@ -420,6 +421,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
         query Project($id: ID!) {
           project(id: $id) {
             id name description defaultDirectory workspaceId initiativeId completedAt
+            ${PROJECT_GOAL_SELECTION}
             attachments { id filename mimeType kind byteSize createdAt reference }
             initiative { id name }
             tasks { ${taskListSelection({ summary, descriptionTail })} }

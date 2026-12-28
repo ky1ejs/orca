@@ -212,6 +212,8 @@ model Project {
   initiativeId     String?
   initiative       Initiative?         @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
   tasks            Task[]
+  doneWhen         Json                @default("[]")
+  metadata         Json                @default("{}")
   comments         Comment[]
   /// When it was marked done. Null while it's active.
   completedAt      DateTime?

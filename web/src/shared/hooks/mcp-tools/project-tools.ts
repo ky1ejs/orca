@@ -10,10 +10,24 @@ import {
 } from './helpers.js';
 import {
   FULL_UPDATE_PROJECT_SELECTION,
+  PROJECT_GOAL_SELECTION,
+  metadataInput,
   type UpdatedItem,
   presentUpdate,
   updateProjectSelection,
 } from './task-replies.js';
+
+const DONE_WHEN_INPUT = z
+  .array(z.object({ text: z.string(), met: z.boolean() }))
+  .optional()
+  .describe('Replace the ordered Done when checks. An empty list clears them.');
+
+const PROJECT_METADATA_INPUT = z
+  .record(z.string(), z.union([z.string(), z.number()]).nullable())
+  .optional()
+  .describe(
+    'Metadata merged key by key. A null value removes its key. Keys are up to 100 letters, digits and . _ : - characters. Values are strings or numbers (kept as text) up to 2,000 characters. A project holds up to 50 keys.',
+  );
 
 export function registerProjectTools(server: McpServer, deps: McpToolsDeps): void {
   server.registerTool(
@@ -25,23 +39,32 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
         name: z.string().describe('Project name'),
         description: z.string().optional().describe('Project description'),
         initiativeId: z.string().optional().describe('Initiative ID to associate with'),
+        doneWhen: DONE_WHEN_INPUT,
+        metadata: PROJECT_METADATA_INPUT,
       },
     },
-    async ({ workspaceId, name, description, initiativeId }) => {
+    async ({ workspaceId, name, description, initiativeId, doneWhen, metadata }) => {
       const token = resolveToken(deps.getToken);
       if (typeof token !== 'string') return token;
 
       const mutation = `
         mutation CreateProject($input: CreateProjectInput!) {
           createProject(input: $input) {
-            id name description initiativeId
+            id name description initiativeId updatedAt ${PROJECT_GOAL_SELECTION}
           }
         }
       `;
 
       try {
         const json = await graphqlRequest(deps.backendUrl, token, mutation, {
-          input: { workspaceId, name, description, initiativeId },
+          input: {
+            workspaceId,
+            name,
+            description,
+            initiativeId,
+            doneWhen,
+            metadata: metadataInput(metadata),
+          },
         });
 
         if (json.errors || !json.data?.createProject) {
@@ -59,7 +82,7 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
     'update_project',
     {
       description:
-        "Update a project by ID. All fields are optional; only the ones given change. Returns the project's id and new updatedAt, and only the parts the call changed, with a new or appended description as its descriptionLength. Pass full to get the whole project back instead.",
+        "Update a project by ID. All fields are optional; only the ones given change. Returns the project's id and new updatedAt, and only the parts the call changed, with a new or appended description as its descriptionLength and metadata as only the keys given (null for a removed key). Pass full to get the whole project back instead.",
       inputSchema: {
         id: z.string().describe('The project ID'),
         name: z.string().optional().describe('New project name'),
@@ -92,11 +115,13 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
           .describe(
             "The project's updatedAt from when you read it, as returned by get_project. The update fails with a CONFLICT error, changing nothing, if the project has changed since; read it again and retry.",
           ),
+        doneWhen: DONE_WHEN_INPUT,
+        metadata: PROJECT_METADATA_INPUT,
         full: z
           .boolean()
           .optional()
           .describe(
-            'Return the whole project (name, description, default directory, initiative, completedAt) rather than only what changed',
+            'Return the whole project (name, description, default directory, initiative, completedAt, Done when checks, metadata) rather than only what changed',
           ),
       },
     },
@@ -109,6 +134,8 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
       done,
       descriptionAppend,
       ifUpdatedAt,
+      doneWhen,
+      metadata,
       full,
     }) => {
       const input = {
@@ -119,6 +146,8 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
         done,
         descriptionAppend,
         ifUpdatedAt,
+        doneWhen,
+        metadata: metadataInput(metadata),
       };
       const selection = full ? FULL_UPDATE_PROJECT_SELECTION : updateProjectSelection(input);
       const mutation = `
@@ -133,7 +162,8 @@ export function registerProjectTools(server: McpServer, deps: McpToolsDeps): voi
         mutation,
         { id, input },
         'updateProject',
-        (item) => (full ? item : presentUpdate(item as UpdatedItem)),
+        (item) =>
+          full ? item : presentUpdate(item as UpdatedItem, metadata && Object.keys(metadata)),
       );
     },
   );

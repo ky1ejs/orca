@@ -1,8 +1,11 @@
+import { toUSVString } from 'node:util';
 import { reference } from '../attachments/signed.js';
 import { withKind } from './task-attachment.js';
 import { GraphQLError } from 'graphql';
+import { z } from 'zod';
 import type { Project, Prisma } from '../__generated__/prisma/client.js';
 import type {
+  ProjectCheckInput,
   ProjectResolvers,
   QueryResolvers,
   MutationResolvers,
@@ -17,9 +20,28 @@ import {
   requireWorkspaceAccess,
   workspaceScopedSubscription,
 } from '../auth/workspace.js';
-import { recordAuditEvent } from '../audit/record-event.js';
+import { insertAuditEvent, recordAuditEvent } from '../audit/record-event.js';
 import { diffFields } from '../audit/diff.js';
 import { appendDescription, descriptionAppendText, lockForUpdate } from './guarded-update.js';
+import {
+  checkMetadataInput,
+  mergeMetadata,
+  metadataEntries,
+  readMetadata,
+} from './task-metadata.js';
+import { invalidInput } from './errors.js';
+import { isDatabaseJsonString } from './json-string.js';
+
+const projectChecks = z.array(z.object({ text: z.string(), met: z.boolean() }));
+
+function checkDoneWhen(input: ProjectCheckInput[]): ProjectCheckInput[] {
+  if (input.some(({ text }) => !text.trim() || !isDatabaseJsonString(text))) {
+    throw invalidInput(
+      'Done when checks must have non-blank, valid Unicode text without NUL characters',
+    );
+  }
+  return input;
+}
 
 async function validateInitiativeBelongsToWorkspace(
   prisma: PrismaClient,
@@ -55,6 +77,11 @@ export const projectResolvers = {
         );
       }
 
+      const doneWhen = args.input.doneWhen && checkDoneWhen(args.input.doneWhen);
+      const metadata =
+        args.input.metadata &&
+        mergeMetadata({}, checkMetadataInput(args.input.metadata), 'project').metadata;
+
       const project = await writeChange(context, 'projectChanged', (tx) =>
         tx.project.create({
           data: {
@@ -63,6 +90,8 @@ export const projectResolvers = {
             defaultDirectory: args.input.defaultDirectory ?? null,
             workspaceId: args.input.workspaceId,
             initiativeId: args.input.initiativeId ?? null,
+            ...(doneWhen && { doneWhen }),
+            ...(metadata && { metadata }),
           },
         }),
       );
@@ -83,6 +112,8 @@ export const projectResolvers = {
         context.userId,
       );
       const appendText = descriptionAppendText(args.input);
+      const doneWhen = args.input.doneWhen && checkDoneWhen(args.input.doneWhen);
+      const metadata = args.input.metadata && checkMetadataInput(args.input.metadata);
       const data: Prisma.ProjectUncheckedUpdateInput = {};
       if (args.input.name != null) data.name = args.input.name;
       if (args.input.description !== undefined) data.description = args.input.description;
@@ -149,35 +180,61 @@ export const projectResolvers = {
         );
       }
 
-      // ifUpdatedAt and descriptionAppend lock the row so nothing lands
-      // between the check and the write.
-      const guarded = args.input.ifUpdatedAt != null || appendText != null;
-      const project = await writeChange(context, 'projectChanged', async (tx) => {
-        if (!guarded) return tx.project.update({ where: { id: args.id }, data });
-        await lockForUpdate(tx, 'Project', args.id, args.input.ifUpdatedAt);
-        if (Object.keys(data).length > 0) {
-          await tx.project.update({ where: { id: args.id }, data });
+      // Compare and merge against the stored state while holding the row lock.
+      const guarded =
+        args.input.ifUpdatedAt != null ||
+        appendText != null ||
+        doneWhen != null ||
+        metadata != null;
+      return writeChange(context, 'projectChanged', async (tx) => {
+        if (guarded) await lockForUpdate(tx, 'Project', args.id, args.input.ifUpdatedAt);
+        const where = { id: args.id };
+        if (doneWhen || metadata) {
+          const current = await tx.project.findUniqueOrThrow({ where });
+          if (doneWhen) {
+            const oldValue = JSON.stringify(projectChecks.parse(current.doneWhen));
+            const newValue = JSON.stringify(projectChecks.parse(doneWhen));
+            if (oldValue !== newValue) {
+              data.doneWhen = doneWhen;
+              auditChanges.push({ field: 'doneWhen', oldValue, newValue });
+            }
+          }
+          if (metadata) {
+            const merged = mergeMetadata(readMetadata(current), metadata, 'project');
+            if (merged.changes.length > 0) {
+              data.metadata = merged.metadata;
+              auditChanges.push(...merged.changes);
+            }
+          }
         }
-        if (appendText != null) await appendDescription(tx, 'Project', args.id, appendText);
-        return tx.project.findUniqueOrThrow({ where: { id: args.id } });
+        let updated =
+          !guarded || Object.keys(data).length > 0
+            ? await tx.project.update({ where, data })
+            : undefined;
+        if (appendText != null) {
+          await appendDescription(tx, 'Project', args.id, appendText);
+          updated = undefined;
+          auditChanges.push({ field: 'descriptionAppended', oldValue: null, newValue: appendText });
+        }
+        const project = updated ?? (await tx.project.findUniqueOrThrow({ where }));
+        if (auditChanges.length > 0) {
+          await insertAuditEvent(tx, {
+            entityType: 'PROJECT',
+            entityId: project.id,
+            action: 'UPDATED',
+            actorType: 'USER',
+            actorId: context.userId,
+            workspaceId: project.workspaceId,
+            // The PostgreSQL adapter replaces lone surrogates in legacy text columns.
+            // Make the audit JSON match the text the adapter stores.
+            changes: auditChanges.map(({ newValue, ...change }) => ({
+              ...change,
+              newValue: newValue === null ? null : toUSVString(newValue),
+            })),
+          });
+        }
+        return project;
       });
-      if (appendText != null) {
-        auditChanges.push({ field: 'descriptionAppended', oldValue: null, newValue: appendText });
-      }
-
-      if (auditChanges.length > 0) {
-        recordAuditEvent(context.prisma, {
-          entityType: 'PROJECT',
-          entityId: project.id,
-          action: 'UPDATED',
-          actorType: 'USER',
-          actorId: context.userId,
-          workspaceId: project.workspaceId,
-          changes: auditChanges,
-        });
-      }
-
-      return project;
     },
     archiveProject: async (_parent, args, context) => {
       await requireProjectAccess(context.prisma, args.id, context.userId);
@@ -216,6 +273,8 @@ export const projectResolvers = {
     },
   } satisfies Pick<SubscriptionResolvers, 'projectChanged'>,
   Project: {
+    doneWhen: (parent) => projectChecks.parse(parent.doneWhen),
+    metadata: (parent) => metadataEntries(parent),
     attachments: async (parent, _, context) =>
       (await context.loaders.attachmentsByProjectId.load(parent.id)).map((row) =>
         withKind({ ...row, reference: reference(row.id) }),

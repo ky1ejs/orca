@@ -208,6 +208,10 @@ type Initiative {
 }
 
 type Project {
+  "The ordered Done when checks. An empty list means this project is a list of tasks."
+  doneWhen: [ProjectCheck!]!
+  "Client-defined keys and values, ordered by key."
+  metadata: [MetadataEntry!]!
   attachments: [ProjectAttachment!]!
   id: ID!
   name: String!
@@ -377,7 +381,7 @@ type Task {
   pullRequestsChangedAt: DateTime
 }
 
-"One key of a task's metadata."
+"One key of a task or project's metadata."
 type MetadataEntry {
   key: String!
   value: String!
@@ -429,7 +433,22 @@ input UpdateInitiativeInput {
   description: String
 }
 
+type ProjectCheck {
+  text: String!
+  met: Boolean!
+}
+
+input ProjectCheckInput {
+  "The text of the check. It must contain a non-whitespace character."
+  text: String!
+  met: Boolean!
+}
+
 input CreateProjectInput {
+  "The ordered Done when checks."
+  doneWhen: [ProjectCheckInput!]
+  "Initial metadata. At most 50 keys."
+  metadata: [MetadataEntryInput!]
   name: String!
   description: String
   defaultDirectory: String
@@ -438,6 +457,10 @@ input CreateProjectInput {
 }
 
 input UpdateProjectInput {
+  "Replaces the ordered Done when checks. An empty list clears them."
+  doneWhen: [ProjectCheckInput!]
+  "Merges metadata by key. A null entry value removes its key. At most 50 keys."
+  metadata: [MetadataEntryInput!]
   name: String
   description: String
   """

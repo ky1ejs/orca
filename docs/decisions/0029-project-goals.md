@@ -1,0 +1,21 @@
+# 0029: A project's Done when checks describe its outcome
+
+- **Date:** 2026-12-27
+- **Status:** accepted
+- **Updates:** [0027](0027-done-projects.md)
+
+## Context
+
+A project used as a goal needs to record the outcome its tasks are working towards and the state of the agent run.
+
+## Decision
+
+A workspace member can replace a project's ordered `doneWhen` checks. Each check has `text` and `met`. A project with at least one check is working towards an outcome. An empty list means it is a list of tasks. The existing `done` action still controls `completedAt`, including when every check is met.
+
+Project metadata uses the task rules for key-by-key updates, removals and limits. Both fields can be set on create and read back with the project. Clients can pass `ifUpdatedAt` when editing the checks or metadata. Check edits are recorded in project activity and reported as `PROJECT_CHANGED` events.
+
+Both fields are additive. Existing projects begin with an empty list and empty metadata, and older clients can continue using the existing project fields and mutations.
+
+## Rollout
+
+Deploy the backend with migration `20261227000000_project_done_when_and_metadata` and the GraphQL schema that adds `doneWhen` and `metadata` to `Project`, `CreateProjectInput` and `UpdateProjectInput` before releasing a desktop build with these MCP changes. The new desktop MCP client selects both fields for `create_project`, `get_project` and `update_project(full: true)`, including calls using only existing arguments. Those calls receive GraphQL validation errors against an older backend.
