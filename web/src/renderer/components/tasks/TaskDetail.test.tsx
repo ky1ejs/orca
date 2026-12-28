@@ -1,7 +1,7 @@
 vi.mock('../../graphql/uploads.js', () => ({ createBatchUploader: () => async () => ['pending'] }));
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import {
@@ -15,6 +15,7 @@ import { SessionStatus } from '../../../shared/session-status.js';
 const mockAttach = vi.fn().mockResolvedValue({});
 const mockUpdateTask = vi.fn().mockResolvedValue({});
 const mockArchiveTask = vi.fn().mockResolvedValue({});
+const mockAddComment = vi.fn();
 const mockRefreshSessions = vi.fn();
 const mockGoToParent = vi.fn();
 const mockNavigate = vi.fn();
@@ -118,7 +119,7 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
   }),
   COMMENTS_SHOWN: 200,
   useComments: () => ({ comments: [], fetching: false, error: undefined }),
-  useAddComment: () => ({ addComment: vi.fn() }),
+  useAddComment: () => ({ addComment: mockAddComment }),
 }));
 
 // The open page, kept outside React so the mock can update it like the real provider does.
@@ -308,13 +309,15 @@ async function importAndRender(taskId = 'task-1') {
   const { TaskDetail } = await import('./TaskDetail.js');
   const { PreferencesProvider } = await import('../../preferences/context.js');
   const { TaskHeaderProvider } = await import('./TaskHeaderContext.js');
-  return render(
+  const taskView = (id: string) => (
     <PreferencesProvider>
       <TaskHeaderProvider>
-        <TaskDetail taskId={taskId} sessions={mockSessions} refreshSessions={mockRefreshSessions} />
+        <TaskDetail taskId={id} sessions={mockSessions} refreshSessions={mockRefreshSessions} />
       </TaskHeaderProvider>
-    </PreferencesProvider>,
+    </PreferencesProvider>
   );
+  const rendered = render(taskView(taskId));
+  return { ...rendered, rerenderTask: (id: string) => rendered.rerender(taskView(id)) };
 }
 
 describe('TaskDetail', () => {
@@ -782,24 +785,11 @@ describe('TaskDetail', () => {
     });
 
     it('stays on the graph when another task opens', async () => {
-      const { rerender } = await importAndRender();
+      const { rerenderTask } = await importAndRender();
       await userEvent.click(screen.getByTestId('task-detail-tab-graph'));
       navStore.set({ view: 'task', id: 'task-2', tab: 'graph' });
 
-      const { TaskDetail } = await import('./TaskDetail.js');
-      const { PreferencesProvider } = await import('../../preferences/context.js');
-      const { TaskHeaderProvider } = await import('./TaskHeaderContext.js');
-      rerender(
-        <PreferencesProvider>
-          <TaskHeaderProvider>
-            <TaskDetail
-              taskId="task-2"
-              sessions={mockSessions}
-              refreshSessions={mockRefreshSessions}
-            />
-          </TaskHeaderProvider>
-        </PreferencesProvider>,
-      );
+      rerenderTask('task-2');
 
       expect(screen.getByTestId('task-graph-stub')).toHaveTextContent('graph of task-2');
     });
@@ -824,5 +814,29 @@ describe('TaskDetail', () => {
         expect(mockGoToParent).toHaveBeenCalled();
       });
     });
+  });
+
+  it('clears comment drafts, attachments and errors when a different task opens', async () => {
+    mockAddComment.mockResolvedValueOnce({
+      error: { graphQLErrors: [{ message: 'Could not post' }], message: 'Could not post' },
+    });
+    const { rerenderTask } = await importAndRender();
+    const activity = within(screen.getByRole('region', { name: 'Activity' }));
+    fireEvent.change(activity.getByLabelText('New comment'), {
+      target: { value: 'Task one draft' },
+    });
+    fireEvent.change(activity.getByLabelText('Attach files'), {
+      target: { files: [new File(['notes'], 'draft.txt', { type: 'text/plain' })] },
+    });
+    fireEvent.click(activity.getByRole('button', { name: 'Comment' }));
+    expect(await activity.findByRole('alert')).toHaveTextContent('Could not post');
+    expect(activity.getByRole('button', { name: 'Remove draft.txt' })).toBeInTheDocument();
+
+    mockTask = { ...mockTask!, id: 'task-2', displayId: 'TST-2', title: 'Second task' };
+    rerenderTask('task-2');
+    expect(screen.getByRole('textbox', { name: 'New comment' })).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Remove draft.txt' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Comment' })).toBeDisabled();
   });
 });

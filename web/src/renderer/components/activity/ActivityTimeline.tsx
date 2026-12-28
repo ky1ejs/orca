@@ -13,6 +13,8 @@ import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { STATUS_LABELS, PRIORITY_LABELS } from '../../utils/task-status.js';
 import { linkifyTaskIds } from '../../utils/linkifyTaskIds.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
+import { Button } from '../ui/Button.js';
+import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 import { MessageAttachments } from '../tasks/TaskAttachments.js';
 
 type ActivityEdge = ActivityConnectionFragment['edges'][number];
@@ -146,47 +148,38 @@ export function ActivityTimeline({
 }: ActivityTimelineProps) {
   const visibleEdges = hideMetadataChanges
     ? edges.flatMap((edge) => {
-        const changes = edge.node.changes.filter((change) => change.field !== 'metadata');
+        const originalChanges = edge.node.changes;
+        if (originalChanges.length === 0) return [edge];
+        const changes = originalChanges.filter((change) => change.field !== 'metadata');
         return changes.length > 0 ? [{ ...edge, node: { ...edge.node, changes } }] : [];
       })
     : edges;
   const hasHeadlinedAgentComments = comments.some(
     (comment) => comment.authorLabel && comment.headline,
   );
-  const agentCommentsWithoutHeadlines = comments.filter(
-    (comment) => comment.authorLabel && !comment.headline,
-  );
-  const newestUnheadedAgentComment = agentCommentsWithoutHeadlines[0]?.id;
+  const fallbackCommentId = hasHeadlinedAgentComments
+    ? undefined
+    : comments.find((comment) => comment.authorLabel && !comment.headline)?.id;
   const [showAllComments, setShowAllComments] = useState(false);
   const [expandedComments, setExpandedComments] = useState<Set<string>>(() => new Set());
-  const showUnheadedFallback = !hasHeadlinedAgentComments && newestUnheadedAgentComment;
-  const hasHiddenAgentComments = agentCommentsWithoutHeadlines.some(
-    (comment) => comment.id !== newestUnheadedAgentComment,
-  );
-  const hasAnyContent = visibleEdges.length > 0 || comments.length > 0 || pullRequests.length > 0;
-
-  if (!loading && !hasAnyContent) {
-    return (
-      <section>
-        {showHeading && <SectionHeading title="Activity" />}
-        <p className="text-fg-faint text-body-sm italic">No activity recorded yet</p>
-      </section>
-    );
-  }
+  const visibleComments = showAllComments
+    ? comments
+    : comments.filter(
+        (comment) => !comment.authorLabel || comment.headline || comment.id === fallbackCommentId,
+      );
+  const hasAnyContent =
+    visibleEdges.length > 0 || visibleComments.length > 0 || pullRequests.length > 0;
 
   return (
     <section>
       {showHeading && <SectionHeading title="Activity" />}
-      {loading &&
-      visibleEdges.length === 0 &&
-      comments.length === 0 &&
-      pullRequests.length === 0 ? (
+      {loading && !hasAnyContent ? (
         <div className="space-y-3">
           <Skeleton className="h-4 w-64" />
           <Skeleton className="h-4 w-48" />
           <Skeleton className="h-4 w-56" />
         </div>
-      ) : (
+      ) : hasAnyContent ? (
         <div className="relative">
           <div className="absolute left-[7px] top-2 bottom-2 w-px bg-edge-subtle" aria-hidden />
           <ul className="space-y-2">
@@ -197,7 +190,7 @@ export function ActivityTimeline({
                 at: edge.node.createdAt,
                 edge,
               })),
-              ...comments.map((comment) => ({
+              ...visibleComments.map((comment) => ({
                 kind: 'comment' as const,
                 id: comment.id,
                 at: comment.createdAt,
@@ -210,17 +203,6 @@ export function ActivityTimeline({
                 pullRequest,
               })),
             ]
-              .filter((entry) => {
-                if (
-                  entry.kind !== 'comment' ||
-                  showAllComments ||
-                  expandedComments.has(entry.comment.id)
-                )
-                  return true;
-                const isUnheadedAgent =
-                  Boolean(entry.comment.authorLabel) && !entry.comment.headline;
-                return !isUnheadedAgent || entry.comment.id === showUnheadedFallback;
-              })
               .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
               .map((entry) => (
                 <li key={`${entry.kind}-${entry.id}`} className="flex items-start gap-3 relative">
@@ -282,9 +264,10 @@ export function ActivityTimeline({
                           comment.authorLabel ?? comment.author?.name ?? 'Deleted user';
                         if (isAgent && comment.headline && !showAllComments && !isExpanded) {
                           return (
-                            <button
-                              type="button"
-                              className="flex w-full min-w-0 items-baseline gap-2 text-left text-body-sm text-fg hover:text-fg-secondary"
+                            <Button
+                              variant="quiet"
+                              size="sm"
+                              className="w-full grid-cols-[minmax(0,1fr)] justify-items-stretch! px-0! text-left"
                               aria-label={`${authorName}: ${comment.headline}`}
                               aria-expanded="false"
                               onClick={() =>
@@ -298,7 +281,7 @@ export function ActivityTimeline({
                               <span className="shrink-0 text-label-sm text-fg-faint">
                                 {formatRelativeTime(comment.createdAt)}
                               </span>
-                            </button>
+                            </Button>
                           );
                         }
                         return (
@@ -312,9 +295,9 @@ export function ActivityTimeline({
                             {comment.headline && (
                               <p className="text-body-sm font-medium mt-1">{comment.headline}</p>
                             )}
-                            <p className="text-body-sm mt-1 whitespace-pre-wrap break-words">
-                              {comment.body}
-                            </p>
+                            <div className="mt-1 wrap-break-word">
+                              <MarkdownRenderer content={comment.body} />
+                            </div>
                             {!!comment.attachments?.length && (
                               <MessageAttachments attachments={comment.attachments} />
                             )}
@@ -325,26 +308,31 @@ export function ActivityTimeline({
                 </li>
               ))}
           </ul>
-          {hasHiddenAgentComments && !showAllComments && (
-            <button
-              type="button"
-              className="mt-3 ml-7 text-fg-muted hover:text-fg text-label-md"
-              onClick={() => setShowAllComments(true)}
-            >
-              Show all comments
-            </button>
-          )}
-          {hasNextPage && (
-            <button
-              type="button"
-              onClick={onLoadMore}
-              disabled={loading}
-              className="mt-3 ml-7 text-fg-muted hover:text-fg text-label-md transition-colors inline-flex items-center gap-1"
-            >
-              {loading ? 'Loading...' : 'Load more'}
-            </button>
-          )}
         </div>
+      ) : !hasNextPage ? (
+        <p className="text-fg-faint text-body-sm italic">No activity recorded yet</p>
+      ) : null}
+      {visibleComments.length < comments.length && (
+        <Button
+          variant="quiet"
+          size="sm"
+          className="mt-3 ml-7"
+          onClick={() => setShowAllComments(true)}
+        >
+          Show all comments
+        </Button>
+      )}
+      {hasNextPage && (
+        <Button
+          variant="quiet"
+          size="sm"
+          className="mt-3 ml-7"
+          onClick={onLoadMore}
+          busy={loading}
+          busyLabel="Loading…"
+        >
+          Load more
+        </Button>
       )}
     </section>
   );

@@ -1,5 +1,4 @@
 import { useState, useCallback } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { createBatchUploader } from '../../graphql/uploads.js';
 import {
   COMMENTS_SHOWN,
@@ -11,7 +10,7 @@ import { useActivityEdges } from '../../hooks/useActivityEdges.js';
 import { ActivityTimeline } from './ActivityTimeline.js';
 import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
-import { iconSize } from '../../tokens/icon-size.js';
+import { Button } from '../ui/Button.js';
 
 interface TaskActivityFeedProps {
   taskId: string;
@@ -83,15 +82,15 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
           </p>
         )}
         <div className="mt-2">
-          <button
-            type="button"
-            disabled={!draft.trim() || busy}
+          <Button
+            size="sm"
+            busy={busy}
+            busyLabel="Posting…"
+            disabled={!draft.trim()}
             onClick={() => void submit()}
-            className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
           >
-            {busy && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
             Comment
-          </button>
+          </Button>
         </div>
       </div>
       {comments.length >= COMMENTS_SHOWN && (
@@ -100,16 +99,17 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
       {error && (
         <p className="text-error text-body-sm" role="alert">
           Failed to load activity.{' '}
-          <button
+          <Button
+            variant="quiet"
+            size="sm"
             onClick={() => {
               reset();
               setAfterCursor(null);
               refetch({ requestPolicy: 'network-only' });
             }}
-            className="underline hover:no-underline"
           >
             Retry
-          </button>
+          </Button>
         </p>
       )}
       {commentsError && (

@@ -270,7 +270,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
   const activity = (
     <section className="space-y-6" aria-labelledby="task-activity-heading">
       <SectionHeading id="task-activity-heading" title="Activity" />
-      <TaskActivityFeed taskId={taskId} />
+      <TaskActivityFeed key={taskId} taskId={taskId} />
     </section>
   );
   const project = task.project;

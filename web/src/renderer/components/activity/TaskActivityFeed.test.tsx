@@ -63,4 +63,19 @@ describe('TaskActivityFeed', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Comment rejected');
     expect(input).toHaveValue('Keep this draft');
   });
+
+  it('disables submission and exposes the busy label while posting', async () => {
+    const response = Promise.withResolvers<object>();
+    mocks.addComment.mockReturnValueOnce(response.promise);
+    setup();
+    const input = screen.getByRole('textbox', { name: 'New comment' });
+    await userEvent.type(input, 'Post once');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    const posting = screen.getByRole('button', { name: 'Posting…' });
+    expect(posting).toBeDisabled();
+    expect(posting).toHaveAttribute('aria-busy', 'true');
+    response.resolve({});
+    expect(await screen.findByRole('button', { name: 'Comment' })).toBeDisabled();
+    expect(input).toHaveValue('');
+  });
 });

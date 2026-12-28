@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
@@ -32,6 +32,7 @@ function edge(
   id: string,
   createdAt: string,
   changes: Array<{ field: string; oldValue: string | null; newValue: string | null }>,
+  action = AuditAction.Updated,
 ): ActivityConnectionFragment['edges'][number] {
   return {
     __typename: 'AuditEventEdge',
@@ -39,7 +40,7 @@ function edge(
     node: {
       __typename: 'AuditEvent',
       id,
-      action: AuditAction.Updated,
+      action,
       actorType: AuditActorType.USER,
       actor: { __typename: 'User', id: 'u2', name: 'Morgan' },
       changes,
@@ -80,12 +81,12 @@ describe('task activity timeline', () => {
       <ActivityTimeline
         edges={[]}
         comments={[
-          comment({ id: 'person', body: 'Person full text' }),
+          comment({ id: 'person', body: 'Read [the specification](https://example.com/spec).' }),
           comment({
             id: 'agent',
             authorLabel: 'Build agent',
             headline: 'Tests passed',
-            body: 'Agent full details',
+            body: 'See [the build log](https://example.com/build).',
           }),
         ]}
         hasNextPage={false}
@@ -93,10 +94,73 @@ describe('task activity timeline', () => {
         onLoadMore={() => undefined}
       />,
     );
-    expect(screen.getByText('Person full text')).toBeInTheDocument();
-    expect(screen.queryByText('Agent full details')).toBeNull();
+    expect(screen.getByRole('link', { name: 'the specification' })).toHaveAttribute(
+      'href',
+      'https://example.com/spec',
+    );
+    expect(screen.queryByRole('link', { name: 'the build log' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Build agent: Tests passed/ }));
-    expect(screen.getByText('Agent full details')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'the build log' })).toHaveAttribute(
+      'href',
+      'https://example.com/build',
+    );
+  });
+
+  it('can show the only unheaded agent comment when a milestone is present', async () => {
+    render(
+      <ActivityTimeline
+        edges={[]}
+        comments={[
+          comment({ id: 'milestone', authorLabel: 'Build agent', headline: 'Tests passed' }),
+          comment({ id: 'update', authorLabel: 'Build agent', body: 'Detailed progress update' }),
+        ]}
+        hasNextPage={false}
+        loading={false}
+        onLoadMore={() => undefined}
+      />,
+    );
+    expect(screen.queryByText('Detailed progress update')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show all comments' }));
+    expect(screen.getByText('Detailed progress update')).toBeInTheDocument();
+  });
+
+  it('offers another page when all currently loaded audit events are metadata changes', async () => {
+    const onLoadMore = vi.fn();
+    render(
+      <ActivityTimeline
+        edges={[
+          edge('metadata', '2026-12-28T10:00:00.000Z', [
+            { field: 'metadata', oldValue: null, newValue: 'owner=agent' },
+          ]),
+        ]}
+        hideMetadataChanges
+        hasNextPage
+        loading={false}
+        onLoadMore={onLoadMore}
+      />,
+    );
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(screen.queryByText('No activity recorded yet')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(onLoadMore).toHaveBeenCalledOnce();
+  });
+
+  it('keeps lifecycle events with no field changes', () => {
+    render(
+      <ActivityTimeline
+        edges={[
+          edge('archive', '2026-12-28T12:00:00.000Z', [], AuditAction.Archived),
+          edge('create', '2026-12-28T10:00:00.000Z', [], AuditAction.Created),
+        ]}
+        hideMetadataChanges
+        hasNextPage={false}
+        loading={false}
+        onLoadMore={() => undefined}
+      />,
+    );
+    const [archive, creation] = screen.getAllByRole('listitem');
+    expect(archive).toHaveTextContent('deleted this');
+    expect(creation).toHaveTextContent('created this');
   });
 
   it('folds unheaded agent comments and keeps the newest visible when all lack headlines', async () => {
