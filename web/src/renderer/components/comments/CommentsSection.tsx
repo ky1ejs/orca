@@ -1,12 +1,12 @@
 import { createBatchUploader } from '../../graphql/uploads.js';
-import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
+import { AttachmentPicker } from '../AttachmentPicker.js';
 import { MessageAttachments } from '../attachments/MessageAttachments.js';
 import {
   AttachmentDropHighlight,
   ComposerDropSlots,
   useAttachmentDrop,
 } from '../attachments/AttachmentDrop.js';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import type { CommentFieldsFragment } from '../../graphql/__generated__/generated.js';
@@ -20,6 +20,7 @@ import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
+import { useCommentComposer } from './useCommentComposer.js';
 
 /** Comments on a task, project or decision, with a box to add one. */
 export function CommentsSection({ subject }: { subject: CommentSubject }) {
@@ -34,15 +35,11 @@ export function CommentsSection({ subject }: { subject: CommentSubject }) {
       loading={fetching && comments.length === 0}
       loadError={error ? graphQLErrorMessage(error) : null}
       onAdd={async (body, files) => {
-        try {
-          const ids = files?.length
-            ? await uploadFiles(subject.kind.toUpperCase() + '_COMMENT', subject.id, files, body)
-            : undefined;
-          const result = await addComment(subject, body, ids);
-          return result.error ? graphQLErrorMessage(result.error) : null;
-        } catch {
-          return 'Could not upload comment files. Try again.';
-        }
+        const ids = files?.length
+          ? await uploadFiles(subject.kind.toUpperCase() + '_COMMENT', subject.id, files, body)
+          : undefined;
+        const result = await addComment(subject, body, ids);
+        return result.error ? graphQLErrorMessage(result.error) : null;
       }}
     />
   );
@@ -61,27 +58,11 @@ export function CommentsSectionContent({
   /** Resolves to the server's error message, or null when the comment was added. */
   onAdd: (body: string, files?: File[]) => Promise<string | null>;
 }) {
-  const picker = useAttachmentPicker();
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { body, busy, draft, error, picker, setDraft, submit } = useCommentComposer(onAdd);
   const dropTarget = useRef<HTMLDivElement>(null);
   const drag = useAttachmentDrop(dropTarget, picker.select, busy);
-  const body = draft.trim();
   // Read top to bottom, oldest first, with the box at the end.
   const ordered = [...comments].reverse();
-
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    const message = picker.files.length ? await onAdd(body, picker.files) : await onAdd(body);
-    setBusy(false);
-    setError(message);
-    if (message === null) {
-      setDraft('');
-      picker.clear();
-    }
-  };
 
   return (
     <section data-testid="comments">
