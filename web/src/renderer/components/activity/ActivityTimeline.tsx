@@ -285,6 +285,7 @@ export function ActivityTimeline({
                             <button
                               type="button"
                               className="flex w-full min-w-0 items-baseline gap-2 text-left text-body-sm text-fg hover:text-fg-secondary"
+                              aria-label={`${authorName}: ${comment.headline}`}
                               aria-expanded="false"
                               onClick={() =>
                                 setExpandedComments((current) => new Set(current).add(comment.id))

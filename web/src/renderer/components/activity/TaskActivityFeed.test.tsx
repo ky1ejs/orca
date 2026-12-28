@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../hooks/useGraphQL.js', () => ({
+  COMMENTS_SHOWN: 200,
   useTaskActivity: mocks.useTaskActivity,
   useComments: mocks.useComments,
   useAddComment: mocks.useAddComment,

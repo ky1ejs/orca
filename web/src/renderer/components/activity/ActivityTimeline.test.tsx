@@ -95,7 +95,7 @@ describe('task activity timeline', () => {
     );
     expect(screen.getByText('Person full text')).toBeInTheDocument();
     expect(screen.queryByText('Agent full details')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /Build agent Tests passed/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Build agent: Tests passed/ }));
     expect(screen.getByText('Agent full details')).toBeInTheDocument();
   });
 
