@@ -313,7 +313,7 @@ export function DecisionDetailContent({
                   title={option.title}
                   detail={option.consequence ?? undefined}
                   recommended={option.key === recommended}
-                  recommendationReason={decision.recommendationReason ?? undefined}
+                  recommendationReason={decision.recommendationReason ?? ''}
                   checked={chosen === option.key}
                   disabled={busy}
                   onChange={(key) => setSelection({ key, version: decision.updatedAt })}

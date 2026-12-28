@@ -24,7 +24,10 @@ export function OptionCard({
   onChange,
 }: OptionCardProps) {
   const id = useId();
-  const describedBy = [detail && `${id}-detail`, recommended && `${id}-recommendation`]
+  const separateReason = recommended && recommendationReason !== undefined;
+  const description =
+    recommended && !separateReason ? (detail ? `Recommended: ${detail}` : 'Recommended') : detail;
+  const describedBy = [description && `${id}-detail`, separateReason && `${id}-recommendation`]
     .filter(Boolean)
     .join(' ');
   return (
@@ -49,12 +52,12 @@ export function OptionCard({
           <span id={`${id}-title`} className="block text-label-md">
             {title}
           </span>
-          {detail && (
+          {description && (
             <span id={`${id}-detail`} className="block text-body text-fg-secondary">
-              {detail}
+              {description}
             </span>
           )}
-          {recommended && (
+          {separateReason && (
             <span id={`${id}-recommendation`} className="mt-1 block text-body text-info">
               {recommendationReason ? `Recommended: ${recommendationReason}` : 'Recommended'}
             </span>
