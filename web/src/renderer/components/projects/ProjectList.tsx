@@ -59,7 +59,7 @@ export function ProjectList() {
   return (
     <div className="mx-auto max-w-[1160px] px-5 py-6 md:px-10 md:py-9">
       <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="min-w-0 text-heading-lg font-bold text-fg">Projects</h1>
+        <h1 className="min-w-0 text-heading-xl font-bold text-fg">Projects</h1>
         <div className="flex flex-wrap items-end gap-3">
           {workspaces.length > 1 && (
             <Field
