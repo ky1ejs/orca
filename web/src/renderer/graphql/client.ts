@@ -178,6 +178,10 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
     shouldRetry: (errOrCloseEvent) => !isForbiddenClose(errOrCloseEvent),
     keepAlive: 10_000,
     on: {
+      connected: () => {
+        if (typeof window !== 'undefined')
+          window.dispatchEvent(new Event('orca:graphql-connected'));
+      },
       // authErrorExchange only sees HTTP errors, so handle WS auth rejections here
       closed: (event) => {
         if (isForbiddenClose(event)) {

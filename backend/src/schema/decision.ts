@@ -2,6 +2,7 @@ import { staged } from '../attachments/signed.js';
 import { onlyImages, withKind } from './task-attachment.js';
 
 import { GraphQLError } from 'graphql';
+import { filter, pipe } from 'graphql-yoga';
 import type {
   Decision,
   DecisionAnswer,
@@ -805,7 +806,23 @@ export const decisionResolvers = {
       },
       resolve: (payload: Decision) => payload,
     },
-  } satisfies Pick<SubscriptionResolvers, 'decisionChanged'>,
+    myDecisionChanged: {
+      subscribe: async (_parent: unknown, _args: Record<string, never>, context) =>
+        pipe(
+          context.pubsub.subscribe('decisionChanged'),
+          filter(async (payload: Decision) => {
+            const membership = await context.prisma.workspaceMembership.findUnique({
+              where: {
+                workspaceId_userId: { workspaceId: payload.workspaceId, userId: context.userId },
+              },
+              include: { workspace: { select: { deletedAt: true } } },
+            });
+            return !!membership && membership.workspace.deletedAt === null;
+          }),
+        ),
+      resolve: (payload: Decision) => payload,
+    },
+  } satisfies Pick<SubscriptionResolvers, 'decisionChanged' | 'myDecisionChanged'>,
   Decision: {
     images: async (parent, _, context) => onlyImages(await currentAnswerFiles(parent, context)),
     attachments: async (parent, _, context) =>

@@ -62,7 +62,7 @@ import {
   CancelDecisionDocument,
   ReopenDecisionDocument,
   AcknowledgeDecisionDocument,
-  DecisionChangedDocument,
+  MyDecisionChangedDocument,
   DecisionStatus,
   TaskCommentsDocument,
   ProjectCommentsDocument,
@@ -203,14 +203,8 @@ export function useLabels(workspaceId: string) {
 }
 
 /**
- * Open decisions the signed-in user is the decider for, in every workspace.
- * Each call checks the server, since a decision in another workspace sends
- * this app no event.
- */
-/**
- * The open decisions waiting on you in every workspace (the server's 200 newest).
- * Live updates cover only the open workspace, so this refetches when the
- * window regains focus to pick up decisions filed elsewhere.
+ * Open decisions waiting on the signed-in user, across workspaces. Decision
+ * events update the cache, and focus/reconnect refetches recover missed events.
  */
 export function useMyOpenDecisions() {
   const [result, reexecute] = useQuery({
@@ -221,7 +215,11 @@ export function useMyOpenDecisions() {
   useEffect(() => {
     const refetch = () => reexecute({ requestPolicy: 'network-only' });
     window.addEventListener('focus', refetch);
-    return () => window.removeEventListener('focus', refetch);
+    window.addEventListener('orca:graphql-connected', refetch);
+    return () => {
+      window.removeEventListener('focus', refetch);
+      window.removeEventListener('orca:graphql-connected', refetch);
+    };
   }, [reexecute]);
   return { ...result, refetch: reexecute };
 }
@@ -681,10 +679,6 @@ export function useTaskSubscription(workspaceId: string) {
   });
 }
 
-export function useDecisionSubscription(workspaceId: string) {
-  useSubscription({
-    query: DecisionChangedDocument,
-    variables: { workspaceId },
-    pause: !workspaceId,
-  });
+export function useDecisionSubscription() {
+  useSubscription({ query: MyDecisionChangedDocument });
 }

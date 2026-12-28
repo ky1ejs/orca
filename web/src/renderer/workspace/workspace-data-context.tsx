@@ -40,7 +40,7 @@ export function WorkspaceDataProvider({ children }: { children: ReactNode }) {
   useProjectSubscription(currentWorkspace?.id ?? '');
   const [{ data: taskSubData }] = useTaskSubscription(currentWorkspace?.id ?? '');
   useTaskDeletedSubscription(currentWorkspace?.id ?? '');
-  useDecisionSubscription(currentWorkspace?.id ?? '');
+  useDecisionSubscription();
 
   const workspace = data?.workspace ?? undefined;
 
