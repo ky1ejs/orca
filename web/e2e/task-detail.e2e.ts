@@ -167,7 +167,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(pr).toContainText('fix/preserve-returning-customers-cart');
     await expect(pr).toContainText('Review: Changes requested');
     await expect(pr).toContainText('CI: Passing');
-    await expect(page.getByTestId('task-status-band')).toContainText('Pull request changes requested');
+    await expect(page.getByTestId('task-status-band')).toContainText(
+      'Pull request changes requested',
+    );
     await expect(page.getByTestId('task-status-band')).toContainText('CI passing');
     await expect(heading('Blocked by').locator('..')).toContainText('All closed');
     await expect(heading('Relates to')).toBeVisible();
