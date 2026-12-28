@@ -24,6 +24,7 @@ export function ProjectList() {
   const [createWorkspaceId, setCreateWorkspaceId] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [showLists, setShowLists] = useState(false);
+  const [now, setNow] = useState(Date.now);
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === workspaceId);
   const workspaceOptions = workspaces.map(({ id, name }) => ({ value: id, label: name }));
 
@@ -32,9 +33,17 @@ export function ProjectList() {
   }
 
   useEffect(() => {
-    const onFocus = () => reexecute({ requestPolicy: 'network-only' });
+    const tick = () => setNow(Date.now());
+    const timer = window.setInterval(tick, 60_000);
+    const onFocus = () => {
+      tick();
+      reexecute({ requestPolicy: 'network-only' });
+    };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [reexecute]);
 
   if (!data && fetching && !error) return <ProjectListSkeleton />;
@@ -48,7 +57,7 @@ export function ProjectList() {
   const { working, notStarted, lists, done } = groupProjects(
     visibleWorkspaces,
     data?.me.id ?? '',
-    Date.now(),
+    now,
   );
   const initiatives = visibleWorkspaces.flatMap((workspace) =>
     workspace.initiatives.map((initiative) => ({ initiative, workspace })),
