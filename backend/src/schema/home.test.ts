@@ -1,0 +1,440 @@
+import { randomUUID } from 'node:crypto';
+import type { ExecutionResult } from 'graphql';
+import { createYoga } from 'graphql-yoga';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Prisma } from '../__generated__/prisma/client.js';
+import { verifyJwt } from '../auth/jwt.js';
+import { createPrismaClient } from '../db/create-prisma-client.js';
+import { createLoaders } from '../loaders.js';
+import { schema } from './index.js';
+
+describe('Home GraphQL against Postgres', () => {
+  const prisma = createPrismaClient();
+  const suffix = randomUUID();
+  const now = new Date('2026-12-28T08:00:00Z');
+  const cutoff = new Date('2026-12-26T08:00:00Z');
+  const recent = new Date(cutoff.getTime() + 1);
+  const previous = new Date('2026-12-28T07:00:00Z');
+  let userId: string;
+  let otherUserId: string;
+  const workspaces: Record<string, string> = {};
+  let number = 0;
+
+  const yoga = createYoga({
+    schema,
+    maskedErrors: false,
+    context: ({ request }) => ({
+      prisma,
+      userId: request.headers.get('x-test-viewer') ?? userId,
+      loaders: createLoaders(prisma),
+    }),
+  });
+
+  async function query(source: string, variableValues = {}, viewer = userId) {
+    const response = await yoga.fetch('http://local/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-test-viewer': viewer },
+      body: JSON.stringify({ query: source, variables: variableValues }),
+    });
+    return (await response.json()) as ExecutionResult;
+  }
+
+  const project = (
+    name: string,
+    workspace = 'member',
+    data: Partial<Prisma.ProjectUncheckedCreateInput> = {},
+  ) =>
+    prisma.project.create({
+      data: { name, workspaceId: workspaces[workspace], updatedAt: cutoff, ...data },
+    });
+
+  const task = (
+    title: string,
+    workspace = 'member',
+    data: Partial<Prisma.TaskUncheckedCreateInput> = {},
+  ) =>
+    prisma.task.create({
+      data: {
+        title,
+        workspaceId: workspaces[workspace],
+        sequenceNumber: ++number,
+        displayId: `HOME-${suffix}-${number}`,
+        updatedAt: cutoff,
+        ...data,
+      },
+    });
+
+  const decision = (
+    question: string,
+    workspace = 'member',
+    data: Partial<Prisma.DecisionUncheckedCreateInput> = {},
+  ) =>
+    prisma.decision.create({
+      data: {
+        question,
+        workspaceId: workspaces[workspace],
+        number: ++number,
+        askerType: 'PERSON',
+        createdById: userId,
+        deciderId: userId,
+        createdAt: cutoff,
+        ...data,
+      },
+    });
+
+  beforeAll(async () => {
+    async function user(name: string) {
+      return prisma.user.create({
+        data: { name, email: `${name}-${suffix}@orca.local`, passwordHash: 'fixture' },
+      });
+    }
+    userId = (await user('home')).id;
+    otherUserId = (await user('other')).id;
+
+    for (const name of ['member', 'second', 'private', 'deleted']) {
+      const owner = name === 'private' ? otherUserId : userId;
+      workspaces[name] = (
+        await prisma.workspace.create({
+          data: {
+            name,
+            slug: `${name}-${suffix}`,
+            createdById: owner,
+            deletedAt: name === 'deleted' ? cutoff : null,
+            memberships: { create: { userId: owner, role: 'OWNER' } },
+          },
+        })
+      ).id;
+    }
+  });
+
+  beforeEach(async () => {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { lastHomeVisitAt: null, homeCompletionSnapshot: null },
+    });
+    vi.stubEnv('JWT_SECRET', 'home-visit-test-only');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  afterAll(async () => {
+    const where = { workspaceId: { in: Object.values(workspaces) } };
+    await prisma.decision.deleteMany({ where });
+    await prisma.pullRequest.deleteMany({ where });
+    await prisma.task.deleteMany({ where });
+    await prisma.project.deleteMany({ where });
+    await prisma.workspace.deleteMany({ where: { id: where.workspaceId } });
+    await prisma.user.deleteMany({ where: { id: { in: [userId, otherUserId].filter(Boolean) } } });
+    await prisma.$disconnect();
+  });
+
+  it('ranks and counts the whole queue across workspaces, deduplicating blockers at each level', async () => {
+    const blocked = await project('Waiting project');
+    const shared = await task('Shared', 'member', { projectId: blocked.id });
+    await task('Second project task', 'member', { projectId: blocked.id });
+    await task('Done', 'member', { projectId: blocked.id, status: 'DONE' });
+    await task('Cancelled', 'member', { projectId: blocked.id, status: 'CANCELLED' });
+    await task('Archived', 'member', { projectId: blocked.id, archivedAt: cutoff });
+    const newer = await decision('Shared blocker', 'member', {
+      createdAt: recent,
+      blockedTasks: { connect: [{ id: shared.id }] },
+    });
+    const older = await decision('Old action', 'member', {
+      kind: 'DO',
+      blockedTasks: { connect: [{ id: shared.id }] },
+    });
+    const top = await decision('Project blocker', 'member', {
+      blockedProjects: { connect: [{ id: blocked.id }] },
+      blockedTasks: { connect: [{ id: shared.id }] },
+    });
+    const across = await decision('Other workspace', 'second');
+    await decision('Closed', 'member', { status: 'ANSWERED' });
+    await decision('Someone else', 'member', { deciderId: otherUserId });
+    await decision('Private', 'private');
+    await decision('Deleted workspace', 'deleted');
+
+    const result = await query(`{
+      home(limit: 3) {
+        waitingTotal
+        needsYou { totalCount items { blockedTaskCount decision { id title } } }
+        decisions { totalCount items { decision { id } } }
+        actions { totalCount items { decision { id } } }
+      }
+    }`);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.home).toEqual({
+      waitingTotal: 2,
+      needsYou: {
+        totalCount: 4,
+        items: [
+          { decision: { id: top.id, title: 'Project blocker' }, blockedTaskCount: 2 },
+          { decision: { id: older.id, title: 'Old action' }, blockedTaskCount: 1 },
+          { decision: { id: newer.id, title: 'Shared blocker' }, blockedTaskCount: 1 },
+        ],
+      },
+      decisions: {
+        totalCount: 3,
+        items: [top, newer, across].map(({ id }) => ({ decision: { id } })),
+      },
+      actions: { totalCount: 1, items: [{ decision: { id: older.id } }] },
+    });
+
+    const filtered = await query(
+      'query($id: ID) { home(workspaceId: $id) { waitingTotal needsYou { totalCount } } }',
+      { id: workspaces.second },
+    );
+    expect(filtered.errors).toBeUndefined();
+    expect(filtered.data?.home).toEqual({ waitingTotal: 0, needsYou: { totalCount: 1 } });
+  });
+
+  it('uses a sharp 48-hour cutoff, latest task activity, and noncancelled project totals', async () => {
+    const moving = await project('Moving');
+    const quiet = await project('Quiet');
+    const changed = await task('Linked a PR', 'member', {
+      projectId: moving.id,
+      status: 'IN_REVIEW',
+      pullRequestsChangedAt: recent,
+    });
+    await task('Done', 'member', { projectId: moving.id, status: 'DONE' });
+    await task('Cancelled', 'member', { projectId: moving.id, status: 'CANCELLED' });
+    await task('Archived', 'member', { projectId: moving.id, archivedAt: cutoff });
+    await task('At boundary', 'member', { projectId: quiet.id, status: 'IN_PROGRESS' });
+    await task('Also quiet', 'member', { projectId: quiet.id, status: 'IN_REVIEW' });
+    const privateProject = await project('Private', 'private');
+    await task('Private task', 'private', {
+      projectId: privateProject.id,
+      status: 'IN_PROGRESS',
+      updatedAt: recent,
+    });
+
+    const result = await query(`{
+      home {
+        moving { totalCount items { projectId doneCount taskCount latestTask { id changedAt } } }
+        goneQuiet { totalCount items { id kind changedAt quietForSeconds } }
+      }
+    }`);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.home).toMatchObject({
+      moving: {
+        totalCount: 1,
+        items: [
+          {
+            projectId: moving.id,
+            doneCount: 1,
+            taskCount: 2,
+            latestTask: { id: changed.id, changedAt: recent.toISOString() },
+          },
+        ],
+      },
+      goneQuiet: {
+        totalCount: 3,
+        items: [
+          {
+            id: quiet.id,
+            kind: 'PROJECT',
+            changedAt: cutoff.toISOString(),
+            quietForSeconds: 172800,
+          },
+          { kind: 'TASK' },
+          { kind: 'TASK' },
+        ],
+      },
+    });
+    const limited = await query('{ home(limit: 1) { goneQuiet { totalCount items { id } } } }');
+    expect(limited.data?.home).toEqual({
+      goneQuiet: { totalCount: 3, items: [{ id: quiet.id }] },
+    });
+  });
+
+  it('gives the same failure for absent, deleted and nonmember workspaces and rejects invalid limits', async () => {
+    for (const id of [workspaces.private, workspaces.deleted, 'unknown']) {
+      const result = await query('query($id: ID) { home(workspaceId: $id) { waitingTotal } }', {
+        id,
+      });
+      expect(result.errors).toMatchObject([
+        { message: 'Workspace not found', extensions: { code: 'NOT_FOUND' } },
+      ]);
+    }
+    for (const limit of [0, 101]) {
+      const result = await query(`{ home(limit: ${limit}) { waitingTotal } }`);
+      expect(result.errors).toMatchObject([{ extensions: { code: 'BAD_USER_INPUT' } }]);
+    }
+  });
+
+  const visit = 'mutation($token: String!) { recordHomeVisit(visitToken: $token) }';
+  const completionQuery = `query($workspaceId: ID, $limit: Int) {
+    home(workspaceId: $workspaceId, limit: $limit) {
+      asOf lastVisitedAt visitToken
+      sinceLastVisit { totalCount items { id kind completedAt number } }
+    }
+  }`;
+
+  async function snapshot(variables = {}, viewer = userId) {
+    type Completion = {
+      asOf: string;
+      lastVisitedAt: string | null;
+      visitToken: string | null;
+      sinceLastVisit: { totalCount: number; items: { id: string }[] };
+    };
+    const result = await query(completionQuery, variables, viewer);
+    expect(result.errors).toBeUndefined();
+    return result.data?.home as Completion;
+  }
+
+  async function acknowledge(token: string | null) {
+    expect((await query(visit, { token })).data).toEqual({ recordHomeVisit: true });
+  }
+
+  function mergedPullRequest(linked: { id: string; workspaceId: string }, mergedAt: Date) {
+    return {
+      githubId: BigInt(`0x${suffix.slice(0, 12).replace('-', '')}`) + BigInt(++number),
+      number: 15,
+      title: 'Merged since visit',
+      url: 'https://github.com/example/repository/pull/15',
+      repository: 'example/repository',
+      headBranch: 'feature',
+      author: 'test',
+      status: 'MERGED' as const,
+      taskId: linked.id,
+      workspaceId: linked.workspaceId,
+      mergedAt,
+    };
+  }
+
+  it('shows mergers and done projects after a per-person visit until a later snapshot is acknowledged', async () => {
+    await project('Already done', 'member', { completedAt: previous });
+    vi.setSystemTime(previous);
+    const first = await snapshot();
+    expect(first).toMatchObject({
+      asOf: previous.toISOString(),
+      lastVisitedAt: null,
+      visitToken: expect.any(String),
+      sinceLastVisit: { totalCount: 0, items: [] },
+    });
+    await acknowledge(first.visitToken);
+    vi.setSystemTime(now);
+
+    const finished = await project('Done since visit', 'second', {
+      completedAt: new Date('2026-12-28T07:30:00Z'),
+    });
+    await project('Private done', 'private', { completedAt: now });
+    const linked = await task('Task with PR');
+    const merged = await prisma.pullRequest.create({
+      data: { ...mergedPullRequest(linked, now), updatedAt: new Date(now.getTime() + 1) },
+    });
+    const result = await snapshot({ limit: 1 });
+    expect(result).toMatchObject({
+      asOf: now.toISOString(),
+      lastVisitedAt: previous.toISOString(),
+      sinceLastVisit: {
+        totalCount: 2,
+        items: [
+          { id: merged.id, kind: 'PULL_REQUEST', number: 15, completedAt: now.toISOString() },
+        ],
+      },
+    });
+    expect((await snapshot()).sinceLastVisit.items.map(({ id }) => id)).toEqual([
+      merged.id,
+      finished.id,
+    ]);
+
+    expect((await snapshot({}, otherUserId)).lastVisitedAt).toBeNull();
+    await acknowledge(result.visitToken);
+    await acknowledge(first.visitToken);
+    expect(await snapshot()).toMatchObject({
+      lastVisitedAt: now.toISOString(),
+      sinceLastVisit: { totalCount: 0, items: [] },
+    });
+  });
+
+  it('keeps an older merge visible when its ingestion transaction commits after acknowledgement', async () => {
+    vi.setSystemTime(previous);
+    await acknowledge((await snapshot()).visitToken);
+    vi.setSystemTime(now);
+
+    const linked = await task('Delayed pull request');
+    const mergedAt = new Date(previous.getTime() - 5000);
+    const inserted = Promise.withResolvers<void>();
+    const commit = Promise.withResolvers<void>();
+    const delayed = prisma.$transaction(async (tx) => {
+      const row = await tx.pullRequest.create({ data: mergedPullRequest(linked, mergedAt) });
+      inserted.resolve();
+      await commit.promise;
+      return row;
+    });
+    try {
+      await Promise.race([inserted.promise, delayed]);
+      const later = await project('Completion committed out of order', 'member', {
+        completedAt: now,
+      });
+      const beforeCommit = await snapshot();
+      expect(beforeCommit.sinceLastVisit.items).toMatchObject([{ id: later.id }]);
+      await acknowledge(beforeCommit.visitToken);
+    } finally {
+      commit.resolve();
+      await delayed;
+    }
+    const merged = await delayed;
+
+    vi.setSystemTime(new Date(now.getTime() + 1000));
+    const afterCommit = await snapshot();
+    expect(afterCommit.sinceLastVisit).toEqual({
+      totalCount: 1,
+      items: [
+        { id: merged.id, kind: 'PULL_REQUEST', number: 15, completedAt: mergedAt.toISOString() },
+      ],
+    });
+    await acknowledge(afterCommit.visitToken);
+    await prisma.pullRequest.update({ where: { id: merged.id }, data: { mergedAt } });
+    expect((await snapshot()).sinceLastVisit.totalCount).toBe(0);
+  });
+
+  it('keeps the newest database snapshot when request timestamps are out of order', async () => {
+    vi.setSystemTime(previous);
+    await acknowledge((await snapshot()).visitToken);
+    vi.setSystemTime(now);
+    const earlierRead = await snapshot();
+    await project('Completed between the reads', 'member', { completedAt: now });
+    vi.setSystemTime(new Date(now.getTime() - 1000));
+    const laterRead = await snapshot();
+
+    expect(laterRead.asOf < earlierRead.asOf).toBe(true);
+    expect(earlierRead.sinceLastVisit.totalCount).toBe(0);
+    expect(laterRead.sinceLastVisit.totalCount).toBe(1);
+    await acknowledge(laterRead.visitToken);
+    await acknowledge(earlierRead.visitToken);
+    expect((await snapshot()).sinceLastVisit.totalCount).toBe(0);
+  });
+
+  it('does not acknowledge filtered reads, forged tokens or another person’s snapshot', async () => {
+    vi.setSystemTime(previous);
+    await acknowledge((await snapshot()).visitToken);
+    vi.setSystemTime(now);
+    const finished = await project('Complete in a different workspace', 'second', {
+      completedAt: now,
+    });
+
+    const filtered = await snapshot({ workspaceId: workspaces.member });
+    expect(filtered.visitToken).toBeNull();
+    expect(filtered.sinceLastVisit.totalCount).toBe(0);
+    expect((await query(visit, { token: filtered.visitToken })).errors).toBeDefined();
+
+    const other = await snapshot({}, otherUserId);
+    for (const token of [other.visitToken, filtered.asOf]) {
+      expect((await query(visit, { token })).errors).toMatchObject([
+        { extensions: { code: 'BAD_USER_INPUT' } },
+      ]);
+    }
+    const all = await snapshot();
+    expect(all.lastVisitedAt).toBe(previous.toISOString());
+    expect(all.sinceLastVisit.items).toMatchObject([{ id: finished.id }]);
+    await expect(verifyJwt(all.visitToken!)).rejects.toThrow('Token is scoped to another resource');
+  });
+});

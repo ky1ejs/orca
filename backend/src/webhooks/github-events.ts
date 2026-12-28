@@ -24,6 +24,7 @@ interface PullRequestPayload {
     html_url: string;
     state: string;
     merged: boolean;
+    merged_at?: string | null;
     draft: boolean;
     head: { ref: string; sha: string };
     user: { login: string };
@@ -221,7 +222,12 @@ export async function handlePullRequestClosed(
   const closedFrom = await writeChanges({ prisma, pubsub }, async (tx, emit) => {
     await tx.pullRequest.update({
       where: { githubId: pr.id },
-      data: { status: pr.merged ? PullRequestStatus.MERGED : PullRequestStatus.CLOSED },
+      data: pr.merged
+        ? {
+            status: PullRequestStatus.MERGED,
+            mergedAt: pr.merged_at ? new Date(pr.merged_at) : (prRecord.mergedAt ?? new Date()),
+          }
+        : { status: PullRequestStatus.CLOSED, mergedAt: null },
     });
     const task = await tx.task.findUnique({ where: { id: prRecord.taskId } });
     if (!task) return null;
@@ -267,7 +273,7 @@ export async function handlePullRequestReopened(
   const reopened = await writeChanges({ prisma, pubsub }, async (tx, emit) => {
     await tx.pullRequest.update({
       where: { githubId: pr.id },
-      data: { status: PullRequestStatus.OPEN },
+      data: { status: PullRequestStatus.OPEN, mergedAt: null },
     });
     const task = await tx.task.findUnique({ where: { id: prRecord.taskId } });
     if (!task) return false;

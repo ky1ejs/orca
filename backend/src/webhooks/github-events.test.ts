@@ -270,14 +270,16 @@ describe('handlePullRequestClosed', () => {
     await handlePullRequestClosed(
       createPrPayload({
         action: 'closed',
-        pull_request: { merged: true },
+        pull_request: { merged: true, merged_at: '2026-12-28T01:02:03Z' },
       }) as Parameters<typeof handlePullRequestClosed>[0],
       prisma,
       pubsub,
     );
 
     expect(prisma.pullRequest.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: 'MERGED' } }),
+      expect.objectContaining({
+        data: { status: 'MERGED', mergedAt: new Date('2026-12-28T01:02:03Z') },
+      }),
     );
     expect(prisma.task.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: 'DONE' } }),
@@ -295,7 +297,7 @@ describe('handlePullRequestClosed', () => {
     );
 
     expect(prisma.pullRequest.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: 'CLOSED' } }),
+      expect.objectContaining({ data: { status: 'CLOSED', mergedAt: null } }),
     );
     expect(prisma.task.update).not.toHaveBeenCalled();
     expect(pubsub.publish).toHaveBeenCalledWith(
@@ -337,7 +339,7 @@ describe('handlePullRequestReopened', () => {
     );
 
     expect(prisma.pullRequest.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { status: 'OPEN' } }),
+      expect.objectContaining({ data: { status: 'OPEN', mergedAt: null } }),
     );
     expect(prisma.task.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: 'IN_REVIEW' } }),

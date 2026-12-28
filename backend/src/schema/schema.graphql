@@ -665,7 +665,106 @@ type AuditEventConnection {
   pageInfo: PageInfo!
 }
 
+"""
+A member's Home snapshot across their workspaces.
+"""
+type Home {
+  asOf: DateTime!
+  lastVisitedAt: DateTime
+  """
+  Proof for acknowledging an all-workspace snapshot. Null on filtered reads.
+  """
+  visitToken: String
+  waitingTotal: Int!
+  needsYou: HomeDecisionList!
+  decisions: HomeDecisionList!
+  actions: HomeDecisionList!
+  moving: HomeMovingList!
+  goneQuiet: HomeQuietList!
+  sinceLastVisit: HomeCompletionList!
+}
+
+type HomeDecisionList {
+  totalCount: Int!
+  items: [HomeDecision!]!
+}
+
+type HomeDecision {
+  decision: Decision!
+  blockedTaskCount: Int!
+}
+
+type HomeMovingList {
+  totalCount: Int!
+  items: [HomeMovingProject!]!
+}
+
+type HomeMovingProject {
+  projectId: ID!
+  workspaceId: ID!
+  name: String!
+  doneCount: Int!
+  taskCount: Int!
+  latestTask: HomeTaskActivity!
+}
+
+type HomeTaskActivity {
+  id: ID!
+  displayId: String!
+  title: String!
+  status: TaskStatus!
+  changedAt: DateTime!
+}
+
+type HomeQuietList {
+  totalCount: Int!
+  items: [HomeQuietItem!]!
+}
+
+enum HomeQuietKind {
+  PROJECT
+  TASK
+}
+
+type HomeQuietItem {
+  id: ID!
+  workspaceId: ID!
+  kind: HomeQuietKind!
+  title: String!
+  changedAt: DateTime!
+  quietForSeconds: Float!
+  doneCount: Int
+  taskCount: Int
+  displayId: String
+  status: TaskStatus
+}
+
+type HomeCompletionList {
+  totalCount: Int!
+  items: [HomeCompletion!]!
+}
+
+enum HomeCompletionKind {
+  PROJECT
+  PULL_REQUEST
+}
+
+type HomeCompletion {
+  id: ID!
+  workspaceId: ID!
+  kind: HomeCompletionKind!
+  title: String!
+  completedAt: DateTime!
+  number: Int
+  url: String
+}
+
 type Query {
+  """
+  Read Home without advancing the person's visit timestamp.
+  """
+  home(workspaceId: ID, limit: Int = 5): Home!
+
   attachmentDownloadUrl(id: ID!): String!
   "One project attachment's details, without its content."
   projectAttachment(id: ID!): ProjectAttachment!
@@ -775,6 +874,11 @@ type Query {
 }
 
 type Mutation {
+  """
+  Acknowledge an all-workspace Home snapshot the person has viewed.
+  """
+  recordHomeVisit(visitToken: String!): Boolean!
+
   """
   Stages one file for upload. Orca takes its type from the filename's extension
   (.png, .jpg, .jpeg, .gif, .webp, .txt, .log, .md, .csv, .json or .pdf) and
