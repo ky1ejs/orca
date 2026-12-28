@@ -273,15 +273,14 @@ function region(page: Page, name: string) {
   return page.getByRole('region', { name, exact: true });
 }
 
-test('Home keeps the existing landing page and filters every section', async ({ page }) => {
+test('Home opens at the workspace root and filters every section', async ({ page }) => {
   const { state, missing } = await fakeHome(page);
   await page.goto(`${PHONE_ORIGIN}/acme`);
-  await expect(page.getByText('Relaunch the website').first()).toBeVisible();
-  const home = page.getByRole('button', { name: 'Home', exact: true });
-  await expect(home).toHaveAccessibleDescription('8 need you across all workspaces');
-  await home.click();
-  await expect(page).toHaveURL(/\/acme\/home$/);
+  await expect(page).toHaveURL(`${PHONE_ORIGIN}/acme/home`);
   await expect(page.getByRole('heading', { name: '8 things need you' })).toBeVisible();
+  const home = page.getByRole('button', { name: 'Home', exact: true });
+  await expect(home).toHaveAttribute('aria-current', 'page');
+  await expect(home).toHaveAccessibleDescription('8 need you across all workspaces');
   await expect(page.getByText('17 tasks are waiting on your answers.')).toBeVisible();
   await expect(region(page, 'Decisions').getByRole('listitem')).toHaveCount(5);
   await expect(page.getByText('Keep the release ready for testing.').first()).toBeVisible();
