@@ -1043,6 +1043,7 @@
         "archivedAt": null,
         "createdAt": "2026-12-13T09:08:23.112Z",
         "updatedAt": "2026-12-13T09:08:23.112Z",
+        "pullRequestsChangedAt": null,
         "__typename": "Task",
         "parent": null,
         "pullRequests": [],
@@ -1099,6 +1100,7 @@
         "archivedAt": null,
         "createdAt": "2026-12-13T09:08:23.175Z",
         "updatedAt": "2026-12-13T09:08:23.175Z",
+        "pullRequestsChangedAt": null,
         "__typename": "Task",
         "parent": null,
         "project": {
@@ -1146,6 +1148,7 @@
         "archivedAt": null,
         "createdAt": "2026-12-13T09:08:23.208Z",
         "updatedAt": "2026-12-13T09:08:23.208Z",
+        "pullRequestsChangedAt": null,
         "__typename": "Task",
         "parent": {
           "id": "cmxlmfqu500107dx1d29z7ue7",
