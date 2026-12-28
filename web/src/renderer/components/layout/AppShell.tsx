@@ -236,6 +236,9 @@ export function AppShell({ onLogout }: AppShellProps) {
 
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [quickCreate, setQuickCreate] = useState<{ workspaceId?: string } | null>(null);
+  const [homeReceipts, setHomeReceipts] = useState<HomeReceipt[]>([]);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const openQuickCreate = useCallback(
     (workspaceId?: string) => setQuickCreate({ workspaceId }),
     [],
@@ -244,9 +247,6 @@ export function AppShell({ onLogout }: AppShellProps) {
     setDrawerOpen(false);
     setShowCommandPalette(true);
   }, []);
-  const [homeReceipts, setHomeReceipts] = useState<HomeReceipt[]>([]);
-  const [showCommandPalette, setShowCommandPalette] = useState(false);
-  const [updateVersion, setUpdateVersion] = useState<string | null>(null);
 
   // Ref for sessions used in shortcut actions — avoids recreating shortcuts on every session change
   const sessionsRef = useRef(sessions);

@@ -145,7 +145,7 @@ async function fakeHome(page: Page) {
           data: {
             home: {
               __typename: 'Home',
-              needsYou: section('HomeDecisionList', Array(total), 0),
+              needsYou: { __typename: 'HomeDecisionList', totalCount: total },
             },
           },
         },
@@ -583,10 +583,11 @@ for (const width of [1440, 375]) {
   for (const theme of ['light', 'dark'] as const) {
     test(`sidebar navigation at ${width}px in ${theme}`, async ({ page }, testInfo) => {
       const { state, missing } = await fakeHome(page);
+      const personalApproval = decision(9, 'Choose a personal milestone', 1);
       state.approvals.push({
-        ...decision(9, 'Choose a personal milestone', 1),
+        ...personalApproval,
         decision: {
-          ...decision(9, 'Choose a personal milestone', 1).decision,
+          ...personalApproval.decision,
           workspace: workspaces[0],
           displayId: 'SAM-RIVERA-D9',
         },
@@ -609,9 +610,9 @@ for (const width of [1440, 375]) {
         const rail = page.getByTestId('sidebar-collapsed');
         await expect(rail.getByRole('status', { name: 'API: Connected' })).toBeVisible();
         await rail.getByRole('button', { name: 'Notifications' }).click();
-        await expect(rail.getByText('Invitations')).toBeVisible();
+        await expect(rail.getByText('Invitations', { exact: true })).toBeVisible();
         await page.keyboard.press('Escape');
-        await expect(rail.getByText('Invitations')).toBeHidden();
+        await expect(rail.getByText('Invitations', { exact: true })).toBeHidden();
         await page.screenshot({
           path: testInfo.outputPath('collapsed.png'),
           animations: 'disabled',

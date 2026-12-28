@@ -137,7 +137,7 @@
     "data": {
       "home": {
         "needsYou": {
-          "totalCount": 1,
+          "totalCount": 2,
           "__typename": "HomeDecisionList"
         },
         "__typename": "Home"
@@ -955,6 +955,36 @@
           ]
         }
       ]
+    }
+  },
+  "QuickCreateProjects {\"slug\":\"acme\"}": {
+    "data": {
+      "workspace": {
+        "id": "cmxlmfqre00067dx1j70ttnon",
+        "projects": [
+          {
+            "id": "cmxlmfqt1000q7dx1zo144gvl",
+            "name": "Support inbox",
+            "__typename": "Project"
+          },
+          {
+            "id": "cmxlmfqsw000m7dx1z8jc04rq",
+            "name": "A project with a long name that has to wrap on a phone",
+            "__typename": "Project"
+          },
+          {
+            "id": "cmxlmfqsj000i7dx1gyca02i7",
+            "name": "Design system",
+            "__typename": "Project"
+          },
+          {
+            "id": "cmxlmfqs7000e7dx127f2nx62",
+            "name": "Checkout",
+            "__typename": "Project"
+          }
+        ],
+        "__typename": "Workspace"
+      }
     }
   },
   "Task {\"id\":\"cmxlmfqu500107dx1d29z7ue7\"}": {

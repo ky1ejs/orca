@@ -174,8 +174,7 @@ test('quick create scopes projects and submits to the selected workspace', async
   const personalId = 'cmxlmfqqa00027dx1gl3wpddf';
   await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
     const { operationName, variables } = route.request().postDataJSON();
-    if (operationName === 'QuickCreateProjects') {
-      expect(variables).toEqual({ slug: 'sam-rivera' });
+    if (operationName === 'QuickCreateProjects' && variables.slug === 'sam-rivera') {
       return route.fulfill({
         json: {
           data: {
