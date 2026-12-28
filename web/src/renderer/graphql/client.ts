@@ -8,6 +8,7 @@ import {
   taskGraphKeys,
   type ChangedTaskLinks,
 } from './task-graph-cache.js';
+import { decisionMetadataExchange } from './decision-metadata.js';
 import { decisionKeys, invalidateForDecision } from './decision-cache.js';
 import { addCommentToCache, invalidateComments } from './comment-cache.js';
 
@@ -409,6 +410,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
           },
         },
       }),
+      decisionMetadataExchange,
       fetchExchange,
       subscriptionExchange({
         forwardSubscription(operation) {

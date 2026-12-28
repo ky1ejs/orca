@@ -368,8 +368,7 @@ export const TaskQueryDocument = /* GraphQL */ `
         id
         displayId
         question
-        title
-        kind
+        ...DecisionMetadata
         status
         decider {
           id
@@ -571,13 +570,25 @@ export const NotificationSettingsQueryDocument = /* GraphQL */ `
   }
 `;
 
+export const DecisionMetadataFragmentDocument = /* GraphQL */ `
+  fragment DecisionMetadata on Decision {
+    title
+    kind
+  }
+`;
+
 export const DecisionSummaryFragmentDocument = /* GraphQL */ `
   fragment DecisionSummary on Decision {
+    ...DecisionBasics
+    ...DecisionMetadata
+  }
+`;
+
+export const DecisionBasicsFragmentDocument = /* GraphQL */ `
+  fragment DecisionBasics on Decision {
     id
     displayId
     question
-    title
-    kind
     status
     workspace {
       id
@@ -618,7 +629,7 @@ export const WorkspaceDecisionsQueryDocument = /* GraphQL */ `
 
 export const DecisionDetailFragmentDocument = /* GraphQL */ `
   fragment DecisionDetail on Decision {
-    ...DecisionSummary
+    ...DecisionBasics
     number
     attachments {
       id
@@ -694,6 +705,7 @@ export const DecisionQueryDocument = /* GraphQL */ `
   query Decision($id: ID!) {
     decision(id: $id) {
       ...DecisionDetail
+      ...DecisionMetadata
     }
   }
 `;

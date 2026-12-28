@@ -3,6 +3,7 @@ import {
   DecisionStatus,
   TaskStatus,
   type DecisionDetailFragment,
+  type DecisionMetadataFragment,
 } from '../../graphql/__generated__/generated.js';
 
 /** A decision as the decision page's query returns it, for tests and the browser test's page. */
@@ -10,7 +11,8 @@ export function testDecision({
   question = 'Which sync engine should the mail client use?',
   title = question,
   ...overrides
-}: Partial<DecisionDetailFragment> = {}): DecisionDetailFragment {
+}: Partial<DecisionDetailFragment & DecisionMetadataFragment> = {}): DecisionDetailFragment &
+  DecisionMetadataFragment {
   return {
     __typename: 'Decision',
     id: 'd1',
