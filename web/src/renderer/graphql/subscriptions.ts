@@ -44,6 +44,10 @@ export const ProjectChangedDocument = /* GraphQL */ `
         title
         status
       }
+      doneWhen {
+        text
+        met
+      }
       completedAt
       archivedAt
       createdAt
@@ -73,6 +77,7 @@ export const TaskChangedDocument = /* GraphQL */ `
       title
       description
       status
+      finishedAt
       isBlocked
       priority
       projectId

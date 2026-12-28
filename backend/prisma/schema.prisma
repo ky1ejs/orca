@@ -242,6 +242,7 @@ model Task {
   title                 String
   description           String?
   status                TaskStatus          @default(TODO)
+  finishedAt            DateTime?
   priority              TaskPriority        @default(NONE)
   sequenceNumber        Int
   displayId             String              @unique

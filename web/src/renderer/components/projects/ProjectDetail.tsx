@@ -1,7 +1,14 @@
 import { useQuery } from 'urql';
-import { ProjectDecisionLinksDocument } from '../../graphql/__generated__/generated.js';
+import {
+  ProjectDecisionLinksDocument,
+  ProjectGoalDocument,
+  type ProjectQuery,
+} from '../../graphql/__generated__/generated.js';
 import { BlockingDecisionList } from '../decisions/TaskDecisionList.js';
 import { AttachmentSection } from '../attachments/AttachmentSection.js';
+import { ProjectChecks } from './ProjectChecks.js';
+import { ProjectGoal } from './ProjectGoal.js';
+import { Button } from '../ui/Button.js';
 import { ProjectDescription } from './ProjectDescription.js';
 import { useMemo, useState } from 'react';
 import { CircleCheck, RotateCcw } from 'lucide-react';
@@ -9,7 +16,7 @@ import { iconSize } from '../../tokens/icon-size.js';
 import { formatRelativeDate } from '../../utils/formatRelativeDate.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { isTerminalStatus } from '../../utils/task-status.js';
-import { useProject, useUpdateProject, useArchiveProject } from '../../hooks/useGraphQL.js';
+import { useProject, useUpdateProject, useArchiveProject, useMe } from '../../hooks/useGraphQL.js';
 import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
 import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { TaskTable } from '../tasks/TaskTable.js';
@@ -24,10 +31,19 @@ interface ProjectDetailProps {
 
 export function ProjectDetail({ projectId }: ProjectDetailProps) {
   const { data, fetching, error, refetch } = useProject(projectId);
+  const project = data?.project;
+  const doneWhen = project?.doneWhen ?? [];
+  const isGoal = doneWhen.length > 0;
+  const [{ data: goal, error: goalError }, refetchGoal] = useQuery({
+    query: ProjectGoalDocument,
+    variables: { id: projectId },
+    pause: !isGoal,
+  });
+  const { data: viewer } = useMe();
   const [{ data: links }] = useQuery({
     query: ProjectDecisionLinksDocument,
     variables: { id: projectId },
-    pause: !data?.project,
+    pause: !project || isGoal,
   });
   const { updateProject } = useUpdateProject();
   const { archiveProject } = useArchiveProject();
@@ -57,8 +73,6 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
       </div>
     );
   }
-
-  const project = data?.project;
 
   if (!project) {
     if (fetching) {
@@ -104,8 +118,28 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
     goToParent();
   };
 
+  const openTask = (
+    task: Pick<NonNullable<ProjectQuery['project']>['tasks'][number], 'id' | 'title'>,
+  ) =>
+    navigate({
+      view: 'task',
+      id: task.id,
+      projectId,
+      projectName: project.name,
+      taskName: task.title,
+    });
+  const checks = (
+    <ProjectChecks
+      key={projectId}
+      projectId={projectId}
+      checks={doneWhen}
+      updatedAt={project.updatedAt}
+      refresh={() => refetch({ requestPolicy: 'network-only' })}
+    />
+  );
+
   return (
-    <div className="p-4 md:p-6">
+    <div className={isGoal ? 'mx-auto max-w-[1120px] px-5 py-6 md:px-10 md:py-9' : 'p-4 md:p-6'}>
       {editing ? (
         <div className="mb-6 p-4 bg-surface-raised rounded-lg border border-edge">
           <div className="space-y-3">
@@ -161,21 +195,19 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
       ) : (
         <DetailHeader
           title={project.name}
+          largeTitle={isGoal}
           onEdit={startEditing}
           deleteQuestion="Delete this project?"
           onDelete={handleArchive}
           actions={
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={handleToggleDone}
-              className="px-3 py-1.5 bg-surface-inset hover:bg-surface-hover text-fg text-label-md rounded-md transition-colors inline-flex items-center"
+              icon={isDone ? <RotateCcw /> : <CircleCheck />}
             >
-              {isDone ? (
-                <RotateCcw className={`${iconSize.sm} mr-1`} />
-              ) : (
-                <CircleCheck className={`${iconSize.sm} mr-1`} />
-              )}
               {isDone ? 'Reopen' : 'Mark done'}
-            </button>
+            </Button>
           }
         >
           {doneError?.projectId === projectId && (
@@ -207,7 +239,41 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
         </DetailHeader>
       )}
 
-      <div className="my-4">
+      {isGoal &&
+        (goal?.project?.id === projectId ? (
+          <ProjectGoal
+            key={projectId}
+            project={project}
+            details={goal.project}
+            meId={viewer?.me?.id}
+            checks={checks}
+            onTaskClick={openTask}
+          />
+        ) : (
+          <>
+            {goalError ? (
+              <div role="alert" className="mb-4 text-body text-error">
+                Couldn’t load project progress.{' '}
+                <Button
+                  variant="quiet"
+                  onClick={() => refetchGoal({ requestPolicy: 'network-only' })}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <p role="status" className="mb-4 text-body text-fg-muted">
+                Loading project progress…
+              </p>
+            )}
+            {checks}
+            {goalError && (
+              <TaskTable projectId={projectId} tasks={project.tasks} onTaskClick={openTask} />
+            )}
+          </>
+        ))}
+
+      <div className={isGoal ? 'mt-8 mb-4' : 'my-4'}>
         <AttachmentSection
           key={projectId}
           target="PROJECT"
@@ -217,26 +283,18 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
           refresh={() => refetch({ requestPolicy: 'network-only' })}
         />
       </div>
-      <BlockingDecisionList
-        decisions={(links?.project?.blockingDecisions ?? [])
-          .filter(({ blockedProjects }) => blockedProjects.some(({ id }) => id === projectId))
-          .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN'))}
-        target="project"
-      />
-
-      <TaskTable
-        projectId={projectId}
-        tasks={project.tasks}
-        onTaskClick={(task) =>
-          navigate({
-            view: 'task',
-            id: task.id,
-            projectId,
-            projectName: project.name,
-            taskName: task.title,
-          })
-        }
-      />
+      {!isGoal && (
+        <>
+          <BlockingDecisionList
+            decisions={(links?.project?.blockingDecisions ?? [])
+              .filter(({ blockedProjects }) => blockedProjects.some(({ id }) => id === projectId))
+              .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN'))}
+            target="project"
+          />
+          <div className="mb-4">{checks}</div>
+          <TaskTable projectId={projectId} tasks={project.tasks} onTaskClick={openTask} />
+        </>
+      )}
 
       <div className="mt-8">
         <CommentsSection subject={{ kind: 'project', id: projectId }} />
