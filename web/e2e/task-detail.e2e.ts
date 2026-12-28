@@ -244,6 +244,46 @@ test('phone keyboard order follows the shown sections without CSS reading-flow',
   expect(missing).toEqual([]);
 });
 
+test('keeps unsaved task edits and keyboard focus across the layout breakpoint', async ({
+  page,
+}) => {
+  const missing = await open(page, () => {}, 1100);
+  const rail = page.getByTestId('task-detail-rail');
+  const descriptionHeading = rail.getByRole('heading', { name: 'Description', exact: true });
+  const comment = page.getByRole('textbox', { name: 'New comment' });
+  await comment.fill('Unsaved comment about checkout');
+  await comment.press('Home');
+
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(descriptionHeading).toBeVisible();
+  await expect(comment).toHaveValue('Unsaved comment about checkout');
+  await expect(comment).toBeFocused();
+  expect(await comment.evaluate((input: HTMLTextAreaElement) => input.selectionStart)).toBe(0);
+
+  await page.getByText(START_DESCRIPTION, { exact: true }).click();
+  const editor = page.getByPlaceholder('Add a description (Markdown supported)');
+  await editor.fill('Unsaved description about checkout');
+  await editor.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(8, 19));
+
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(descriptionHeading).toHaveCount(0);
+  await expect(editor).toHaveValue('Unsaved description about checkout');
+  await expect(editor).toBeFocused();
+  expect(
+    await editor.evaluate((input: HTMLTextAreaElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ]),
+  ).toEqual([8, 19]);
+  await expect(comment).toHaveValue('Unsaved comment about checkout');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(descriptionHeading).toBeVisible();
+  await expect(editor).toHaveValue('Unsaved description about checkout');
+  await expect(editor).toBeFocused();
+  await expect(comment).toHaveValue('Unsaved comment about checkout');
+  expect(missing).toEqual([]);
+});
+
 for (const hasSegmenter of [true, false]) {
   test(`folds a long Chinese description ${hasSegmenter ? 'with segmentation' : 'with the fallback'}`, async ({
     page,

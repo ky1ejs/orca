@@ -36,6 +36,7 @@ import { CommentsSection } from '../comments/CommentsSection.js';
 import { TaskDetailHeader } from './TaskDetailHeader.js';
 import { TaskDetailDescription } from './TaskDetailDescription.js';
 import { TaskDetailSidebar } from './TaskDetailSidebar.js';
+import { useTaskDetailSection } from './useTaskDetailSection.js';
 import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { TaskAttachments } from './TaskAttachments.js';
@@ -105,6 +106,9 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
   const workspaceMembers = useMemo(() => rawMembers ?? EMPTY_MEMBERS, [rawMembers]);
 
   const task = data?.task;
+  const detailsTaskId = tab === 'details' && !error ? (task?.id ?? null) : null;
+  const descriptionSection = useTaskDetailSection(wide, detailsTaskId);
+  const activitySection = useTaskDetailSection(wide, detailsTaskId);
   const activeSession = useMemo(
     () => sessions.find((s) => isActiveSessionStatus(s.status)),
     [sessions],
@@ -323,16 +327,14 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
 
       <div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} className="pt-5">
         <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] lg:items-start lg:gap-x-8 xl:gap-x-12">
-          {(wide || tab === 'graph') && (
-            <div className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
-              {tab === 'graph' ? (
-                <TaskGraphView taskId={taskId} />
-              ) : (
-                <>
-                  {description}
-                  {activity}
-                </>
-              )}
+          {tab === 'graph' ? (
+            <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+              <TaskGraphView taskId={taskId} />
+            </div>
+          ) : (
+            <div className="contents lg:col-start-1 lg:row-start-1 lg:block lg:min-w-0 lg:space-y-8">
+              <div ref={descriptionSection.desktopSlot} className="empty:hidden" />
+              <div ref={activitySection.desktopSlot} className="empty:hidden" />
             </div>
           )}
           <div
@@ -359,7 +361,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                     taskId={taskId}
                     onMutate={handleMutate}
                   />
-                  {!wide && description}
+                  <div ref={descriptionSection.phoneSlot} className="empty:hidden" />
                   <TaskRelationshipList
                     relationships={relationships}
                     taskId={taskId}
@@ -397,8 +399,14 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
               )}
             </TaskDetailSidebar>
           </div>
-          {!wide && tab === 'details' && activity}
+          {tab === 'details' && <div ref={activitySection.phoneSlot} className="empty:hidden" />}
         </div>
+        {tab === 'details' && (
+          <>
+            {descriptionSection.render(description)}
+            {activitySection.render(activity)}
+          </>
+        )}
       </div>
     </div>
   );
