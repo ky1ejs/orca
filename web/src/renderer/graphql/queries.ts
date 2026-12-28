@@ -1047,6 +1047,7 @@ export const HomeOverviewDocument = /* GraphQL */ `
         }
       }
       sinceLastVisit {
+        totalCount
         items {
           id
           workspaceId

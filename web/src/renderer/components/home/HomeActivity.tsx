@@ -5,13 +5,22 @@ import {
 } from '../../graphql/__generated__/generated.js';
 import { STATUS_LABELS } from '../../utils/task-status.js';
 import { useWorkspace } from '../../workspace/context.js';
+import { Button } from '../ui/Button.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
 import { HomeLink } from './HomeLink.js';
 
 type Overview = HomeOverviewQuery['home'];
 type Completion = Overview['sinceLastVisit']['items'][number];
 
-export function HomeActivity({ home, completions }: { home: Overview; completions: Completion[] }) {
+export function HomeActivity({
+  home,
+  completions,
+  moreCompletions,
+}: {
+  home: Overview;
+  completions: Completion[];
+  moreCompletions?: () => void;
+}) {
   const { workspaces } = useWorkspace();
   const workspaceSlug = (workspaceId: string) =>
     workspaces.find(({ id }) => id === workspaceId)?.slug;
@@ -124,6 +133,11 @@ export function HomeActivity({ home, completions }: { home: Overview; completion
             </li>
           ))}
         </ul>
+        {moreCompletions && (
+          <Button variant="quiet" onClick={moreCompletions} className="mt-2">
+            Show more completions
+          </Button>
+        )}
       </section>
     </div>
   );

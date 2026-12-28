@@ -7,7 +7,6 @@ import {
   type DecisionSummaryFragment,
 } from '../../graphql/__generated__/generated.js';
 import { useDecisionQueue, useMe, useWorkspaceDecisions } from '../../hooks/useGraphQL.js';
-import { HOME } from '../../navigation/routes.js';
 import { Button } from '../ui/Button.js';
 import { AnswerReceipt, type DecisionAnswerReceipt } from './AnswerReceipt.js';
 import { DecisionDetail } from './DecisionDetail.js';
@@ -85,7 +84,7 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
   return (
     <div className="grid min-h-screen gap-6 md:grid-cols-[minmax(12rem,20rem)_minmax(0,45rem)] md:gap-8 xl:gap-12">
       <aside className="min-w-0 border-b border-edge bg-surface-raised p-4 md:border-r md:border-b-0 md:p-6">
-        <Button variant="quiet" onClick={() => navigate(HOME)}>
+        <Button variant="quiet" onClick={() => navigate({ view: 'home' })}>
           ← Home
         </Button>
         <details className="mt-3 md:hidden">

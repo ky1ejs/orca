@@ -117,6 +117,7 @@ async function fakeHome(page: Page) {
     answerError: null as { message: string; extensions?: { code: string } } | null,
     homeError: false,
     changeVersionOnAnswer: false,
+    answerGate: undefined as Promise<void> | undefined,
   };
 
   const missing = await useFakeBackend(page);
@@ -163,7 +164,7 @@ async function fakeHome(page: Page) {
               ),
               sinceLastVisit: section(
                 'HomeCompletionList',
-                completions.filter(({ workspaceId: id }) => inScope(id)),
+                completions.filter(({ workspaceId: id }) => !state.visits.length && inScope(id)),
                 limit,
               ),
             },
@@ -201,6 +202,7 @@ async function fakeHome(page: Page) {
     const row = rows.find(({ decision }) => decision.id === variables.id);
     if (!row) return fail('Decision not found', 'NOT_FOUND');
     if (operationName === 'AnswerDecision') {
+      await state.answerGate;
       const input = variables.input;
       if (!input) return fail('Missing answer input');
       if (state.answerError) return route.fulfill({ json: { errors: [state.answerError] } });
@@ -267,6 +269,71 @@ test('Home keeps the existing landing page and filters every section', async ({ 
   expect(missing).toEqual([]);
 });
 
+test('keeps completions outside the first global page available when filtering', async ({
+  page,
+}) => {
+  const { state } = await fakeHome(page);
+  const acmeCompletion = state.completions.find(({ workspaceId }) => workspaceId === acme.id)!;
+  state.completions.unshift(
+    ...Array.from({ length: 4 }, (_, index) => ({
+      ...acmeCompletion,
+      id: `recent-completion-${index}`,
+      title: `Acme recent project ${index}`,
+    })),
+  );
+  // The server orders the five Acme completions ahead of Personal.
+  state.completions.sort(
+    (left, right) => Number(right.workspaceId === acme.id) - Number(left.workspaceId === acme.id),
+  );
+  await page.goto(`${PHONE_ORIGIN}/acme/home`);
+  const news = region(page, 'Since you last looked');
+  await expect(news.getByRole('listitem')).toHaveCount(5);
+  await expect(news.getByText('Personal finished project')).toHaveCount(0);
+
+  const filter = page.getByRole('button', { name: 'Show work from' });
+  await filter.click();
+  await page.getByRole('option', { name: 'Personal' }).click();
+  await expect(news.getByText('Personal finished project')).toBeVisible();
+  expect(state.visits).toEqual([]);
+
+  await filter.click();
+  await page.getByRole('option', { name: 'Everywhere' }).click();
+  await news.getByRole('button', { name: 'Show more completions' }).click();
+  await expect(news.getByRole('listitem')).toHaveCount(6);
+  await expect.poll(() => state.visits).toEqual(['visit-proof']);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(news.getByText('Personal finished project')).toBeVisible();
+});
+
+test('a late quick-answer refusal leaves the user on their new page', async ({ page }) => {
+  const { state } = await fakeHome(page);
+  const gate = Promise.withResolvers<void>();
+  state.answerGate = gate.promise;
+  await page.goto(`${PHONE_ORIGIN}/acme/home`);
+  await page
+    .getByRole('button', { name: 'Keep until cleared for Keep the release candidate?' })
+    .click();
+  await expect.poll(() => state.mutations.length).toBe(1);
+  await page.getByRole('button', { name: 'Orca', exact: true }).click();
+  await expect(page).toHaveURL(/\/acme$/);
+  state.approvals[1].blockedTaskCount = 5;
+  const response = page.waitForResponse(
+    (result) => result.request().postDataJSON()?.operationName === 'AnswerDecision',
+  );
+  gate.resolve();
+  expect((await (await response).json()).errors[0].extensions.code).toBe(
+    'DECISION_REVIEW_REQUIRED',
+  );
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  await expect(page.getByText('Relaunch the website').first()).toBeVisible();
+  await expect(page).toHaveURL(/\/acme$/);
+});
+
 test('four blockers allow guarded answers and five require opening', async ({ page }) => {
   const { state } = await fakeHome(page);
   await page.goto(`${PHONE_ORIGIN}/acme/home`);
@@ -300,7 +367,8 @@ test('four blockers allow guarded answers and five require opening', async ({ pa
     region(page, 'Selected decision').getByRole('button', { name: 'Done', exact: true }),
   ).toBeVisible();
   expect(state.mutations).toHaveLength(2);
-  await page.goBack();
+  await page.getByRole('button', { name: '← Home' }).click();
+  await expect(page).toHaveURL(/\/acme\/home$/);
   await expect(receipts.getByRole('listitem')).toHaveCount(2);
 
   state.acknowledged.add('decision-8');

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from 'urql';
 import {
   DecisionStatus,
@@ -48,6 +48,7 @@ export function HomeView({
   const [filter, setFilter] = useState(EVERYWHERE);
   const [completions, setCompletions] = useState<Completion[]>([]);
   const acknowledged = useRef(false);
+  const [completionLimit, setCompletionLimit] = useState(PAGE_SIZE);
   const workspaceId = workspaces.some(({ id }) => id === filter) ? filter : undefined;
   const [, recordVisit] = useMutation(RecordHomeVisitDocument);
 
@@ -64,7 +65,15 @@ export function HomeView({
         );
       });
 
-      if (!acknowledged.current && home.visitToken) {
+      const { items, totalCount } = home.sinceLastVisit;
+      // The visit token advances the entire global snapshot. Keep its old
+      // baseline until all of this snapshot's completions fit in the view.
+      if (
+        !acknowledged.current &&
+        home.visitToken &&
+        items.length === totalCount &&
+        totalCount <= completionLimit
+      ) {
         acknowledged.current = true;
         void recordVisit({ visitToken: home.visitToken }).then(
           (result) => {
@@ -76,14 +85,14 @@ export function HomeView({
         );
       }
     },
-    [recordVisit],
+    [completionLimit, recordVisit],
   );
 
   const [decisionLimit, setDecisionLimit] = useState(PAGE_SIZE);
   const [actionLimit, setActionLimit] = useState(PAGE_SIZE);
   const [{ data, error, operation, stale }, reexecute] = useQuery({
     query: HomeOverviewDocument,
-    variables: { workspaceId, limit: Math.max(decisionLimit, actionLimit) },
+    variables: { workspaceId, limit: Math.max(decisionLimit, actionLimit, completionLimit) },
     requestPolicy: 'cache-and-network',
   });
   // urql retains the last result during a variable change. Do not draw the
@@ -113,13 +122,11 @@ export function HomeView({
   const visibleReceipts = receipts.filter(
     (receipt) => !workspaceId || receipt.workspaceId === workspaceId,
   );
-  const visibleCompletions = completions
-    .filter((item) =>
-      workspaceId
-        ? item.workspaceId === workspaceId
-        : workspaces.some(({ id }) => id === item.workspaceId),
-    )
-    .slice(0, PAGE_SIZE);
+  const scopedCompletions = completions.filter((item) =>
+    workspaceId
+      ? item.workspaceId === workspaceId
+      : workspaces.some(({ id }) => id === item.workspaceId),
+  );
   const openRows = (items: HomeDecisionRowFragment[]) =>
     items.filter(
       ({ decision }) =>
@@ -161,6 +168,7 @@ export function HomeView({
             onChange={(id) => {
               setDecisionLimit(PAGE_SIZE);
               setActionLimit(PAGE_SIZE);
+              setCompletionLimit(PAGE_SIZE);
               setFilter(id);
             }}
           />
@@ -205,6 +213,7 @@ export function HomeView({
               </ul>
             )}
             <DecisionSection
+              key={`decisions:${workspaceId ?? EVERYWHERE}`}
               title="Decisions"
               rows={openRows(home.decisions.items).slice(0, decisionLimit)}
               limit={decisionLimit}
@@ -217,6 +226,7 @@ export function HomeView({
               first
             />
             <DecisionSection
+              key={`actions:${workspaceId ?? EVERYWHERE}`}
               title="Only you can do these"
               rows={openRows(home.actions.items).slice(0, actionLimit)}
               limit={actionLimit}
@@ -226,7 +236,16 @@ export function HomeView({
               refresh={refresh}
             />
           </div>
-          <HomeActivity home={home} completions={visibleCompletions} />
+          <HomeActivity
+            home={home}
+            completions={scopedCompletions.slice(0, completionLimit)}
+            moreCompletions={
+              completionLimit < MAX_ROWS &&
+              Math.max(home.sinceLastVisit.totalCount, scopedCompletions.length) > completionLimit
+                ? () => setCompletionLimit((previous) => Math.min(MAX_ROWS, previous + PAGE_SIZE))
+                : undefined
+            }
+          />
         </div>
       )}
     </div>
@@ -309,6 +328,13 @@ function DecisionRow({
   const { answerDecision, fetching } = useAnswerDecision();
   const [error, setError] = useState('');
   const [review, setReview] = useState(false);
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const requiresReview = blockedTaskCount >= REVIEW_THRESHOLD || review;
   const target = { view: 'decision', id: decision.id, displayId: decision.displayId } as const;
   const recommendation = decision.options.find(({ key }) => key === decision.recommendedOption);
@@ -332,6 +358,7 @@ function DecisionRow({
     try {
       const result = await answerDecision(decision.id, input);
       if (result.error) {
+        if (!active.current) return;
         if (
           result.error.graphQLErrors.some(
             ({ extensions, message }) =>
@@ -356,14 +383,14 @@ function DecisionRow({
             workspaceId: decision.workspace.id,
             answeredAt: answer.answeredAt,
           });
-        } else {
+        } else if (active.current) {
           setError('Couldn’t record the answer. Try again.');
         }
       }
     } catch {
-      setError('Couldn’t record the answer. Try again.');
+      if (active.current) setError('Couldn’t record the answer. Try again.');
     } finally {
-      refresh();
+      if (active.current) refresh();
     }
   }
 
