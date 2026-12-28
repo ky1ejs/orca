@@ -37,6 +37,7 @@ function renderProject(
       displayId: `ORCA-${i}`,
       title: `Task ${i}`,
       status,
+      isBlocked: i === 0 || i === 3,
       priority: 'NONE',
       labels: [],
     })),
@@ -66,6 +67,7 @@ function renderProject(
     displayId: 'ORCA-D2',
     question: 'Approve the task?',
     decider: { id: 'someone-else' },
+    blockedTasks: [project.tasks[0], project.tasks[3]],
   };
   const goal = {
     id: 'p1',
@@ -75,7 +77,7 @@ function renderProject(
       metadata: [],
       pullRequests: [],
       relationships: [],
-      blockingDecisions: index === 0 ? [direct, taskDecision] : [],
+      blockingDecisions: index === 0 ? [direct, taskDecision] : index === 3 ? [taskDecision] : [],
     })),
   };
   const executeMutation = vi.fn((_request: { variables: object }) =>
@@ -173,6 +175,13 @@ describe('ProjectDetail goal', () => {
       'Approve the task?',
     );
     expect(screen.queryByText('Approve the project?')).not.toBeInTheDocument();
+  });
+
+  it('marks an in-flight task blocked even when another member decides', () => {
+    renderProject(null, undefined, { checks });
+    const flight = within(screen.getByRole('region', { name: 'In flight' }));
+    expect(flight.getByRole('button', { name: 'Task 3 Blocked' })).toBeInTheDocument();
+    expect(flight.getByRole('img', { name: 'Stage: In review', exact: true })).toBeInTheDocument();
   });
 
   it('keeps the check editor and draft open when saving fails', async () => {

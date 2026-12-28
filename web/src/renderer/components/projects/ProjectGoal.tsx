@@ -12,6 +12,7 @@ import { useAnswerDecision } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { isTerminalStatus } from '../../utils/task-status.js';
+import { BlockedTag } from '../tasks/BlockedTag.js';
 import { TaskTableInlineCreate } from '../tasks/TaskTableInlineCreate.js';
 import { Button } from '../ui/Button.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
@@ -202,6 +203,12 @@ export function ProjectGoal({
         onClick={() => onTaskClick(task)}
       >
         <span className="min-w-0 break-words">{task.title}</span>
+        {task.isBlocked && (
+          <>
+            {' '}
+            <BlockedTag />
+          </>
+        )}
       </Button>
     );
   }
