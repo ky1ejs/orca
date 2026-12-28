@@ -67,11 +67,12 @@ let mockTask: {
     title?: string;
     status: DecisionStatus;
     decider: { id: string; name: string };
+    activeBlockedTaskCount?: number | null;
     blockedTasks: { id: string }[];
   }[];
 } | null = null;
 let mockFetching = false;
-let mockError: { message: string } | null = null;
+let mockError: { message: string; graphQLErrors?: { path: (string | number)[] }[] } | null = null;
 
 vi.mock('../../hooks/useGraphQL.js', () => ({
   useTask: () => ({
@@ -691,6 +692,26 @@ describe('TaskDetail', () => {
       status,
       decider: { id: 'user-2', name: 'Kai' },
       blockedTasks: blockedTaskIds.map((taskId) => ({ id: taskId })),
+    });
+
+    it('keeps the task and opens the decision when the impact read fails', async () => {
+      mockTask.isBlocked = true;
+      mockTask.blockingDecisions = [
+        {
+          ...decision('1', DecisionStatus.Open, ['task-1']),
+          decider: { id: 'u1', name: 'Alice' },
+          activeBlockedTaskCount: null,
+        },
+      ];
+      mockError = {
+        message: 'Unavailable',
+        graphQLErrors: [{ path: ['task', 'blockingDecisions', 0, 'activeBlockedTaskCount'] }],
+      };
+      await importAndRender();
+
+      expect(screen.queryByText(/Error loading task/)).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Open decision', exact: true }));
+      expect(mockNavigate).toHaveBeenCalledWith({ view: 'decision', id: '1', displayId: 'TST-D1' });
     });
 
     it('lists the decisions the task waits on and opens one on click', async () => {

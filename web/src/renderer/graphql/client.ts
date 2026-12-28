@@ -9,7 +9,7 @@ import {
   type ChangedTaskLinks,
 } from './task-graph-cache.js';
 import { decisionMetadataExchange } from './decision-metadata.js';
-import { decisionKeys, invalidateForDecision } from './decision-cache.js';
+import { decisionKeys, invalidateDecisionImpact, invalidateForDecision } from './decision-cache.js';
 import { addCommentToCache, invalidateComments } from './comment-cache.js';
 
 export const DECISION_STREAM_READY = 'orca:decision-stream-ready';
@@ -246,6 +246,9 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
               cache.invalidate('Query', 'workspaces');
               invalidateAllWorkspaceQueries(cache);
             },
+            archiveProject(result, _args, cache) {
+              if (result.archiveProject) invalidateDecisionImpact(cache);
+            },
             deleteProject(_result, args, cache) {
               cache.invalidate({ __typename: 'Project', id: args.id as string });
               cache.invalidate('Query', 'workspaces');
@@ -255,11 +258,24 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
               const task = _result.createTask as { projectId: string | null } | undefined;
               if (task) {
                 if (task.projectId) {
+                  invalidateDecisionImpact(cache);
                   cache.invalidate({ __typename: 'Project', id: task.projectId }, 'tasks');
                 }
                 cache.invalidate('Query', 'workspaces');
                 invalidateAllWorkspaceQueries(cache);
               }
+            },
+            updateTask(result, args, cache) {
+              const input = args.input as { status?: unknown; projectId?: unknown };
+              if (
+                result.updateTask &&
+                (input.status !== undefined || input.projectId !== undefined)
+              ) {
+                invalidateDecisionImpact(cache);
+              }
+            },
+            archiveTask(result, _args, cache) {
+              if (result.archiveTask) invalidateDecisionImpact(cache);
             },
             deleteTask(_result, args, cache) {
               cache.invalidate({ __typename: 'Task', id: args.id as string });
@@ -365,6 +381,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
                   'initiativeId',
                 ) as string | null;
 
+                invalidateDecisionImpact(cache);
                 cache.invalidate({ __typename: 'Project', id: project.id });
                 if (project.initiativeId) {
                   cache.invalidate(
@@ -380,6 +397,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
             taskDeleted(result, args, cache) {
               const taskId = result.taskDeleted as string | undefined;
               if (!taskId) return;
+              invalidateDecisionImpact(cache);
               taskProjectIds.delete(taskId);
               invalidateGraphsShowing(cache, taskId);
               // Drop the task, and every list it could appear in.
@@ -395,6 +413,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
                 // Adding or removing a link sends this event for both of its
                 // tasks. Other edits reach a graph through the Task entity, so
                 // only a graph whose links no longer match is fetched again.
+                invalidateDecisionImpact(cache);
                 invalidateGraphsForLinks(cache, task);
                 invalidateComments(cache, { __typename: 'Task', id: task.id });
 

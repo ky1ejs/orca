@@ -587,4 +587,105 @@ describe('Home GraphQL against Postgres', () => {
       }),
     ).toBeNull();
   });
+
+  it('reports one scalar impact per occurrence of a decision shared by 100 tasks', async () => {
+    const target = await project('Shared impact');
+    const archived = await project('Archived impact', 'member', { archivedAt: cutoff });
+    const tasks = await Promise.all(
+      Array.from({ length: 100 }, (_, index) =>
+        task(`Shared task ${index}`, 'member', { projectId: target.id }),
+      ),
+    );
+    const [done, cancelled, archivedTask] = await Promise.all([
+      task('Done', 'member', { projectId: target.id, status: 'DONE' }),
+      task('Cancelled', 'member', { projectId: target.id, status: 'CANCELLED' }),
+      task('Archived', 'member', { projectId: target.id, archivedAt: cutoff }),
+      task('In archived project', 'member', { projectId: archived.id }),
+    ]);
+    const blocker = await decision('Shared impact', 'member', {
+      blockedProjects: { connect: [target, archived].map(({ id }) => ({ id })) },
+      blockedTasks: {
+        connect: [...tasks, done, cancelled, archivedTask].map(({ id }) => ({ id })),
+      },
+    });
+    const selection = `
+      query SharedImpact($project: ID!, $task: ID!) {
+        project(id: $project) {
+          blockingDecisions { ...Impact }
+          tasks { id blockingDecisions { ...Impact } }
+        }
+        task(id: $task) { blockingDecisions { ...Impact } }
+      }
+      fragment Impact on Decision { id activeBlockedTaskCount }
+    `;
+    const variables = { project: target.id, task: tasks[0].id };
+    const result = await query(selection, variables);
+    expect(result.errors).toBeUndefined();
+    const impact = { id: blocker.id, activeBlockedTaskCount: 100 };
+    const projectData = result.data?.project as { tasks: { id: string }[] };
+    expect(projectData.tasks).toHaveLength(102);
+    expect(result.data).toEqual({
+      project: {
+        blockingDecisions: [impact],
+        tasks: projectData.tasks.map(({ id }) => ({ id, blockingDecisions: [impact] })),
+      },
+      task: { blockingDecisions: [impact] },
+    });
+    const forbidden = await query(selection, variables, otherUserId);
+    expect(forbidden.data).toEqual({ project: null, task: null });
+    expect(forbidden.errors).toHaveLength(2);
+  });
+
+  it('rejects a stale quick answer after a fifth task reopens and allows a reviewed answer', async () => {
+    const target = await project('Quick answer scope');
+    await Promise.all(
+      Array.from({ length: 4 }, (_, index) =>
+        task(`Active ${index}`, 'member', { projectId: target.id }),
+      ),
+    );
+    const fifth = await task('Fifth', 'member', { projectId: target.id, status: 'DONE' });
+    const blocker = await decision('Quick answer', 'member', {
+      blockedProjects: { connect: { id: target.id } },
+      options: [{ key: 'A', title: 'Proceed' }],
+      recommendedOption: 'A',
+    });
+    const before = await query(
+      'query ($id: ID!) { decision(id: $id) { activeBlockedTaskCount updatedAt } }',
+      { id: blocker.id },
+    );
+    const version = blocker.updatedAt.toISOString();
+    expect(before.data).toEqual({ decision: { activeBlockedTaskCount: 4, updatedAt: version } });
+    await prisma.task.update({ where: { id: fifth.id }, data: { status: 'TODO' } });
+    const answer = `mutation ($id: ID!, $input: AnswerDecisionInput!) {
+      answerDecision(id: $id, input: $input) { status }
+    }`;
+    const input = { chosenOption: 'A', ifUpdatedAt: version, quickAnswer: true };
+    const stale = await query(answer, { id: blocker.id, input });
+    expect(stale.errors?.[0]?.extensions?.code).toBe('DECISION_REVIEW_REQUIRED');
+    expect(await prisma.decision.findUnique({ where: { id: blocker.id } })).toMatchObject({
+      status: 'OPEN',
+      updatedAt: blocker.updatedAt,
+    });
+    const reviewed = await query(answer, {
+      id: blocker.id,
+      input: { ...input, quickAnswer: false },
+    });
+    expect(reviewed.errors).toBeUndefined();
+    expect(reviewed.data).toEqual({ answerDecision: { status: 'ANSWERED' } });
+  });
+
+  it('leaves a decision readable when its active task count cannot be loaded', async () => {
+    const blocker = await decision('Unavailable impact');
+    const count = vi.spyOn(prisma, '$queryRaw').mockRejectedValueOnce(new Error('Unavailable'));
+    try {
+      const result = await query(
+        'query ($id: ID!) { decision(id: $id) { id activeBlockedTaskCount } }',
+        { id: blocker.id },
+      );
+      expect(result.data).toEqual({ decision: { id: blocker.id, activeBlockedTaskCount: null } });
+      expect(result.errors?.[0]?.path).toEqual(['decision', 'activeBlockedTaskCount']);
+    } finally {
+      count.mockRestore();
+    }
+  });
 });

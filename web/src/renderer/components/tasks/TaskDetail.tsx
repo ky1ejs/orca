@@ -235,7 +235,19 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
     return <TaskDetailSkeleton />;
   }
 
-  if (error) {
+  // A failed impact read leaves the task usable and the band opens the decision.
+  const impactUnavailable =
+    task &&
+    error &&
+    !error.networkError &&
+    error.graphQLErrors.length > 0 &&
+    error.graphQLErrors.every(
+      ({ path }) =>
+        path?.[0] === 'task' &&
+        path[1] === 'blockingDecisions' &&
+        path[3] === 'activeBlockedTaskCount',
+    );
+  if (error && !impactUnavailable) {
     return (
       <div className="p-4 md:p-6 text-error">
         <p>Error loading task: {error.message}</p>

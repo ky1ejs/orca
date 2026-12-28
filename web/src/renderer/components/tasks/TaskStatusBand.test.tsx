@@ -78,6 +78,7 @@ function decision(deciderId: string): Task['blockingDecisions'][number] {
     recommendedOption: 'A',
     recommendationReason: null,
     decider: { id: deciderId, name: 'Kyle', __typename: 'User' },
+    activeBlockedTaskCount: 4,
     blockedTasks: [{ id: 'task-1', __typename: 'Task' }],
     __typename: 'Decision',
   };
@@ -138,6 +139,7 @@ describe('TaskStatusBand', () => {
     await waitFor(() =>
       expect(answerDecision).toHaveBeenCalledWith('decision-1', {
         chosenOption: 'A',
+        quickAnswer: true,
         ifUpdatedAt: task.blockingDecisions[0].updatedAt,
       }),
     );
@@ -162,6 +164,40 @@ describe('TaskStatusBand', () => {
       expect(undoDecision).toHaveBeenCalledWith('decision-1', {
         answeredAt,
         allowAcknowledged: false,
+      }),
+    );
+  });
+
+  it.each([5, 100, null])('opens the decision before answering for impact %s', async (impact) => {
+    const task = baseTask();
+    task.isBlocked = true;
+    task.blockingDecisions = [{ ...decision('me'), activeBlockedTaskCount: impact }];
+    await renderBand(task);
+
+    expect(screen.queryByRole('button', { name: 'Yes, ship it' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open decision' }));
+    expect(navigate).toHaveBeenCalledWith({
+      view: 'decision',
+      id: 'decision-1',
+      displayId: 'ORCA-D1',
+    });
+    expect(answerDecision).not.toHaveBeenCalled();
+  });
+
+  it('opens the decision if the server rejects a recommendation whose impact grew', async () => {
+    const task = baseTask();
+    task.isBlocked = true;
+    task.blockingDecisions = [decision('me')];
+    answerDecision.mockResolvedValue({
+      error: { graphQLErrors: [{ extensions: { code: 'DECISION_REVIEW_REQUIRED' } }] },
+    });
+    await renderBand(task);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        view: 'decision',
+        id: 'decision-1',
+        displayId: 'ORCA-D1',
       }),
     );
   });

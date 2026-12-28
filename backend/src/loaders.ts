@@ -1,6 +1,8 @@
 import DataLoader from 'dataloader';
 import type { PrismaClient } from './__generated__/prisma/client.js';
 
+import { readActiveDecisionImpact } from './schema/decision-impact.js';
+
 function byId<T extends { id: string }>(
   fetch: (ids: readonly string[]) => Promise<T[]>,
 ): DataLoader<string, T | null> {
@@ -95,6 +97,15 @@ export function createLoaders(prisma: PrismaClient) {
         const byProject = new Map(rows.map((row) => [row.id, row.blockingDecisions]));
         return ids.map((id) => byProject.get(id) ?? []);
       },
+      { cache: false, maxBatchSize: 500 },
+    ),
+
+    activeBlockedTaskCountByDecisionId: new DataLoader(
+      async (ids: readonly string[]) => {
+        const counts = await readActiveDecisionImpact(prisma, ids);
+        return ids.map((id) => counts.get(id) ?? 0);
+      },
+      // Subscriptions reuse loaders across events.
       { cache: false, maxBatchSize: 500 },
     ),
 

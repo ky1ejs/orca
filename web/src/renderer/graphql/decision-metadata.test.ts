@@ -12,12 +12,13 @@ import {
   DecisionKind,
   DecisionStatus,
   MyDecisionsDocument,
+  ProjectGoalDocument,
   ReopenDecisionDocument,
   TaskDocument,
   WorkspaceDecisionsDocument,
 } from './__generated__/generated.js';
 import { testDecision } from '../components/decisions/test-decisions.js';
-import { decisionKeys } from './decision-cache.js';
+import { decisionKeys, decisionRequiresOpening } from './decision-cache.js';
 import { decisionMetadataExchange } from './decision-metadata.js';
 
 const schema = parse(
@@ -35,11 +36,29 @@ const previous = buildASTSchema(
     },
   }),
 );
-const decision = testDecision({
-  question: 'Can we ship?',
-  title: 'Release approval',
-  kind: DecisionKind.Approve,
-});
+const beforeImpact = buildASTSchema(
+  visit(schema, {
+    ObjectTypeDefinition(node) {
+      if (node.name.value !== 'Decision') return;
+      return {
+        ...node,
+        fields: node.fields?.filter(({ name }) => name.value !== 'activeBlockedTaskCount'),
+      };
+    },
+    InputObjectTypeDefinition(node) {
+      if (node.name.value !== 'AnswerDecisionInput') return;
+      return { ...node, fields: node.fields?.filter(({ name }) => name.value !== 'quickAnswer') };
+    },
+  }),
+);
+const decision = {
+  ...testDecision({
+    question: 'Can we ship?',
+    title: 'Release approval',
+    kind: DecisionKind.Approve,
+  }),
+  activeBlockedTaskCount: 4,
+};
 
 const task = {
   id: 't1',
@@ -52,6 +71,7 @@ const task = {
   attachments: [],
   labels: [],
   pullRequests: [],
+  metadata: [],
   relationships: [],
   subTasks: [],
   blockingDecisions: [decision],
@@ -90,6 +110,7 @@ function mockServer(serverSchema: typeof current) {
           decisions: [decision],
           decision,
           task,
+          project: { id: 'p1', blockingDecisions: [decision], tasks: [task] },
         },
       }),
     );
@@ -127,6 +148,33 @@ describe('decision metadata during a backend rollout', () => {
       blockingDecisions: [legacy],
     });
     expect(request).toHaveBeenCalledTimes(8);
+  });
+
+  it('keeps task and goal views readable on a backend without decision impact', async () => {
+    const { client, request } = mockServer(beforeImpact);
+    const [taskResult, goalResult] = await Promise.all([
+      client.query(TaskDocument, { id: 't1' }),
+      client.query(ProjectGoalDocument, { id: 'p1' }),
+    ]);
+
+    expect(taskResult.error).toBeUndefined();
+    expect(goalResult.error).toBeUndefined();
+    expect(taskResult.data?.task?.title).toBe('Build the release');
+    expect(goalResult.data?.project?.id).toBe('p1');
+    expect(goalResult.data?.project?.tasks[0].id).toBe('t1');
+    const impacts = [
+      taskResult.data?.task?.blockingDecisions[0].activeBlockedTaskCount,
+      goalResult.data?.project?.blockingDecisions[0].activeBlockedTaskCount,
+      goalResult.data?.project?.tasks[0].blockingDecisions[0].activeBlockedTaskCount,
+    ];
+    expect(impacts).toEqual([null, null, null]);
+    expect(impacts.every(decisionRequiresOpening)).toBe(true);
+    expect(request).toHaveBeenCalledTimes(4);
+    const goalQueries = request.mock.calls
+      .map(([, init]) => JSON.parse(String(init?.body)).query as string)
+      .filter((query) => query.includes('query ProjectGoal'));
+    expect(goalQueries).toHaveLength(2);
+    for (const query of goalQueries) expect(query).not.toMatch(/\bblocked(?:Projects|Tasks)\b/);
   });
 
   it('leaves decision mutations and subscriptions valid under both schemas', () => {

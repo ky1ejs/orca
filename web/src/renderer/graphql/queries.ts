@@ -419,6 +419,7 @@ export const TaskQueryDocument = /* GraphQL */ `
         parentId
       }
       blockingDecisions {
+        activeBlockedTaskCount
         id
         displayId
         question
@@ -954,18 +955,7 @@ export const ProjectGoalDecisionFragment = /* GraphQL */ `
     }
     status
     updatedAt
-    blockedTasks {
-      id
-      status
-      archivedAt
-    }
-    blockedProjects {
-      id
-      tasks {
-        id
-        status
-      }
-    }
+    activeBlockedTaskCount
   }
 `;
 

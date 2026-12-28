@@ -1,4 +1,4 @@
-import { Kind, parse, print, type ExecutionResult } from 'graphql';
+import { Kind, parse, print, visit, type ExecutionResult } from 'graphql';
 import { makeOperation, mapExchange } from 'urql';
 
 // Match the existing response shape on servers that predate decision metadata.
@@ -7,33 +7,43 @@ const legacyMetadata = parse(
   'fragment DecisionMetadata on Decision { title: question kind: __typename }',
 ).definitions[0];
 
-function isUnsupportedMetadata(result: ExecutionResult | null): boolean {
-  return (
-    !!result &&
-    result.data === undefined &&
-    !!result.errors?.length &&
-    result.errors.every(
-      ({ message, path }) =>
-        path === undefined &&
-        /^Cannot query field "(title|kind)" on type "Decision"\./.test(message),
-    )
-  );
+function unsupportedDecisionFields(
+  result: ExecutionResult | null,
+  metadataSelected: boolean,
+  impactSelected: boolean,
+): Set<string> | null {
+  if (!result || result.data !== undefined || !result.errors?.length) return null;
+  const unsupported = new Set<string>();
+  for (const { message, path } of result.errors) {
+    const field =
+      /^Cannot query field "(title|kind|activeBlockedTaskCount)" on type "Decision"\./.exec(
+        message,
+      )?.[1];
+    if (
+      path !== undefined ||
+      !field ||
+      (field === 'activeBlockedTaskCount' ? !impactSelected : !metadataSelected)
+    ) {
+      return null;
+    }
+    unsupported.add(field);
+  }
+  return unsupported;
 }
 
-/** Web and backend deployments can overlap. Retry a rejected metadata query once. */
+/** Web and backend deployments can overlap. Retry a read rejected for an unavailable decision field once. */
 export const decisionMetadataExchange = mapExchange({
   onOperation(operation) {
     if (operation.kind !== 'query') return operation;
     const metadata = operation.query.definitions.find(
       (node) => node.kind === Kind.FRAGMENT_DEFINITION && node.name.value === 'DecisionMetadata',
     );
-    if (!metadata) return operation;
+    const name = operation.query.definitions.find((node) => node.kind === Kind.OPERATION_DEFINITION)
+      ?.name?.value;
+    const impact = name === 'Task' || name === 'ProjectGoal';
+    if (!metadata && !impact) return operation;
 
-    const decisionList = operation.query.definitions.some(
-      (node) =>
-        node.kind === Kind.OPERATION_DEFINITION &&
-        (node.name?.value === 'MyDecisions' || node.name?.value === 'DecisionQueue'),
-    );
+    const decisionList = name === 'MyDecisions' || name === 'DecisionQueue';
     const request = operation.context.fetch ?? fetch;
     return makeOperation(operation.kind, operation, {
       fetch: async (input, init) => {
@@ -55,14 +65,27 @@ export const decisionMetadataExchange = mapExchange({
           .clone()
           .json()
           .catch(() => null)) as ExecutionResult | null;
-        if (!isUnsupportedMetadata(result)) return response;
+        const unsupported = unsupportedDecisionFields(result, !!metadata, impact);
+        if (!unsupported) return response;
 
-        const query = print({
-          ...operation.query,
-          definitions: operation.query.definitions.map((node) =>
-            node === metadata ? legacyMetadata : node,
-          ),
-        });
+        const query = print(
+          visit(operation.query, {
+            FragmentDefinition(node) {
+              if (node === metadata && (unsupported.has('title') || unsupported.has('kind'))) {
+                return legacyMetadata;
+              }
+            },
+            Field(node) {
+              if (
+                node.name.value === 'activeBlockedTaskCount' &&
+                unsupported.has(node.name.value)
+              ) {
+                // Keep the selected response key so Graphcache can store an explicit null.
+                return { ...node, alias: node.name, name: { ...node.name, value: '__typename' } };
+              }
+            },
+          }),
+        );
         const fallback = await request(input, {
           ...init,
           body: JSON.stringify({ ...JSON.parse(init.body), query }),
@@ -77,7 +100,9 @@ export const decisionMetadataExchange = mapExchange({
         if (!payload?.data) return fallback;
 
         const body = JSON.stringify(payload, function (this: { __typename?: string }, key, value) {
-          return this.__typename === 'Decision' && key === 'kind' && value === 'Decision'
+          return this.__typename === 'Decision' &&
+            (key === 'kind' || key === 'activeBlockedTaskCount') &&
+            value === 'Decision'
             ? null
             : value;
         });
