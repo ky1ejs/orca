@@ -482,6 +482,88 @@ test('keeps unsaved task edits and keyboard focus across the layout breakpoint',
   expect(missing).toEqual([]);
 });
 
+for (const theme of ['light', 'dark'] as const) {
+  test(`keeps a focused task comment visible when resizing in ${theme}`, async ({
+    page,
+  }, testInfo) => {
+    const missing = await open(page, populatePullRequest, 1440, theme, populateActivity);
+    const comment = page.getByRole('textbox', { name: 'New comment' });
+    await comment.fill('Unsaved comment about checkout');
+    await comment.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(3, 9));
+
+    for (const width of [375, 1440]) {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+      const tabs = page.getByRole('navigation', { name: 'Phone navigation' });
+      await expect(tabs).toHaveCount(width === 375 ? 1 : 0);
+      await expect(comment).toBeFocused();
+      await expect(comment).toHaveValue('Unsaved comment about checkout');
+      await expect
+        .poll(async () => {
+          const { top, bottom, headerBottom, visibleBottom } = await comment.evaluate((el) => {
+            const { top, bottom } = el.getBoundingClientRect();
+            const tabs = document.querySelector('.phone-tabs');
+            return {
+              top,
+              bottom,
+              headerBottom: Number.parseFloat(
+                getComputedStyle(document.documentElement).scrollPaddingTop,
+              ),
+              visibleBottom: tabs?.getBoundingClientRect().top ?? innerHeight,
+            };
+          });
+          return top >= headerBottom - 1 && bottom <= visibleBottom + 1;
+        })
+        .toBe(true);
+      expect(
+        await comment.evaluate((input: HTMLTextAreaElement) => [
+          input.selectionStart,
+          input.selectionEnd,
+        ]),
+      ).toEqual([3, 9]);
+      await testInfo.attach(`task-comment-${width}-${theme}`, {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+    }
+    expect(missing).toEqual([]);
+  });
+}
+
+test('preserves a focused description draft and scroll position when the editor stays visible', async ({
+  page,
+}) => {
+  const missing = await open(
+    page,
+    (task) => {
+      task.blockingDecisions = [];
+      task.relationships = [];
+      task.subTasks = [];
+    },
+    1000,
+  );
+  const rail = page.getByTestId('task-detail-rail');
+  const descriptionHeading = rail.getByRole('heading', { name: 'Description', exact: true });
+  await expect(descriptionHeading).toBeVisible();
+  await page.getByText(START_DESCRIPTION, { exact: true }).click();
+  const editor = page.getByPlaceholder('Add a description (Markdown supported)');
+  await editor.fill('Unsaved description about checkout');
+  await editor.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(8, 19));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(descriptionHeading).toHaveCount(0);
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue('Unsaved description about checkout');
+  await expect(editor).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  expect(
+    await editor.evaluate((input: HTMLTextAreaElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ]),
+  ).toEqual([8, 19]);
+  expect(missing).toEqual([]);
+});
+
 for (const hasSegmenter of [true, false]) {
   test(`folds a long Chinese description ${hasSegmenter ? 'with segmentation' : 'with the fallback'}`, async ({
     page,
