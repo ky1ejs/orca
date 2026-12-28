@@ -213,6 +213,27 @@ describe('queue answer actions', () => {
     expect(prisma.decisionAnswer.create).not.toHaveBeenCalled();
   });
 
+  it('refuses an answer to the old option order before saving it', async () => {
+    const updatedAt = new Date(answeredAt.getTime() + 1000);
+    const { prisma, ctx } = mutationContext({
+      ...existing,
+      status: 'OPEN',
+      updatedAt,
+      options: [
+        { key: 'A', title: 'Wait' },
+        { key: 'B', title: 'Ship' },
+      ],
+    });
+    await expect(
+      decisionResolvers.Mutation.answerDecision(
+        {} as never,
+        { id: existing.id, input: { chosenOption: 'A', ifUpdatedAt: answeredAt } },
+        ctx,
+      ),
+    ).rejects.toThrow('The decision changed while you were acting on it');
+    expect(prisma.decision.updateMany).not.toHaveBeenCalled();
+  });
+
   it.each(['DO', 'CHECK'])('records completion words for %s even with options', async (kind) => {
     const decision = { ...existing, kind, status: 'OPEN', answeredAt: null };
     const { prisma, ctx } = mutationContext(decision);

@@ -30,3 +30,21 @@ export function invalidateForDecision(cache: Cache, decision: ChangedDecision | 
       ['decisions', 'myDecisions', 'home', 'workspace', 'workspaces', 'project', 'task'].includes(
         field.fieldName,
       )
+    ) {
+      cache.invalidate('Query', field.fieldName, field.arguments);
+    }
+  }
+  if (decision.id) {
+    const entity = { __typename: 'Decision', id: decision.id };
+    cache.invalidate(entity, 'blockedProjects');
+    cache.invalidate(entity, 'activity', { first: 200 });
+  }
+  for (const task of decision.blockedTasks) {
+    cache.invalidate({ __typename: 'Task', id: task.id }, 'blockingDecisions');
+  }
+}
+
+/** Whether a decision listed on a task still blocks it, by the decision's latest data. */
+export function stillBlocks(decision: ChangedDecision, taskId: string): boolean {
+  return decision.blockedTasks.some((task) => task.id === taskId);
+}
