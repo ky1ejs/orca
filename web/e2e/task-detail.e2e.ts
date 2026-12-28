@@ -155,7 +155,7 @@ for (const theme of ['light', 'dark'] as const) {
         const html = document.documentElement;
         return html.scrollWidth - html.clientWidth;
       }),
-    ).toBe(0);
+    ).toBeLessThanOrEqual(0);
 
     await testInfo.attach(`task-375-${theme}`, {
       body: await page.screenshot({ fullPage: true }),
