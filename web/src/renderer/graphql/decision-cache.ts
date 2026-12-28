@@ -8,6 +8,7 @@ export const decisionKeys: KeyingConfig = {
 };
 
 interface ChangedDecision {
+  id?: string;
   blockedTasks: readonly { id: string }[];
 }
 
@@ -25,6 +26,9 @@ export function invalidateForDecision(cache: Cache, decision: ChangedDecision | 
     if (['decisions', 'myDecisions', 'workspace', 'project', 'task'].includes(field.fieldName)) {
       cache.invalidate('Query', field.fieldName, field.arguments);
     }
+  }
+  if (decision.id) {
+    cache.invalidate({ __typename: 'Decision', id: decision.id }, 'blockedProjects');
   }
   for (const task of decision.blockedTasks) {
     cache.invalidate({ __typename: 'Task', id: task.id }, 'blockingDecisions');

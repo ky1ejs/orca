@@ -32,8 +32,10 @@ describe('invalidateForDecision', () => {
 
   it('leaves open decision pages alone, where a failed refetch would drop a typed answer', () => {
     const cache = fakeCache([{ fieldName: 'decision', arguments: { id: 'd2' } }]);
-    invalidateForDecision(cache, { blockedTasks: [] });
-    expect(cache.invalidate).not.toHaveBeenCalled();
+    invalidateForDecision(cache, { id: 'd2', blockedTasks: [] });
+    expect(cache.invalidate.mock.calls).toEqual([
+      [{ __typename: 'Decision', id: 'd2' }, 'blockedProjects'],
+    ]);
   });
 
   it('does nothing without a decision', () => {

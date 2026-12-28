@@ -1,10 +1,12 @@
 import { createRoot } from 'react-dom/client';
-import { Provider, type Client, type Operation } from 'urql';
+import { CombinedError, Provider, type Client, type Operation } from 'urql';
 import { fromValue, makeSubject, map, merge, never, pipe, type Source } from 'wonka';
 import type { OperationDefinitionNode } from 'graphql';
 import '../../src/renderer/index.css';
 import { NavigationProvider, useNavigation } from '../../src/renderer/navigation/context.js';
 import { WorkspaceProvider, useWorkspace } from '../../src/renderer/workspace/context.js';
+import { WorkspaceDataProvider } from '../../src/renderer/workspace/workspace-data-context.js';
+import { ProjectDetail } from '../../src/renderer/components/projects/ProjectDetail.js';
 import { DecisionsView } from '../../src/renderer/components/decisions/DecisionsView.js';
 import { DecisionDetail } from '../../src/renderer/components/decisions/DecisionDetail.js';
 import { testDecision } from '../../src/renderer/components/decisions/test-decisions.js';
@@ -23,6 +25,7 @@ const kyle = user('u-kyle', 'Kyle');
 const orca = { __typename: 'Workspace' as const, id: 'ws-1', name: 'Orca', slug: 'orca' };
 const pillar = { __typename: 'Workspace' as const, id: 'ws-2', name: 'Pillar', slug: 'pillar' };
 
+const blockedProject = { __typename: 'Project' as const, id: 'p1', name: 'Mail client' };
 let syncEngine = testDecision();
 const pillarBeta = testDecision({
   id: 'd4',
@@ -86,6 +89,19 @@ function answer(input: AnswerDecisionInput): DecisionDetailFragment {
 function respond(operation: Operation): Source<unknown> {
   const definition = operation.query.definitions[0] as OperationDefinitionNode;
   const result = (data: unknown) => fromValue({ operation, data, stale: false, hasNext: false });
+  const legacyErrors: Record<string, string> = {
+    DecisionProjectLinks: 'Cannot query field "blockedProjects" on type "Decision".',
+    ProjectDecisionLinks: 'Cannot query field "blockingDecisions" on type "Project".',
+  };
+  const error = legacyErrors[definition.name?.value ?? ''];
+  if (error && new URLSearchParams(location.search).has('legacyBackend')) {
+    return fromValue({
+      operation,
+      error: new CombinedError({ graphQLErrors: [error] }),
+      stale: false,
+      hasNext: false,
+    });
+  }
   switch (definition.name?.value) {
     case 'Me':
       return result({ me: { ...kyle, email: 'kyle@example.com' } });
@@ -96,6 +112,46 @@ function respond(operation: Operation): Source<unknown> {
           { ...pillar, role: WorkspaceRole.Owner, createdAt: ago(900), updatedAt: ago(900) },
         ],
       });
+    case 'Project':
+      return result({
+        project: {
+          ...blockedProject,
+          completedAt: null,
+          attachments: [],
+          tasks: [],
+        },
+      });
+    case 'DecisionProjectLinks':
+      return result({
+        decision: {
+          id: operation.variables.id,
+          blockedProjects: operation.variables.id === syncEngine.id ? [blockedProject] : [],
+        },
+      });
+    case 'ProjectDecisionLinks':
+      return result({
+        project: {
+          id: blockedProject.id,
+          blockingDecisions: [
+            {
+              ...syncEngine,
+              blockedProjects: [blockedProject],
+              decider: { ...syncEngine.decider, name: 'Alexandriamaximilian'.repeat(4) },
+            },
+          ],
+        },
+      });
+    case 'ProjectActivity':
+      return result({
+        project: {
+          id: blockedProject.id,
+          activity: { edges: [], pageInfo: { endCursor: null, hasNextPage: false } },
+        },
+      });
+    case 'ProjectComments':
+      return result({ project: { id: blockedProject.id, comments: [] } });
+    case 'DecisionComments':
+      return result({ decision: { id: operation.variables.id, comments: [] } });
     case 'MyDecisions':
       return result({ myDecisions: [syncEngine, pillarBeta].filter((d) => d.status === 'OPEN') });
     case 'WorkspaceDecisions': {
@@ -139,6 +195,7 @@ function Page() {
   if (current.view === 'decision') {
     return <DecisionDetail decisionRef={current.id ?? current.displayId ?? ''} />;
   }
+  if (current.view === 'project') return <ProjectDetail projectId={current.id} />;
   return <DecisionsView />;
 }
 
@@ -160,7 +217,9 @@ localStorage.clear();
 createRoot(document.getElementById('root')!).render(
   <Provider value={client}>
     <WorkspaceProvider>
-      <Shell />
+      <WorkspaceDataProvider>
+        <Shell />
+      </WorkspaceDataProvider>
     </WorkspaceProvider>
   </Provider>,
 );

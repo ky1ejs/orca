@@ -8,6 +8,7 @@ import {
   UNTRUSTED_TASK_NOTICE,
   flagExternalTasks,
   graphqlRequest,
+  graphqlRequestWithProjectLinks,
   resolveToken,
   toolError,
   presentAttachment,
@@ -422,6 +423,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
           project(id: $id) {
             id name description defaultDirectory workspaceId initiativeId completedAt
             ${PROJECT_GOAL_SELECTION}
+            blockingDecisions { id displayId question status decider { id name } }
             attachments { id filename mimeType kind byteSize createdAt reference }
             initiative { id name }
             tasks { ${taskListSelection({ summary, descriptionTail })} }
@@ -431,7 +433,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
       `;
 
       try {
-        const json = await graphqlRequest(deps.backendUrl, token, query, { id });
+        const json = await graphqlRequestWithProjectLinks(deps.backendUrl, token, query, { id });
 
         if (json.errors || !json.data?.project) {
           return toolError(

@@ -29,6 +29,8 @@ function makeDecision(overrides: Record<string, unknown> = {}) {
     id: 'd1',
     number: 3,
     question: 'Which token store?',
+    blockedTasks: [{ displayId: 'PILLAR-8', title: 'Add secure storage' }],
+    blockedProjects: [{ name: 'Credential migration' }],
     deciderId: 'u1',
     status: 'OPEN',
     askerName: 'Loop agent' as string | null,
@@ -174,6 +176,8 @@ describe('buildNotificationEmail', () => {
     workspaceName: 'Pillar',
     workspaceSlug: 'pillar',
     askedBy: 'Loop agent',
+    blockedTasks: [],
+    blockedProjects: [],
   };
   const build = (
     tasks: (typeof task)[],
@@ -349,7 +353,15 @@ describe('sendDueNotificationEmails', () => {
 
     expect(await send(prisma, mailer)).toBe(1);
     expect(mailer.send).toHaveBeenCalledWith(
-      expect.objectContaining({ subject: 'Decision for you: PILLAR-D3 Which token store?' }),
+      expect.objectContaining({
+        subject: 'Decision for you: PILLAR-D3 Which token store?',
+        text: expect.stringContaining('Waiting task: PILLAR-8 Add secure storage'),
+      }),
+    );
+    expect(mailer.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining('Waiting project: Credential migration'),
+      }),
     );
     expectTaken(queue, ['n1']);
   });

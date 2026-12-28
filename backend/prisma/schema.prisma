@@ -202,24 +202,25 @@ model Initiative {
 }
 
 model Project {
-  attachments      ProjectAttachment[]
-  id               String              @id @default(cuid())
-  name             String
-  description      String?
-  defaultDirectory String?
-  workspaceId      String
-  workspace        Workspace           @relation(fields: [workspaceId], references: [id])
-  initiativeId     String?
-  initiative       Initiative?         @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
-  tasks            Task[]
-  doneWhen         Json                @default("[]")
-  metadata         Json                @default("{}")
-  comments         Comment[]
+  attachments       ProjectAttachment[]
+  id                String              @id @default(cuid())
+  name              String
+  description       String?
+  defaultDirectory  String?
+  workspaceId       String
+  workspace         Workspace           @relation(fields: [workspaceId], references: [id])
+  initiativeId      String?
+  initiative        Initiative?         @relation(fields: [initiativeId], references: [id], onDelete: SetNull)
+  tasks             Task[]
+  blockingDecisions Decision[]          @relation("DecisionBlockedProjects")
+  doneWhen          Json                @default("[]")
+  metadata          Json                @default("{}")
+  comments          Comment[]
   /// When it was marked done. Null while it's active.
-  completedAt      DateTime?
-  archivedAt       DateTime?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  completedAt       DateTime?
+  archivedAt        DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
   @@index([workspaceId])
   @@index([initiativeId])
@@ -589,6 +590,7 @@ model Decision {
   /// Answers given before the decision was reopened.
   earlierAnswers       DecisionAnswer[]
   blockedTasks         Task[]              @relation("DecisionBlockedTasks")
+  blockedProjects      Project[]           @relation("DecisionBlockedProjects")
   notificationEmails   NotificationEmail[]
   comments             Comment[]
   createdAt            DateTime            @default(now())

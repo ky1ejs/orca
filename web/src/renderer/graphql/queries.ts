@@ -799,3 +799,38 @@ export const DeleteAttachmentMutationDocument = /* GraphQL */ `
     deleteAttachment(id: $id)
   }
 `;
+
+// Keep optional relationship fields separate from existing page and write documents
+// so the app can load during an independent backend rollout.
+export const ProjectDecisionLinksQueryDocument = /* GraphQL */ `
+  query ProjectDecisionLinks($id: ID!) {
+    project(id: $id) {
+      id
+      blockingDecisions {
+        id
+        displayId
+        question
+        status
+        decider {
+          id
+          name
+        }
+        blockedProjects {
+          id
+        }
+      }
+    }
+  }
+`;
+
+export const DecisionProjectLinksQueryDocument = /* GraphQL */ `
+  query DecisionProjectLinks($id: ID!) {
+    decision(id: $id) {
+      id
+      blockedProjects {
+        id
+        name
+      }
+    }
+  }
+`;

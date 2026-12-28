@@ -84,6 +84,15 @@
       }
     }
   },
+  "DecisionProjectLinks {\"id\":\"cmxlmfqza002k7dx117h9jr9r\"}": {
+    "data": {
+      "decision": {
+        "id": "cmxlmfqza002k7dx117h9jr9r",
+        "__typename": "Decision",
+        "blockedProjects": []
+      }
+    }
+  },
   "Initiative {\"id\":\"cmxlmfqrs000a7dx19n7qjpgj\"}": {
     "data": {
       "initiative": {
@@ -712,6 +721,24 @@
         "id": "cmxlmfqt1000q7dx1zo144gvl",
         "comments": [],
         "__typename": "Project"
+      }
+    }
+  },
+  "ProjectDecisionLinks {\"id\":\"cmxlmfqs7000e7dx127f2nx62\"}": {
+    "data": {
+      "project": {
+        "id": "cmxlmfqs7000e7dx127f2nx62",
+        "__typename": "Project",
+        "blockingDecisions": []
+      }
+    }
+  },
+  "ProjectDecisionLinks {\"id\":\"cmxlmfqt1000q7dx1zo144gvl\"}": {
+    "data": {
+      "project": {
+        "id": "cmxlmfqt1000q7dx1zo144gvl",
+        "__typename": "Project",
+        "blockingDecisions": []
       }
     }
   },

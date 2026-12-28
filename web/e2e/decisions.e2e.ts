@@ -135,3 +135,63 @@ test('a decision from another workspace opens in that workspace', async ({ page 
   );
   await expect(page).toHaveURL(/#\/pillar\/decisions\/PILLAR-D4$/);
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const width of [1440, 375]) {
+    test(`project and decision link both ways at ${width}px in ${theme}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addInitScript(() =>
+        Object.defineProperty(Array.prototype, 'toSorted', { value: undefined }),
+      );
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(`${PAGE}#/orca/decisions/ORCA-D1`);
+      const project = page.getByRole('button', { name: 'Project Mail client' });
+      await expect(project).toBeVisible();
+      await info.attach('decision', {
+        body: await page.screenshot({ fullPage: true }),
+        contentType: 'image/png',
+      });
+      await project.click();
+      const decisions = page.getByTestId('project-decisions');
+      const decision = decisions.getByRole('button', { name: /Which sync engine/ });
+      await expect(decision).toBeVisible();
+      expect(await decision.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(
+        true,
+      );
+      expect(
+        await decision
+          .getByText('Which sync engine should the mail client use?')
+          .evaluate((question) => question.scrollWidth <= question.clientWidth),
+      ).toBe(true);
+      await info.attach('project', {
+        body: await page.screenshot({ fullPage: true }),
+        contentType: 'image/png',
+      });
+      expect(
+        await page.evaluate(() => {
+          const root = document.documentElement;
+          return root.scrollWidth <= root.clientWidth;
+        }),
+      ).toBe(true);
+      await decision.click();
+      await expect(project).toBeVisible();
+    });
+  }
+}
+
+test('project and decision pages work before the backend supports links', async ({ page }) => {
+  await page.goto(`${PAGE}?legacyBackend#/orca/projects/p1`);
+  await expect(page.getByRole('heading', { name: 'Mail client' })).toBeVisible();
+  await expect(page.getByTestId('project-decisions')).toHaveCount(0);
+
+  await page.goto(`${PAGE}?legacyBackend#/orca/decisions/ORCA-D1`);
+  const detail = page.getByTestId('decision-detail');
+  await expect(detail.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(detail.getByText('Build the offline queue')).toBeVisible();
+  await expect(detail.getByRole('button', { name: 'Project Mail client' })).toHaveCount(0);
+  await detail.getByText('Local queue with IMAP fallback').click();
+  await detail.getByRole('button', { name: 'Choose B' }).click();
+  await expect(page.getByTestId('decision-outcome')).toBeVisible();
+});

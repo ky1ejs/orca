@@ -212,10 +212,9 @@ describe('MCP tools', () => {
   // Helper to start a mock backend that returns a canned response.
   // Pass `{ raw: ... }` to return an arbitrary JSON response (e.g. GraphQL errors).
   async function withMockBackend(
-    response: Record<string, unknown> | { raw: unknown },
+    response: Record<string, unknown> | ((body: string) => unknown),
     fn: (received: { body: () => string }) => Promise<void>,
   ): Promise<void> {
-    const jsonResponse = 'raw' in response ? response.raw : { data: response };
     let receivedBody = '';
     const backendServer = createServer((req, res) => {
       let body = '';
@@ -223,6 +222,12 @@ describe('MCP tools', () => {
       req.on('end', () => {
         receivedBody = body;
         res.writeHead(200, { 'Content-Type': 'application/json' });
+        const jsonResponse =
+          typeof response === 'function'
+            ? response(body)
+            : 'raw' in response
+              ? response.raw
+              : { data: response };
         res.end(JSON.stringify(jsonResponse));
       });
     });
@@ -1861,6 +1866,84 @@ describe('MCP tools', () => {
         const result = await callTool('delete_label', { id: 'l-1' });
         expect(JSON.parse(result.content[0].text)).toEqual({ deleted: true, id: 'l-1' });
       });
+    });
+  });
+
+  describe('project blocker rollout', () => {
+    const create = { workspaceId: 'w1', question: 'Ship?', deciderId: 'u1', askerName: 'agent' };
+    const decisionError = { message: 'Cannot query field "blockedProjects" on type "Decision".' };
+    const projectError = { message: 'Cannot query field "blockingDecisions" on type "Project".' };
+
+    it('retries legacy reads and executes a legacy create only once', async () => {
+      let writes = 0;
+      await withMockBackend(
+        (body) => {
+          const { query } = JSON.parse(body);
+          if (query.includes('blockedProjects')) return { errors: [decisionError] };
+          if (query.includes('blockingDecisions')) return { errors: [projectError] };
+          if (query.startsWith('mutation CreateDecision')) {
+            writes++;
+            return { data: { createDecision: { id: 'd1' } } };
+          }
+          return { data: { project: { id: 'p1', tasks: [] }, decision: { id: 'd1' } } };
+        },
+        async () => {
+          expect((await callTool('get_project', { id: 'p1' })).isError).toBeUndefined();
+          expect((await callTool('get_decision', { id: 'd1' })).isError).toBeUndefined();
+          expect((await callTool('create_decision', create)).isError).toBeUndefined();
+        },
+      );
+      expect(writes).toBe(1);
+    });
+
+    it('keeps explicit project inputs and fails without retry on an old backend', async () => {
+      const calls: string[] = [];
+      await withMockBackend(
+        (body) => {
+          calls.push(body);
+          return { errors: [decisionError] };
+        },
+        async () => {
+          for (const [name, args] of [
+            ['create_decision', { ...create, blockedProjectIds: ['p1'] }],
+            ['update_decision', { id: 'd1', removeBlockedProjectIds: ['p1'] }],
+            ['list_decisions', { blockedProjectId: 'p1' }],
+          ] as const) {
+            expect((await callTool(name, args)).isError).toBe(true);
+          }
+        },
+      );
+      expect(calls).toHaveLength(3);
+      expect(calls.every((body) => JSON.parse(body).query.includes('blockedProjects'))).toBe(true);
+    });
+
+    it('sends the explicit link to a supporting backend and returns the linked projects', async () => {
+      const links = [{ id: 'p1', name: 'Mail client' }];
+      await withMockBackend(
+        { createDecision: { id: 'd1', blockedProjects: links } },
+        async ({ body }) => {
+          const result = await callTool('create_decision', {
+            ...create,
+            blockedProjectIds: ['p1'],
+          });
+          expect(JSON.parse(result.content[0].text).blockedProjects).toEqual(links);
+          expect(JSON.parse(body()).variables.input.blockedProjectIds).toEqual(['p1']);
+        },
+      );
+    });
+
+    it('does not retry an executed mutation', async () => {
+      let calls = 0;
+      await withMockBackend(
+        () => {
+          calls++;
+          return { data: null, errors: [{ ...decisionError, path: ['createDecision'] }] };
+        },
+        async () => {
+          expect((await callTool('create_decision', create)).isError).toBe(true);
+        },
+      );
+      expect(calls).toBe(1);
     });
   });
 

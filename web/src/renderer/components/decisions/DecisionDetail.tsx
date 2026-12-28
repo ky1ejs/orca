@@ -6,6 +6,8 @@ import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
   DecisionAskerType,
+  DecisionProjectLinksDocument,
+  type DecisionProjectLinksQuery,
   DecisionStatus,
   type AnswerDecisionInput,
   type DecisionDetailFragment,
@@ -27,7 +29,8 @@ import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 import { TaskLinkRow } from '../tasks/TaskLinkRow.js';
 import { CommentsSection } from '../comments/CommentsSection.js';
 import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
-import type { CombinedError } from 'urql';
+import { useNavigation } from '../../navigation/context.js';
+import { useQuery, type CombinedError } from 'urql';
 
 /** A decision's page, by its ID or display ID. */
 export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
@@ -40,6 +43,11 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
   const { currentWorkspace, switchWorkspace } = useWorkspace();
 
   const decision = data?.decision;
+  const [{ data: links }] = useQuery({
+    query: DecisionProjectLinksDocument,
+    variables: { id: decision?.id ?? '' },
+    pause: !decision,
+  });
   // A decision from another workspace (from "Waiting on you" or a link) opens
   // in its own workspace, so its tasks, members and live updates are its own.
   const decisionSlug = decision?.workspace.slug;
@@ -69,6 +77,7 @@ export function DecisionDetail({ decisionRef }: { decisionRef: string }) {
     <DecisionDetailContent
       key={decision.id}
       decision={decision}
+      blockedProjects={links?.decision?.blockedProjects}
       meId={meData?.me?.id ?? null}
       onAnswer={async (input) => failure(await answerDecision(decision.id, input))}
       onCancel={async () => failure(await cancelDecision(decision.id))}
@@ -93,15 +102,19 @@ const NONE_OF_THESE = 'none';
 
 export function DecisionDetailContent({
   decision,
+  blockedProjects = [],
   meId,
   children,
   ...actions
 }: {
   decision: DecisionDetailFragment;
+  blockedProjects?: NonNullable<DecisionProjectLinksQuery['decision']>['blockedProjects'];
   meId: string | null;
   /** Shown after the decision's own sections, such as its comments. */
   children?: ReactNode;
 } & DecisionActions) {
+  const { navigate } = useNavigation();
+  const blockedCount = blockedProjects.length + decision.blockedTasks.length;
   const isDecider = meId !== null && decision.decider.id === meId;
   // Only a person who asked acknowledges here. An agent or bot files through
   // someone's account, often its decider's, and acknowledges through its own
@@ -263,10 +276,23 @@ export function DecisionDetailContent({
           </section>
         )}
 
-        {decision.blockedTasks.length > 0 && (
+        {blockedCount > 0 && (
           <section>
-            <TaskSectionHeading title="Waiting on this" count={decision.blockedTasks.length} />
+            <TaskSectionHeading title="Waiting on this" count={blockedCount} />
             <div className="space-y-1.5">
+              {blockedProjects.map((project) => (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() =>
+                    navigate({ view: 'project', id: project.id, projectName: project.name })
+                  }
+                  className="w-full text-left px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md hover:bg-surface-hover/40 hover:border-edge"
+                >
+                  <span className="text-fg-muted text-label-sm mr-2">Project</span>{' '}
+                  <span className="text-fg text-body-sm break-words">{project.name}</span>
+                </button>
+              ))}
               {decision.blockedTasks.map((task) => (
                 <TaskLinkRow key={task.id} task={task} />
               ))}

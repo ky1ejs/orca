@@ -76,6 +76,56 @@ export async function graphqlRequest(
 }
 
 /**
+ * Keep legacy desktop operations working while the backend schema rolls out.
+ * A rejected selection has no execution path or data. Operations that request
+ * a project relation explicitly must keep their original error.
+ */
+export async function graphqlRequestWithProjectLinks(
+  ...args: Parameters<typeof graphqlRequest>
+): ReturnType<typeof graphqlRequest> {
+  const [backendUrl, token, query, variables] = args;
+  const result = await graphqlRequest(...args);
+  const legacyQuery = /^\s*query Project\(/.test(query)
+    ? query.replace('blockingDecisions { id displayId question status decider { id name } }', '')
+    : query.replace('blockedProjects { id name }', '');
+
+  if (legacyQuery === query || result.data !== undefined || !result.errors?.length) return result;
+
+  const input = variables.input;
+  const filter = variables.filter;
+  if (
+    (input &&
+      typeof input === 'object' &&
+      ('blockedProjectIds' in input ||
+        'addBlockedProjectIds' in input ||
+        'removeBlockedProjectIds' in input)) ||
+    (filter && typeof filter === 'object' && 'blockedProjectId' in filter)
+  )
+    return result;
+
+  const projectLinkError =
+    /^Cannot query field "(?:blockedProjects" on type "Decision"|blockingDecisions" on type "Project")\./;
+  const metadataError = /^Cannot query field "(?:title|kind)" on type "Decision"\./;
+  const errors = result.errors as Array<{ message?: unknown; path?: unknown }>;
+  const messages = errors.map((error) =>
+    error?.path === undefined && typeof error?.message === 'string' ? error.message : '',
+  );
+  // If the two additive features ship together, leave their existing metadata
+  // fallback to graphqlRequest after removing the rejected project selection.
+  if (
+    messages.some((message) => projectLinkError.test(message)) &&
+    messages.every(
+      (message) =>
+        projectLinkError.test(message) ||
+        (query.includes(' title kind ') && metadataError.test(message)),
+    )
+  ) {
+    return graphqlRequest(backendUrl, token, legacyQuery, variables);
+  }
+  return result;
+}
+
+/**
  * A tool result holding `value` as compact JSON. Indented JSON costs an agent
  * about a third more for the same data, and every reply stays in its context.
  */
@@ -275,7 +325,7 @@ export async function runGraphqlTool(
   if (typeof token !== 'string') return token;
 
   try {
-    const json = await graphqlRequest(deps.backendUrl, token, query, variables);
+    const json = await graphqlRequestWithProjectLinks(deps.backendUrl, token, query, variables);
     const value = json.data?.[field];
     if (json.errors || value == null) {
       return toolError(`Failed to ${action}: ${JSON.stringify(json.errors ?? 'no data')}`);

@@ -7,43 +7,67 @@ import { useNavigation } from '../../navigation/context.js';
 import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
 import { DecisionStatusBadge } from './DecisionStatusBadge.js';
 
-type BlockingDecision = NonNullable<TaskQuery['task']>['blockingDecisions'][number];
+type TaskBlockingDecision = NonNullable<TaskQuery['task']>['blockingDecisions'][number];
+type BlockingDecision = Pick<
+  TaskBlockingDecision,
+  'id' | 'displayId' | 'question' | 'status' | 'decider'
+>;
 
 /** The decisions a task waits on. Shows nothing when there are none. */
 export const TaskDecisionList = memo(function TaskDecisionList({
   decisions,
   taskId,
 }: {
-  decisions: BlockingDecision[];
+  decisions: TaskBlockingDecision[];
   taskId: string;
 }) {
-  const { navigate } = useNavigation();
   // A decision that no longer blocks this task stays cached on it until the
   // task is fetched again; its own latest data says it has moved on.
-  const current = decisions.filter((decision) => stillBlocks(decision, taskId));
-  if (current.length === 0) return null;
-  const open = current.filter((decision) => decision.status === DecisionStatus.Open).length;
+  return (
+    <BlockingDecisionList
+      decisions={decisions.filter((decision) => stillBlocks(decision, taskId))}
+      target="task"
+    />
+  );
+});
+
+export function BlockingDecisionList({
+  decisions,
+  target,
+}: {
+  decisions: readonly BlockingDecision[];
+  target: 'task' | 'project';
+}) {
+  const { navigate } = useNavigation();
+  if (decisions.length === 0) return null;
+  const open = decisions.filter((decision) => decision.status === DecisionStatus.Open).length;
 
   return (
-    <section aria-labelledby="task-decisions-heading" data-testid="task-decisions">
-      <TaskSectionHeading id="task-decisions-heading" title="Decisions" count={open} />
+    <section aria-labelledby={`${target}-decisions-heading`} data-testid={`${target}-decisions`}>
+      <TaskSectionHeading id={`${target}-decisions-heading`} title="Decisions" count={open} />
       <div className="space-y-1.5">
-        {current.map((decision) => (
+        {decisions.map((decision) => (
           <button
             key={decision.id}
             type="button"
             onClick={() =>
               navigate({ view: 'decision', id: decision.id, displayId: decision.displayId })
             }
-            className="group w-full text-left flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md transition-colors hover:bg-surface-hover/40 hover:border-edge"
+            className={`group w-full text-left flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md transition-colors hover:bg-surface-hover/40 hover:border-edge ${target === 'project' ? 'max-md:flex-wrap' : ''}`}
           >
             <span className="text-fg-muted font-mono text-code flex-shrink-0">
               {decision.displayId}
             </span>
-            <span className="text-fg text-body-sm truncate">{decision.question}</span>
+            <span
+              className={`text-fg text-body-sm truncate ${target === 'project' ? 'max-md:order-last max-md:basis-full max-md:whitespace-normal max-md:break-words' : ''}`}
+            >
+              {decision.question}
+            </span>
             <div className="flex-1" />
             {decision.status === DecisionStatus.Open && (
-              <span className="text-label-sm text-fg-faint flex-shrink-0">
+              <span
+                className={`text-label-sm text-fg-faint ${target === 'project' ? 'min-w-0 max-w-[45%] truncate' : 'flex-shrink-0'}`}
+              >
                 {decision.decider.name} decides
               </span>
             )}
@@ -56,4 +80,4 @@ export const TaskDecisionList = memo(function TaskDecisionList({
       </div>
     </section>
   );
-});
+}
