@@ -67,29 +67,6 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
 
   return (
     <div className="space-y-4">
-      {error && (
-        <p className="text-error text-body-sm" role="alert">
-          Failed to load activity.{' '}
-          <button
-            onClick={() => {
-              reset();
-              setAfterCursor(null);
-              refetch({ requestPolicy: 'network-only' });
-            }}
-            className="underline hover:no-underline"
-          >
-            Retry
-          </button>
-        </p>
-      )}
-      {commentsError && (
-        <p className="text-error text-body-sm" role="alert">
-          Couldn't load comments: {graphQLErrorMessage(commentsError)}
-        </p>
-      )}
-      {commentsFetching && comments.length === 0 && (
-        <p className="text-fg-faint text-body-sm">Loading comments…</p>
-      )}
       <div>
         <textarea
           value={draft}
@@ -119,6 +96,29 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
       </div>
       {comments.length >= COMMENTS_SHOWN && (
         <p className="text-fg-faint text-body-sm">Showing the newest {COMMENTS_SHOWN} comments.</p>
+      )}
+      {error && (
+        <p className="text-error text-body-sm" role="alert">
+          Failed to load activity.{' '}
+          <button
+            onClick={() => {
+              reset();
+              setAfterCursor(null);
+              refetch({ requestPolicy: 'network-only' });
+            }}
+            className="underline hover:no-underline"
+          >
+            Retry
+          </button>
+        </p>
+      )}
+      {commentsError && (
+        <p className="text-error text-body-sm" role="alert">
+          Couldn't load comments: {graphQLErrorMessage(commentsError)}
+        </p>
+      )}
+      {commentsFetching && comments.length === 0 && (
+        <p className="text-fg-faint text-body-sm">Loading comments…</p>
       )}
       <ActivityTimeline
         showHeading={false}
