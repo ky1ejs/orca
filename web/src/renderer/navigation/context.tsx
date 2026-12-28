@@ -56,6 +56,14 @@ function readHistoryState(state: unknown): Position | null {
   return nav;
 }
 
+/** Before Home became the default, the workspace root saved an Initiatives entry. */
+function restorePosition(saved: Position, path: string): Position {
+  if (saved.entry.view === 'initiatives' && /^\/[^/]+\/?$/.test(path)) {
+    return { ...saved, entry: HOME };
+  }
+  return saved;
+}
+
 /** Keeps anything else in `history.state`, such as another library's keys. */
 function withNav(entry: NavigationState, index: number): HistoryEntryState {
   const state: unknown = window.history.state;
@@ -71,12 +79,12 @@ function computeParent(current: NavigationState): NavigationState | null {
       }
       return current.projectId
         ? { view: 'project', id: current.projectId, projectName: current.projectName }
-        : HOME;
+        : { view: 'initiatives' };
     case 'decision':
       return { view: 'decisions' };
     case 'project':
     case 'initiative':
-      return HOME;
+      return { view: 'initiatives' };
     default:
       return null;
   }
@@ -110,8 +118,9 @@ export function NavigationProvider({
 
   const [position, setPositionState] = useState<Position>(() => {
     const saved = readHistoryState(window.history.state);
-    if (saved) return saved;
-    return { entry: fromPath(readPath(mode)).entry, index: 0 };
+    const path = readPath(mode);
+    if (saved) return restorePosition(saved, path);
+    return { entry: fromPath(path).entry, index: 0 };
   });
   // Updated with the state, not on render, so effects that run before the next render see the new page.
   const positionRef = useRef(position);
@@ -153,7 +162,8 @@ export function NavigationProvider({
       const current = positionRef.current;
       const saved = readHistoryState(event.state);
       const namesPage = mode === 'path' || window.location.hash.startsWith('#/');
-      const parsed = fromPath(readPath(mode));
+      const path = readPath(mode);
+      const parsed = fromPath(path);
       if (!saved && (!namesPage || isSamePage(current.entry, parsed.entry))) {
         // A link to a spot on the same page, such as a footnote. Stay on the page,
         // and in the desktop app put its address back so a reload still opens it.
@@ -173,7 +183,15 @@ export function NavigationProvider({
         }
       }
       if (saved) {
-        setPosition(saved);
+        const restored = restorePosition(saved, path);
+        if (restored !== saved && parsed.workspaceSlug) {
+          window.history.replaceState(
+            withNav(restored.entry, restored.index),
+            '',
+            toUrl(mode, toPath(parsed.workspaceSlug, restored.entry), true),
+          );
+        }
+        setPosition(restored);
       } else {
         // An entry the app didn't make, such as a hand-edited `#` address.
         const index = current.index + 1;

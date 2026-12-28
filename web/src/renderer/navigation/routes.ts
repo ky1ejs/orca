@@ -93,7 +93,7 @@ const enc = encodeURIComponent;
 
 /**
  * The page's address under its workspace, such as `/orca/tasks/ORCA-42/graph`.
- * The workspace's home is `/orca`.
+ * The workspace's home is `/orca/home`. The root `/orca` also opens Home.
  */
 export function toPath(workspaceSlug: string, entry: NavigationState): string {
   const base = `/${enc(workspaceSlug)}`;

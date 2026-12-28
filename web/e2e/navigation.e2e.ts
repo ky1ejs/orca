@@ -103,3 +103,41 @@ test('the desktop app keeps the page after #', async ({ page }, testInfo) => {
   await page.goForward();
   await expect(pageText(page)).toHaveText(/^task t1/);
 });
+
+for (const [client, prefix] of [
+  ['browser', E2E_ORIGIN],
+  ['desktop', `${E2E_ORIGIN}/e2e/navigation/#`],
+] as const) {
+  test(`the ${client} restores Home from a saved old workspace root`, async ({ page }) => {
+    const settings = `${prefix}/orca/settings/members`;
+    const home = `${prefix}/orca/home`;
+    await page.goto(settings);
+    await expect(pageText(page)).toHaveText(/^settings\s+members/);
+    // Pre-cutover history used the workspace root as the Initiatives address.
+    await page.evaluate(
+      ({ root, settings }) => {
+        const settingsState = {
+          orcaNav: { entry: { view: 'settings', tab: 'members' }, index: 2 },
+        };
+        history.pushState({ orcaNav: { entry: { view: 'initiatives' }, index: 1 } }, '', root);
+        history.pushState(settingsState, '', settings);
+        history.pushState({ orcaNav: { entry: { view: 'initiatives' }, index: 3 } }, '', root);
+      },
+      { root: `${prefix}/orca`, settings },
+    );
+
+    await page.reload();
+    await expect(pageText(page)).toHaveText(/^home\s*$/);
+    await expect(page).toHaveURL(home);
+    // Back still works from the reloaded entry and from other pre-cutover entries.
+    const back = page.getByRole('button', { name: 'Back', exact: true });
+    await back.click();
+    await expect(page).toHaveURL(settings);
+    await expect(pageText(page)).toHaveText(/^settings\s+members/);
+    await back.click();
+    await expect(page).toHaveURL(home);
+    await expect(pageText(page)).toHaveText(/^home\s*$/);
+    await back.click();
+    await expect(page).toHaveURL(settings);
+  });
+}

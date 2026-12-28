@@ -125,7 +125,7 @@ describe('NavigationProvider', () => {
     act(() => {
       screen.getByText('Go to Parent').click();
     });
-    expect(screen.getByTestId('view')).toHaveTextContent('home');
+    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
     expect(screen.getByTestId('can-go-to-parent')).toHaveTextContent('no');
   });
 
@@ -151,7 +151,7 @@ describe('NavigationProvider', () => {
       </NavigationProvider>,
     );
 
-    // Navigate: projects -> project -> task
+    // Navigate: Home -> project -> task
     act(() => {
       screen.getByText('Go to Project').click();
     });
@@ -167,11 +167,11 @@ describe('NavigationProvider', () => {
     expect(screen.getByTestId('view')).toHaveTextContent('project');
     expect(screen.getByTestId('id')).toHaveTextContent('p1');
 
-    // Go to parent (project -> projects)
+    // Go to parent (project -> initiatives)
     act(() => {
       screen.getByText('Go to Parent').click();
     });
-    expect(screen.getByTestId('view')).toHaveTextContent('home');
+    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
   });
 
   it('navigates to my-tasks view', () => {
