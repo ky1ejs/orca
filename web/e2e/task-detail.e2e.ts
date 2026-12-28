@@ -76,6 +76,7 @@ async function open(
   edit: (task: Task) => void,
   width = 1440,
   theme: 'light' | 'dark' = 'light',
+  editResponse?: (operation: string, answer: unknown) => unknown,
 ) {
   await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
   await page.emulateMedia({ colorScheme: theme });
@@ -84,11 +85,54 @@ async function open(
       const task = (answer as { data: TaskQuery }).data.task;
       if (task?.displayId === 'ACME-1') edit(task);
     }
-    return answer;
+    return editResponse ? editResponse(operation, answer) : answer;
   });
   await page.goto(TASK_ADDRESS);
   await expect(page.getByRole('heading', { name: 'Save the cart between visits' })).toBeVisible();
   return missing;
+}
+
+function populateActivity(operation: string, answer: unknown) {
+  if (operation === 'TaskComments') {
+    const task = (answer as { data: { task: { comments: unknown[] } } }).data.task;
+    task.comments = [
+      {
+        __typename: 'Comment',
+        id: 'agent-comment',
+        body: 'Build finished cleanly with the new unified activity list.',
+        headline: 'Unified activity is ready',
+        authorLabel: 'Build agent',
+        author: { __typename: 'User', id: 'agent-user', name: 'Kyle' },
+        createdAt: '2026-12-28T12:00:00.000Z',
+        attachments: [],
+      },
+      {
+        __typename: 'Comment',
+        id: 'person-comment',
+        body: 'The product review is complete and the activity order looks right.',
+        headline: null,
+        authorLabel: null,
+        author: { __typename: 'User', id: 'person-user', name: 'Morgan' },
+        createdAt: '2026-12-28T11:00:00.000Z',
+        attachments: [],
+      },
+    ];
+  }
+  if (operation === 'TaskActivity') {
+    const task = (answer as { data: { task: { pullRequests?: unknown[] } } }).data.task;
+    task.pullRequests = [
+      {
+        __typename: 'PullRequest',
+        id: 'pr-42',
+        number: 42,
+        title: 'Preserve the cart during checkout',
+        url: 'https://github.com/acme/repo/pull/42',
+        status: 'OPEN',
+        updatedAt: '2026-12-28T10:00:00.000Z',
+      },
+    ];
+  }
+  return answer;
 }
 
 test.afterEach(async ({ page }) => {
@@ -339,6 +383,44 @@ test('phone keyboard order follows the shown sections without CSS reading-flow',
   expect(focusOrder).toEqual(['pr', 'description', 'relationships']);
   expect(missing).toEqual([]);
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`shows the unified task activity on desktop and phone in ${theme}`, async ({
+    page,
+  }, testInfo) => {
+    const missing = await open(page, () => {}, 1440, theme, populateActivity);
+    const activityHeading = page.getByRole('heading', { name: 'Activity', exact: true });
+    await activityHeading.scrollIntoViewIfNeeded();
+    const commentBox = page.getByLabel('New comment');
+    const headline = page.getByRole('button', { name: /Build agent Unified activity is ready/ });
+    const personComment = page.getByText(
+      'The product review is complete and the activity order looks right.',
+    );
+    await expect(commentBox).toBeVisible();
+    await expect(headline).toBeVisible();
+    await expect(personComment).toBeVisible();
+    await expect(commentBox).toHaveJSProperty('value', '');
+    expect(
+      await headline.evaluate((next) => {
+        const box = document.querySelector('[aria-label="New comment"]');
+        return Boolean(box?.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }),
+    ).toBe(true);
+    await headline.click();
+    await expect(
+      page.getByText('Build finished cleanly with the new unified activity list.'),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: /Pull request #42/ })).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await activityHeading.scrollIntoViewIfNeeded();
+    await expect(commentBox).toBeInViewport();
+    await testInfo.attach(`task-activity-375-${theme}`, {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: 'image/png',
+    });
+    expect(missing).toEqual([]);
+  });
+}
 
 test('keeps unsaved task edits and keyboard focus across the layout breakpoint', async ({
   page,

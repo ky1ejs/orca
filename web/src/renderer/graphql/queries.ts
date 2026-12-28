@@ -546,6 +546,14 @@ export const TaskActivityQueryDocument = /* GraphQL */ `
   query TaskActivity($taskId: ID!, $first: Int, $after: String) {
     task(id: $taskId) {
       id
+      pullRequests {
+        id
+        number
+        title
+        url
+        status
+        updatedAt
+      }
       activity(first: $first, after: $after) {
         ...ActivityConnection
       }
@@ -769,6 +777,7 @@ export const CommentFieldsFragmentDocument = /* GraphQL */ `
     }
     id
     body
+    headline
     authorLabel
     createdAt
     author {
