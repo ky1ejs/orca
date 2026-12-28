@@ -61,7 +61,7 @@ export const TaskDetailHeader = memo(function TaskDetailHeader({
         setError(graphQLErrorMessage(error));
         return;
       }
-      restoreFocus.current = fromKeyboard;
+      restoreFocus.current = fromKeyboard && inputRef.current?.matches(':focus') === true;
       setEditing(false);
     } catch {
       setError('Could not save the title. Try again.');
