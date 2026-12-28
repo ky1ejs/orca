@@ -73,12 +73,21 @@ for (const width of [1440, 375]) {
           ? '--fg-muted: #8d8d8b; --edge: #252525; --edge-subtle: #363635'
           : '--warning-text: #a16207';
       const baseline = await page.addStyleTag({
-        content: `:root { ${tokens} }
+        content: `:root${theme === 'light' ? ':not(.dark)' : ''} { ${tokens} }
           main button.border-edge-control {
             border-color: var(--edge-subtle);
             transition: none;
           }`,
       });
+      if (theme === 'light') {
+        await expect
+          .poll(() =>
+            page.locator('html').evaluate((root) =>
+              getComputedStyle(root).getPropertyValue('--warning-text').trim(),
+            ),
+          )
+          .toBe('#a16207');
+      }
       await expect(installation).toHaveCSS(
         'border-top-color',
         theme === 'dark' ? 'rgb(54, 54, 53)' : 'rgb(230, 230, 228)',
