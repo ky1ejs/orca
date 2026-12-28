@@ -947,6 +947,7 @@
               "title": "Build the button component",
               "status": "DONE",
               "isBlocked": false,
+              "archivedAt": null,
               "__typename": "Task"
             },
             "createdAt": "2026-12-13T09:08:23.239Z",
@@ -962,6 +963,7 @@
               "title": "Pay with a saved card",
               "status": "IN_PROGRESS",
               "isBlocked": false,
+              "archivedAt": null,
               "__typename": "Task"
             },
             "createdAt": "2026-12-13T09:08:23.228Z",
@@ -1066,6 +1068,7 @@
               "title": "Save the cart between visits",
               "status": "TODO",
               "isBlocked": true,
+              "archivedAt": null,
               "__typename": "Task"
             },
             "createdAt": "2026-12-13T09:08:23.239Z",

@@ -73,6 +73,7 @@ function populate(task: Task) {
     id: 'blocking-outgoing',
     displayType: TaskRelationshipDisplayType.Blocks,
     relatedTask: {
+      archivedAt: null,
       ...blockedBy.relatedTask,
       id: 'downstream-task',
       title: LONG_TITLE,
@@ -520,6 +521,7 @@ for (const active of [true, false]) {
         ...blocker,
         id: 'active-blocker',
         relatedTask: {
+          archivedAt: null,
           ...blocker.relatedTask,
           id: 'other-blocker',
           displayId: 'ACME-99',

@@ -7,9 +7,15 @@ import {
   type TaskQuery,
 } from '../../graphql/__generated__/generated.js';
 import { stillBlocks } from '../../graphql/decision-cache.js';
-import { useAnswerDecision, useReopenDecision } from '../../hooks/useGraphQL.js';
+import { useAnswerDecision, useDecision, useReopenDecision } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { usePlatform } from '../../platform/usePlatform.js';
+import {
+  useTaskHeaderControls,
+  useTaskLaunching,
+  useTaskStartAction,
+} from './TaskHeaderContext.js';
+import { Button } from '../ui/Button.js';
 import { StateBand } from '../ui/StateBand.js';
 
 type Task = NonNullable<TaskQuery['task']>;
@@ -62,7 +68,13 @@ function pullRequestWait(task: Task): string {
       ? 'CI running'
       : checks.some((status) => status === CheckStatus.Pending || status == null)
         ? 'CI pending'
-        : 'CI passing';
+        : checks.includes(CheckStatus.Cancelled)
+          ? 'CI cancelled'
+          : checks.includes(CheckStatus.Neutral)
+            ? 'CI neutral'
+            : checks.every((status) => status === CheckStatus.Success)
+              ? 'CI passing'
+              : 'CI status unavailable';
   return `Pull request ${review} · ${ci}`;
 }
 
@@ -73,60 +85,90 @@ function linkToDecision(
   navigate({ view: 'decision', id: decision.id, displayId: decision.displayId });
 }
 
-export function TaskStatusBand({
+function UndoAnswer({
+  id,
+  answeredAt,
+  onUndo,
+}: {
+  id: string;
+  answeredAt: string;
+  onUndo: () => void;
+}) {
+  const { data } = useDecision(id);
+  const { reopenDecision } = useReopenDecision();
+  const [undoing, setUndoing] = useState(false);
+  const [error, setError] = useState(false);
+  const current = data?.decision;
+  if (current?.status !== DecisionStatus.Answered || current.answeredAt !== answeredAt) return null;
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <p role="status" className="text-body-sm text-fg-muted">
+        Recommended answer recorded.
+      </p>
+      <Button
+        variant="quiet"
+        disabled={undoing}
+        onClick={async () => {
+          setUndoing(true);
+          const result = await reopenDecision(id);
+          setUndoing(false);
+          if (result.error) setError(true);
+          else onUndo();
+        }}
+      >
+        {undoing ? 'Undoing…' : 'Undo answer'}
+      </Button>
+      {error && (
+        <p role="alert" className="text-body-sm text-error">
+          Could not reopen this decision. Try again.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function TaskStatusBand(props: TaskStatusBandProps) {
+  return <TaskStatusBandContent key={props.task.id} {...props} />;
+}
+
+function TaskStatusBandContent(props: TaskStatusBandProps) {
+  const [answer, setAnswer] = useState<{ id: string; answeredAt: string } | null>(null);
+  if (props.task.status === TaskStatus.Done || props.task.status === TaskStatus.Cancelled)
+    return null;
+  return (
+    <>
+      <CurrentTaskStatus {...props} onAnswer={setAnswer} />
+      {answer && (
+        <UndoAnswer
+          key={`${answer.id}:${answer.answeredAt}`}
+          {...answer}
+          onUndo={() => {
+            setAnswer(null);
+            props.onMutate();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function CurrentTaskStatus({
   task,
   meId,
   projectDirectory,
   directoryLoading,
   onMutate,
-}: TaskStatusBandProps) {
+  onAnswer,
+}: TaskStatusBandProps & { onAnswer: (answer: { id: string; answeredAt: string }) => void }) {
   const platform = usePlatform();
   const { navigate } = useNavigation();
   const { answerDecision } = useAnswerDecision();
-  const { reopenDecision } = useReopenDecision();
-  const [answered, setAnswered] = useState<Decision | null>(null);
   const [answerError, setAnswerError] = useState<string | null>(null);
-  const [undoing, setUndoing] = useState(false);
-
-  if (task.status === TaskStatus.Done || task.status === TaskStatus.Cancelled) return null;
-
-  if (answered) {
-    return (
-      <div className="mt-4" data-testid="task-status-band">
-        <StateBand
-          tone="neutral"
-          label="Answered"
-          primaryAction={{
-            label: undoing ? 'Undoing…' : 'Undo answer',
-            disabled: undoing,
-            onClick: async () => {
-              setUndoing(true);
-              const result = await reopenDecision(answered.id);
-              setUndoing(false);
-              if (result?.error) {
-                setAnswerError('Could not reopen this decision. Try again.');
-                return;
-              }
-              setAnswered(null);
-              setAnswerError(null);
-              onMutate();
-            },
-          }}
-          quietAction={{
-            label: 'Decision details',
-            onClick: () => linkToDecision(answered, navigate),
-          }}
-        >
-          Your recommended answer was recorded. You can undo it here.
-        </StateBand>
-        {answerError && (
-          <p role="alert" className="mt-2 text-body-sm text-error">
-            {answerError}
-          </p>
-        )}
-      </div>
-    );
-  }
+  const controls = useTaskHeaderControls();
+  const { launching } = useTaskLaunching();
+  const startAction = useTaskStartAction();
+  const matchingControls = controls?.taskId === task.id ? controls : null;
 
   const openDecisions = task.blockingDecisions.filter(
     (decision) => decision.status === DecisionStatus.Open && stillBlocks(decision, task.id),
@@ -144,7 +186,8 @@ export function TaskStatusBand({
         setAnswerError('Could not record this answer. Try again.');
         return;
       }
-      setAnswered(ownDecision);
+      const answeredAt = result.data?.answerDecision.answeredAt;
+      if (answeredAt) onAnswer({ id: ownDecision.id, answeredAt });
       onMutate();
     };
     return (
@@ -177,6 +220,7 @@ export function TaskStatusBand({
     const blocker = (task.relationships ?? []).find(
       (relationship) =>
         relationship.displayType === 'BLOCKED_BY' &&
+        !relationship.relatedTask.archivedAt &&
         relationship.relatedTask.status !== TaskStatus.Done &&
         relationship.relatedTask.status !== TaskStatus.Cancelled,
     )?.relatedTask;
@@ -225,37 +269,52 @@ export function TaskStatusBand({
 
   if (task.status !== TaskStatus.Todo) return null;
 
-  const chooseDirectory = () => {
-    const button = document.querySelector<HTMLButtonElement>(
-      '[data-testid="set-project-directory"]',
-    );
+  const openProperty = (testId: string) => {
+    const button = document.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
     button?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     button?.click();
   };
   const startAgent = () => {
-    document.querySelector<HTMLButtonElement>('[data-testid="agent-button"]')?.click();
+    const action = startAction?.current;
+    if (action?.taskId === task.id) action.invoke();
   };
+  const isDesktop = platform.kind === 'electron';
+  const active = !!matchingControls?.activeSession;
+  const action =
+    !isDesktop || active
+      ? undefined
+      : launching
+        ? { label: 'Starting agent…', disabled: true, onClick: startAgent }
+        : !task.projectId
+          ? { label: 'Choose project', onClick: () => openProperty('project-chip') }
+          : !projectDirectory
+            ? {
+                label: 'Choose project folder',
+                disabled: directoryLoading,
+                onClick: () => openProperty('set-project-directory'),
+              }
+            : {
+                label: matchingControls?.errorSession ? 'Restart agent' : 'Start agent',
+                disabled: !matchingControls,
+                onClick: startAgent,
+              };
 
   return (
     <div className="mt-4">
       <StateBand
         tone="neutral"
-        label="Not started"
-        primaryAction={
-          platform.kind !== 'electron'
-            ? undefined
-            : !projectDirectory
-              ? {
-                  label: 'Choose project folder',
-                  disabled: directoryLoading,
-                  onClick: chooseDirectory,
-                }
-              : { label: 'Start agent', onClick: startAgent }
-        }
+        label={active ? 'Agent active' : launching ? 'Starting' : 'Not started'}
+        primaryAction={action}
       >
-        {platform.kind === 'electron' && !projectDirectory
-          ? 'Choose a project folder before starting an agent.'
-          : 'This task has not started yet.'}
+        {active
+          ? 'An agent session is already open.'
+          : launching
+            ? 'An agent session is opening.'
+            : isDesktop && !task.projectId
+              ? 'Choose a project before setting its folder.'
+              : isDesktop && !projectDirectory
+                ? 'Choose a project folder before starting an agent.'
+                : 'This task has not started yet.'}
       </StateBand>
     </div>
   );

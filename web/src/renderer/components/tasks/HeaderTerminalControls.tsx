@@ -4,13 +4,29 @@ import { SquareTerminal, RotateCcw, ChevronDown, Sparkles, Check, Square } from 
 import { iconSize } from '../../tokens/icon-size.js';
 import { AgentStatus } from '../terminal/AgentStatus.js';
 import { SessionStatus } from '../../../shared/session-status.js';
-import { useTaskHeaderControls, useTaskLaunching } from './TaskHeaderContext.js';
+import {
+  useTaskHeaderControls,
+  useTaskLaunching,
+  useTaskStartAction,
+} from './TaskHeaderContext.js';
 import { useSessionActivity } from '../../hooks/useSessionActivity.js';
 import { usePreferences } from '../../preferences/context.js';
 import { useBootstrapStatus } from '../../hooks/useBootstrapStatus.js';
 import { BootstrapIndicator } from './BootstrapIndicator.js';
 import { usePlatform } from '../../platform/usePlatform.js';
 import { ExternalAgentStartDialog } from './ExternalAgentStartDialog.js';
+
+function RegisterTaskStart({ taskId, invoke }: { taskId: string; invoke: () => void }) {
+  const action = useTaskStartAction();
+  useEffect(() => {
+    if (!action) return;
+    action.current = { taskId, invoke };
+    return () => {
+      action.current = null;
+    };
+  }, [action, taskId, invoke]);
+  return null;
+}
 
 export function HeaderTerminalControls() {
   const platform = usePlatform();
@@ -69,9 +85,11 @@ export function HeaderTerminalControls() {
   );
 
   const handleLaunchAgent = (options?: { planMode?: boolean }) =>
-    startConfirmingIfExternal(() => void launchAgent(options));
+    !pendingStart && startConfirmingIfExternal(() => void launchAgent(options));
 
-  const handleRestartAgent = () => startConfirmingIfExternal(() => void restartAgent());
+  const handleRestartAgent = () => {
+    if (!pendingStart) startConfirmingIfExternal(() => void restartAgent());
+  };
 
   const launchAgent = async (options?: { planMode?: boolean }) => {
     if (!projectDirectory) {
@@ -179,6 +197,7 @@ export function HeaderTerminalControls() {
     return (
       <div className="flex items-center px-6">
         {confirmDialog}
+        <RegisterTaskStart taskId={taskId} invoke={handleRestartAgent} />
         <button
           onClick={handleRestartAgent}
           className="px-2.5 py-1 bg-error-muted hover:bg-error-strong text-error text-label-sm rounded-md transition-colors inline-flex items-center"
@@ -199,12 +218,15 @@ export function HeaderTerminalControls() {
   const MainIcon = isPlanDefault ? Sparkles : SquareTerminal;
   const mainLabel = isPlanDefault ? 'Claude Plan' : 'Open Terminal';
 
+  const startDefault = () => handleLaunchAgent(isPlanDefault ? { planMode: true } : undefined);
+
   return (
     <div className="flex items-center px-6 relative" ref={launchMenuRef}>
       {confirmDialog}
+      <RegisterTaskStart taskId={taskId} invoke={startDefault} />
       <div className="flex">
         <button
-          onClick={() => handleLaunchAgent(isPlanDefault ? { planMode: true } : undefined)}
+          onClick={startDefault}
           className={`px-2.5 py-1 ${colorBg} text-label-sm rounded-l-md transition-colors inline-flex items-center`}
           data-testid="agent-button"
         >

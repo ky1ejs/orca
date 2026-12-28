@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {
@@ -12,15 +12,26 @@ import {
 
 const answerDecision = vi.fn();
 const reopenDecision = vi.fn();
+const useDecision = vi.fn();
+const useTaskHeaderControls = vi.fn();
+const useTaskLaunching = vi.fn();
+const useTaskStartAction = vi.fn();
 const navigate = vi.fn();
 let platformKind: 'electron' | 'browser' = 'electron';
 
 vi.mock('../../hooks/useGraphQL.js', () => ({
+  useDecision,
   useAnswerDecision: () => ({ answerDecision }),
   useReopenDecision: () => ({ reopenDecision }),
 }));
 vi.mock('../../navigation/context.js', () => ({ useNavigation: () => ({ navigate }) }));
 vi.mock('../../platform/usePlatform.js', () => ({ usePlatform: () => ({ kind: platformKind }) }));
+
+vi.mock('./TaskHeaderContext.js', () => ({
+  useTaskHeaderControls,
+  useTaskLaunching,
+  useTaskStartAction,
+}));
 
 type Task = NonNullable<TaskQuery['task']>;
 const baseTask = (): Task =>
@@ -73,22 +84,29 @@ function decision(deciderId: string): Task['blockingDecisions'][number] {
 
 async function renderBand(task = baseTask(), directory: string | null = '/repo') {
   const { TaskStatusBand } = await import('./TaskStatusBand.js');
-  return render(
+  const band = (value: Task) => (
     <TaskStatusBand
-      task={task}
+      task={value}
       meId="me"
       projectDirectory={directory}
       directoryLoading={false}
       onMutate={vi.fn()}
-    />,
+    />
   );
+  const rendered = render(band(task));
+  return { ...rendered, update: (next: Task) => rendered.rerender(band(next)) };
 }
 
-afterEach(() => {
-  cleanup();
+afterEach(cleanup);
+
+beforeEach(() => {
   answerDecision.mockReset().mockResolvedValue({});
   reopenDecision.mockReset().mockResolvedValue({});
   navigate.mockReset();
+  useDecision.mockReset();
+  useTaskHeaderControls.mockReset().mockReturnValue({ taskId: 'task-1' });
+  useTaskLaunching.mockReset().mockReturnValue({ launching: false });
+  useTaskStartAction.mockReset();
   platformKind = 'electron';
 });
 
@@ -97,14 +115,36 @@ describe('TaskStatusBand', () => {
     const task = baseTask();
     task.isBlocked = true;
     task.blockingDecisions = [decision('me')];
-    await renderBand(task);
+    const answeredAt = '2026-01-02T00:00:00Z';
+    answerDecision.mockResolvedValue({ data: { answerDecision: { answeredAt } } });
+    reopenDecision.mockResolvedValue({});
+    useDecision.mockReturnValue({
+      data: { decision: { status: DecisionStatus.Answered, answeredAt } },
+    });
+    const { update } = await renderBand(task);
 
     expect(screen.getByText('Waiting on you')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
     await waitFor(() =>
       expect(answerDecision).toHaveBeenCalledWith('decision-1', { chosenOption: 'A' }),
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Undo answer' }));
+    await screen.findByRole('button', { name: 'Undo answer' });
+    const refreshed = {
+      ...task,
+      blockingDecisions: [{ ...decision('me'), id: 'decision-2', title: 'Second blocker' }],
+    };
+    update(refreshed);
+    expect(screen.getByText('Second blocker')).toBeInTheDocument();
+    useDecision.mockReturnValue({
+      data: { decision: { status: DecisionStatus.Answered, answeredAt: '2026-01-03' } },
+    });
+    update(refreshed);
+    expect(screen.queryByRole('button', { name: 'Undo answer' })).not.toBeInTheDocument();
+    useDecision.mockReturnValue({
+      data: { decision: { status: DecisionStatus.Answered, answeredAt } },
+    });
+    update(refreshed);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo answer' }));
     await waitFor(() => expect(reopenDecision).toHaveBeenCalledWith('decision-1'));
   });
 
@@ -112,6 +152,24 @@ describe('TaskStatusBand', () => {
     const task = baseTask();
     task.isBlocked = true;
     task.blockingDecisions = [decision('someone-else')];
+    task.relationships = [
+      {
+        __typename: 'TaskRelationship',
+        id: 'link',
+        type: 'BLOCKS',
+        displayType: 'BLOCKED_BY',
+        createdAt: task.createdAt,
+        relatedTask: {
+          __typename: 'Task',
+          id: 'archived',
+          displayId: 'ORCA-2',
+          title: 'Archived',
+          status: TaskStatus.Todo,
+          isBlocked: false,
+          archivedAt: task.createdAt,
+        },
+      },
+    ];
     await renderBand(task);
 
     expect(screen.getByText('Blocked by')).toBeInTheDocument();
@@ -144,10 +202,17 @@ describe('TaskStatusBand', () => {
         __typename: 'PullRequest',
       },
     ];
-    await renderBand(task);
+    const { update } = await renderBand(task);
 
     expect(screen.getByText(/Pull request review pending · CI running/)).toBeInTheDocument();
     expect(screen.getByText(/Quiet for/)).toBeInTheDocument();
+    for (const [checkStatus, label] of [
+      [CheckStatus.Cancelled, 'CI cancelled'],
+      [CheckStatus.Neutral, 'CI neutral'],
+    ] as const) {
+      update({ ...task, pullRequests: task.pullRequests.map((pr) => ({ ...pr, checkStatus })) });
+      expect(screen.getByText(new RegExp(label))).toBeInTheDocument();
+    }
   });
 
   it('asks for a project folder before launch and hides the agent button in a browser', async () => {
@@ -167,6 +232,41 @@ describe('TaskStatusBand', () => {
     await renderBand(task, null);
     expect(screen.queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Choose project folder' })).not.toBeInTheDocument();
+  });
+
+  it('opens the project picker for an Inbox task', async () => {
+    const picker = document.createElement('button');
+    picker.dataset.testid = 'project-chip';
+    const choose = vi.fn();
+    picker.addEventListener('click', choose);
+    document.body.append(picker);
+    try {
+      await renderBand({ ...baseTask(), projectId: null, project: null }, null);
+      fireEvent.click(screen.getByRole('button', { name: 'Choose project' }));
+      expect(choose).toHaveBeenCalledOnce();
+      expect(
+        screen.queryByRole('button', { name: 'Choose project folder' }),
+      ).not.toBeInTheDocument();
+    } finally {
+      picker.remove();
+    }
+  });
+
+  it('uses the shared start action only when an agent can start', async () => {
+    const invoke = vi.fn();
+    useTaskStartAction.mockReturnValue({ current: { taskId: 'task-1', invoke } });
+    const task = baseTask();
+    const { update } = await renderBand(task);
+    fireEvent.click(screen.getByRole('button', { name: 'Start agent' }));
+    expect(invoke).toHaveBeenCalledOnce();
+    useTaskLaunching.mockReturnValue({ launching: true });
+    update(task);
+    expect(screen.getByRole('button', { name: 'Starting agent…' })).toBeDisabled();
+    useTaskLaunching.mockReturnValue({ launching: false });
+    useTaskHeaderControls.mockReturnValue({ taskId: 'task-1', activeSession: { id: 'session' } });
+    update(task);
+    expect(screen.getByText('Agent active')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
   });
 
   it.each([TaskStatus.Done, TaskStatus.Cancelled])(

@@ -394,6 +394,7 @@ export const TaskQueryDocument = /* GraphQL */ `
           title
           status
           isBlocked
+          archivedAt
         }
         createdAt
       }
