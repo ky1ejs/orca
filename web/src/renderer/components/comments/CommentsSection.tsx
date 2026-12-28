@@ -6,7 +6,7 @@ import {
   ComposerDropSlots,
   useAttachmentDrop,
 } from '../attachments/AttachmentDrop.js';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import type { CommentFieldsFragment } from '../../graphql/__generated__/generated.js';
