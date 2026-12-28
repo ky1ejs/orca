@@ -271,19 +271,42 @@ test('drops into a comment draft and cancels navigation on unrelated pages', asy
   expect(staged).toEqual([]);
 });
 
-test('shows the first drop slot above a long gallery on a phone', async ({ page }) => {
+test('keeps document upload progress above a long gallery on a phone', async ({
+  page,
+}, testInfo) => {
   await page.setViewportSize({ width: 375, height: 900 });
   await serveImages(page);
+  await stageUploads(page);
+  let finishPut!: () => void;
+  const pendingPut = new Promise<void>((resolve) => {
+    finishPut = resolve;
+  });
+  await page.route(`${E2E_ORIGIN}/staged/new.txt`, async (route) => {
+    await pendingPut;
+    await route.fulfill({ status: 200 });
+  });
   await page.goto(PAGE + '?variant=many');
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer();
     data.items.add(new File(['a'], 'new.txt'));
     return data;
   });
-  await page.getByRole('heading', { name: 'Project screenshots' }).dispatchEvent('dragenter', {
-    dataTransfer: transfer,
-  });
-  await expect(page.locator('.attachment-drop-slot').first()).toBeInViewport();
+  const title = page.getByRole('heading', { name: 'Project screenshots' });
+  try {
+    await title.dispatchEvent('dragenter', { dataTransfer: transfer });
+    await expect(page.locator('.attachment-drop-slot').first()).toBeInViewport();
+    await title.dispatchEvent('drop', { dataTransfer: transfer });
+    await expect(page.getByRole('progressbar', { name: 'Uploading new.txt' })).toBeInViewport();
+    await testInfo.attach('document-upload-above-gallery', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+  } finally {
+    finishPut();
+  }
+  const row = page.getByTestId('attachment-uploaded-new.txt');
+  await expect(row.getByRole('button', { name: 'Download new.txt' })).toBeAttached();
+  await expect(row).not.toBeInViewport();
 });
 
 test('holds original image requests until near the viewport and remembers collapse on reload', async ({

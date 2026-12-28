@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { __resetPlatformCacheForTests } from '../../platform/usePlatform.js';
 import { AttachmentKind } from '../../graphql/__generated__/generated.js';
 
 const mockFetchAttachment = vi.fn();
+const mockUpload = vi.fn<(target: string, id: string, file: File) => Promise<string>>();
+
+vi.mock('../../graphql/uploads.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../graphql/uploads.js')>()),
+  createAttachmentUploader: () => mockUpload,
+}));
 
 vi.mock('../../graphql/client.js', () => ({
   fetchAttachment: (id: string, signal?: AbortSignal) => mockFetchAttachment(id, signal),
@@ -104,6 +110,32 @@ describe('AttachmentSection', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(screen.queryByTestId('attachment-viewer')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open screenshot-1.png' })).toHaveFocus();
+  });
+
+  it('returns focus to the same image tile when another upload finishes', async () => {
+    const [first, second] = ATTACHMENTS;
+    let finishSecond!: (id: string) => void;
+    const secondUpload = new Promise<string>((resolve) => {
+      finishSecond = resolve;
+    });
+    mockUpload.mockImplementation((_target, _id, file) =>
+      file.name === first.filename ? Promise.resolve(first.id) : secondUpload,
+    );
+
+    const { rerenderWith } = await importAndRender([]);
+    fireEvent.change(screen.getByLabelText('Attach files'), {
+      target: { files: ATTACHMENTS.map(({ filename }) => new File(['png'], filename)) },
+    });
+    const opener = await screen.findByRole('button', { name: `Open ${first.filename}` });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByRole('dialog', { name: first.filename })).toBeInTheDocument();
+
+    await act(async () => finishSecond(second.id));
+    rerenderWith(ATTACHMENTS);
+    expect(screen.getByRole('button', { name: `Open ${first.filename}` })).toBe(opener);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(opener).toHaveFocus();
   });
 
   it('keeps app shortcuts and Tab from reaching the page while open', async () => {

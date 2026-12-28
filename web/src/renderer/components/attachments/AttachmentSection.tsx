@@ -80,9 +80,7 @@ export function AttachmentSection({
   const uploaded = pending.flatMap((entry) => (entry.attachment ? [entry.attachment] : []));
   const current = [...uploaded, ...stored];
   const images = stored.filter(isImage);
-  const files = stored.filter((file) => !isImage(file));
-  const pendingImages = pending.filter(({ file }) => attachmentTypeOf(file)?.kind === 'IMAGE');
-  const pendingFiles = pending.filter(({ file }) => attachmentTypeOf(file)?.kind !== 'IMAGE');
+  const files = [...stored, ...uploaded].filter((file) => !isImage(file));
   const { open, viewer } = useAttachmentViewer(current.filter(isImage));
   const drag = useAttachmentDrop(root, queue);
   const slotCount = slotsFor(drag);
@@ -194,7 +192,7 @@ export function AttachmentSection({
       renderStored(entry.attachment)
     ) : (
       <PendingUpload
-        key={entry.key}
+        key={`upload-${entry.key}`}
         entry={entry}
         onRetry={() => {
           setPending((list) =>
@@ -215,6 +213,17 @@ export function AttachmentSection({
     target === 'TASK'
       ? 'grid grid-cols-2 gap-3'
       : 'grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4 xl:gap-5';
+
+  // A finalized image keeps its key in this list when the server confirms it.
+  const tiles = [
+    ...Array.from({ length: slotCount }, (_, index) => (
+      <li aria-hidden="true" key={`slot-${index}`}>
+        <DropSlot breathing />
+      </li>
+    )),
+    ...pending.filter(({ attachment }) => !attachment || isImage(attachment)).map(renderUpload),
+    ...images.map(renderStored),
+  ];
 
   return (
     <section
@@ -257,22 +266,9 @@ export function AttachmentSection({
           </>
         }
       >
-        {Boolean(images.length || pendingImages.length || slotCount) && (
-          <ul className={gridClass}>
-            {Array.from({ length: slotCount }, (_, index) => (
-              <li aria-hidden="true" key={index}>
-                <DropSlot breathing />
-              </li>
-            ))}
-            {pendingImages.map(renderUpload)}
-            {images.map(renderStored)}
-          </ul>
-        )}
-        {Boolean(files.length || pendingFiles.length) && (
-          <ul className="mt-3 border-b border-edge">
-            {files.map(renderStored)}
-            {pendingFiles.map(renderUpload)}
-          </ul>
+        {tiles.length > 0 && <ul className={gridClass}>{tiles}</ul>}
+        {files.length > 0 && (
+          <ul className="mt-3 border-b border-edge">{files.map(renderStored)}</ul>
         )}
       </SectionHeading>
       <p role="status" className="sr-only">
@@ -297,7 +293,7 @@ function PendingUpload({
   const image = attachmentTypeOf(file)?.kind === 'IMAGE';
   return (
     <li
-      className={`attachment-land min-w-0 ${image ? '' : 'border-t border-edge py-2'}`}
+      className={`attachment-land min-w-0 ${image ? '' : 'col-span-full border-t border-edge py-2'}`}
       style={{ '--attachment-delay': `${delay}ms` } as CSSProperties}
     >
       {!image ? (
