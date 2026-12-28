@@ -373,7 +373,8 @@ test('handles read failures, permissions, stale versions and a backend predating
   await expect(page.getByRole('alert')).toContainText('The decision changed');
 
   state.answerError = {
-    message: 'Field "quickAnswer" is not defined by type "AnswerDecisionInput".',
+    message:
+      'Variable "$input" has invalid value: Expected value of type "AnswerDecisionInput" not to include unknown field "quickAnswer".',
   };
   await quick.click();
   await expect(page).toHaveURL(/\/acme\/decisions\/ACME-D2$/);

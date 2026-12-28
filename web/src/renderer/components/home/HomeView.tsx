@@ -336,7 +336,9 @@ function DecisionRow({
           result.error.graphQLErrors.some(
             ({ extensions, message }) =>
               extensions?.code === 'DECISION_REVIEW_REQUIRED' ||
-              /quickAnswer.*(?:not defined|not found)/i.test(message),
+              (message.includes('quickAnswer') &&
+                message.includes('AnswerDecisionInput') &&
+                /not defined|unknown field/i.test(message)),
           )
         ) {
           setReview(true);
