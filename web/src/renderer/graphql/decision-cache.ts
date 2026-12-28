@@ -1,4 +1,5 @@
 import type { Cache, KeyingConfig } from '@urql/exchange-graphcache';
+import type { CombinedError } from 'urql';
 
 /** A decision's asker and options have no ID; they live inside their decision. */
 export const decisionKeys: KeyingConfig = {
@@ -15,13 +16,7 @@ export function decisionRequiresOpening(activeBlockedTaskCount: number | null | 
   return activeBlockedTaskCount == null || activeBlockedTaskCount >= 5;
 }
 
-export function quickAnswerRequiresReview(
-  error:
-    | {
-        graphQLErrors?: readonly { extensions?: Record<string, unknown> }[];
-      }
-    | undefined,
-) {
+export function quickAnswerRequiresReview(error: CombinedError | undefined) {
   return error?.graphQLErrors?.some(
     ({ extensions }) => extensions?.code === 'DECISION_REVIEW_REQUIRED',
   );
