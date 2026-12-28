@@ -1,6 +1,6 @@
 # 0031: Decisions have kinds and short titles
 
-- **Date:** 2026-12-27
+- **Date:** 2026-12-28
 - **Status:** accepted
 
 ## Context
