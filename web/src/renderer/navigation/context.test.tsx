@@ -333,6 +333,31 @@ describe('Navigation address', () => {
     expect(window.location.search).toBe('?task=ORCA-1');
   });
 
+  it.each([
+    ['path', '/', '/orca/home'],
+    ['hash', '/index.html', '/index.html#/orca/home'],
+  ] as const)('restores old unscoped %s history to Home', (addressMode, initialUrl, homeUrl) => {
+    const legacy = { orcaNav: { entry: { view: 'initiatives' }, index: 2 } };
+    window.history.replaceState(legacy, '', initialUrl);
+    const { rerender } = renderIn(null, { addressMode });
+
+    expect(screen.getByTestId('view')).toHaveTextContent('home');
+
+    rerender(
+      <NavigationProvider workspaceSlug="orca" addressMode={addressMode}>
+        <TestNavigationConsumer />
+      </NavigationProvider>,
+    );
+
+    expect(window.location.pathname + window.location.hash).toBe(homeUrl);
+    expect(window.history.state.orcaNav).toEqual({ entry: { view: 'home' }, index: 2 });
+
+    window.history.replaceState(legacy, '', initialUrl);
+    act(() => window.dispatchEvent(new PopStateEvent('popstate', { state: legacy })));
+    expect(window.location.pathname + window.location.hash).toBe(homeUrl);
+    expect(window.history.state.orcaNav).toEqual({ entry: { view: 'home' }, index: 2 });
+  });
+
   it('changes the address when the workspace changes', () => {
     const { rerender } = renderIn('orca');
     click('Go to Settings');

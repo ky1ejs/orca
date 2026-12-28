@@ -56,9 +56,9 @@ function readHistoryState(state: unknown): Position | null {
   return nav;
 }
 
-/** Before Home became the default, the workspace root saved an Initiatives entry. */
+/** Before Home became the default, app and workspace roots saved an Initiatives entry. */
 function restorePosition(saved: Position, path: string): Position {
-  if (saved.entry.view === 'initiatives' && /^\/[^/]+\/?$/.test(path)) {
+  if (saved.entry.view === 'initiatives' && (path === '/' || /^\/[^/]+\/?$/.test(path))) {
     return { ...saved, entry: HOME };
   }
   return saved;
@@ -184,11 +184,12 @@ export function NavigationProvider({
       }
       if (saved) {
         const restored = restorePosition(saved, path);
-        if (restored !== saved && parsed.workspaceSlug) {
+        if (restored !== saved) {
+          const slug = parsed.workspaceSlug ?? slugRef.current;
           window.history.replaceState(
             withNav(restored.entry, restored.index),
             '',
-            toUrl(mode, toPath(parsed.workspaceSlug, restored.entry), true),
+            slug ? toUrl(mode, toPath(slug, restored.entry), true) : undefined,
           );
         }
         setPosition(restored);
