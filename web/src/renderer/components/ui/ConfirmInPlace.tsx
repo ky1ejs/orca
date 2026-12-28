@@ -9,6 +9,8 @@ interface ConfirmInPlaceProps {
   cancelLabel?: string;
   busyLabel?: string;
   initiallyAsking?: boolean;
+  focusOnMount?: boolean;
+  onCancel?: () => void;
   onConfirm: () => void | Promise<void>;
 }
 
@@ -20,6 +22,8 @@ export function ConfirmInPlace({
   cancelLabel = 'Cancel',
   busyLabel = 'Deleting…',
   initiallyAsking = false,
+  focusOnMount = false,
+  onCancel,
   onConfirm,
 }: ConfirmInPlaceProps) {
   const [asking, setAsking] = useState(initiallyAsking);
@@ -29,7 +33,7 @@ export function ConfirmInPlace({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const interacted = useRef(false);
+  const interacted = useRef(initiallyAsking && focusOnMount);
 
   useLayoutEffect(() => {
     if (busy || !interacted.current) return;
@@ -73,6 +77,7 @@ export function ConfirmInPlace({
   }
 
   function cancel() {
+    onCancel?.();
     interacted.current = true;
     setError(false);
     setAsking(false);

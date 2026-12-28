@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createBatchUploader, uploadFiles, createProjectUploader } from './uploads.js';
+import { createBatchUploader, uploadFiles, createAttachmentUploader } from './uploads.js';
 
 vi.mock('./client.js', () => ({
   GRAPHQL_URL: 'https://orca.test/graphql',
@@ -86,7 +86,7 @@ it('rejects a failed PUT before publishing IDs', async () => {
   );
   await expect(
     uploadFiles('TASK', 'task', [new File(['abc'], 'test.png', { type: 'image/png' })]),
-  ).rejects.toThrow('Upload failed');
+  ).rejects.toThrow('The upload link expired.');
 });
 
 it('replays the project claim after losing a committed response', async () => {
@@ -110,10 +110,10 @@ it('replays the project claim after losing a committed response', async () => {
     return Response.json({ data: { finalizeAttachmentUpload: { id: 'a' } } });
   });
   vi.stubGlobal('fetch', request);
-  const upload = createProjectUploader();
+  const upload = createAttachmentUploader();
   const file = new File(['abc'], 'design.png', { type: 'image/png' });
-  await expect(upload('project', file)).rejects.toThrow('lost response');
-  await upload('project', file);
+  await expect(upload('PROJECT', 'project', file)).rejects.toThrow('lost response');
+  await upload('PROJECT', 'project', file);
   expect(tickets).toBe(1);
   expect(committed).toEqual(new Set(['1']));
   expect(request).toHaveBeenCalledTimes(4);
@@ -150,3 +150,54 @@ it.each(['TASK', 'PROJECT_COMMENT'])(
     expect(await upload(type, 'parent', [files[0]], body)).not.toEqual(ids);
   },
 );
+
+it('does not offer to retry or PUT a file when access is denied at preparation', async () => {
+  const request = vi.fn().mockResolvedValue(
+    Response.json({
+      errors: [{ message: 'Task not found', extensions: { code: 'NOT_FOUND' } }],
+    }),
+  );
+  vi.stubGlobal('fetch', request);
+  const upload = createAttachmentUploader();
+  const file = new File(['log'], 'session.log');
+  await expect(upload('TASK', 'private-task', file)).rejects.toMatchObject({
+    message: 'Task not found',
+    retryable: false,
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('requests a new upload only after the previous finalization ticket has expired', async () => {
+  const finalized: string[] = [];
+  let prepared = 0;
+  const request = vi.fn(async (_url: string, options: RequestInit) => {
+    if (options.method === 'PUT') return new Response(null, { status: 200 });
+    const { query, variables } = JSON.parse(String(options.body));
+    if (query.includes('prepareAttachmentUpload')) {
+      return Response.json({
+        data: {
+          prepareAttachmentUpload: {
+            uploadId: String(++prepared),
+            uploadUrl: 'https://bucket.test',
+            requiredHeaders: { contentType: 'text/plain' },
+          },
+        },
+      });
+    }
+    finalized.push(variables.uploadId);
+    if (finalized.length === 1) {
+      return Response.json({
+        errors: [
+          { message: 'Uploads not found or expired', extensions: { code: 'BAD_USER_INPUT' } },
+        ],
+      });
+    }
+    return Response.json({ data: { finalizeAttachmentUpload: { id: 'saved-log' } } });
+  });
+  vi.stubGlobal('fetch', request);
+  const upload = createAttachmentUploader();
+  const file = new File(['log'], 'session.log');
+  await expect(upload('TASK', 'task', file)).rejects.toMatchObject({ retryable: true });
+  await expect(upload('TASK', 'task', file)).resolves.toBe('saved-log');
+  expect(finalized).toEqual(['1', '2']);
+});

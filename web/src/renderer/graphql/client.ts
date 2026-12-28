@@ -125,8 +125,12 @@ function authHeaders(token: string | null): Record<string, string> {
  * like the GraphQL client's auth errors: the cached token is dropped and the
  * app is told to sign in again.
  */
+export function attachmentReference(attachmentId: string): string {
+  return `${BACKEND_URL}/attachments/${encodeURIComponent(attachmentId)}`;
+}
+
 export async function fetchAttachment(attachmentId: string, signal?: AbortSignal): Promise<Blob> {
-  const res = await fetch(`${BACKEND_URL}/attachments/${encodeURIComponent(attachmentId)}`, {
+  const res = await fetch(attachmentReference(attachmentId), {
     headers: authHeaders(await getToken()),
     signal,
   });

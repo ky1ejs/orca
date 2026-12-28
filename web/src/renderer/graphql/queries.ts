@@ -820,21 +820,6 @@ export const DecisionCommentsDocument = /* GraphQL */ `
   }
 `;
 
-export const AttachTaskImagesMutationDocument = /* GraphQL */ `
-  mutation AttachTaskImages($taskId: ID!, $uploadIds: [ID!]!) {
-    attachUploadedImages(taskId: $taskId, uploadIds: $uploadIds) {
-      id
-      attachments {
-        id
-        filename
-        mimeType
-        kind
-        byteSize
-      }
-    }
-  }
-`;
-
 export const PrepareAttachmentUploadMutationDocument = /* GraphQL */ `
   mutation PrepareAttachmentUpload(
     $targetType: String!

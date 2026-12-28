@@ -3,7 +3,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { DECISION_STREAM_READY } from '../graphql/client.js';
 import {
   MeDocument,
-  AttachTaskImagesDocument,
   NotificationSettingsDocument,
   UpdateNotificationSettingsDocument,
   WorkspaceDocument,
@@ -360,8 +359,7 @@ export function useUpdateTask() {
     (id: string, input: UpdateTaskInput) => executeMutation({ id, input }),
     [executeMutation],
   );
-  const [, attachTaskImages] = useMutation(AttachTaskImagesDocument);
-  return { ...result, updateTask, attachTaskImages };
+  return { ...result, updateTask };
 }
 
 export function useArchiveTask() {

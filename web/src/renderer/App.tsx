@@ -1,3 +1,4 @@
+import { useWindowFileDrops } from './components/attachments/AttachmentDrop.js';
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { GraphQLProvider } from './graphql/provider.js';
 import { NavigationProvider } from './navigation/context.js';
@@ -17,6 +18,7 @@ import { ProtocolUpdateDialog } from './components/toast/ProtocolUpdateDialog.js
 type AuthState = 'loading' | 'unauthenticated' | 'authenticated' | 'expired' | 'registering';
 
 function App() {
+  useWindowFileDrops();
   const [authState, setAuthState] = useState<AuthState>('loading');
   const [clientKey, setClientKey] = useState(0);
 
