@@ -82,9 +82,9 @@ for (const width of [1440, 375]) {
       if (theme === 'light') {
         await expect
           .poll(() =>
-            page.locator('html').evaluate((root) =>
-              getComputedStyle(root).getPropertyValue('--warning-text').trim(),
-            ),
+            page
+              .locator('html')
+              .evaluate((root) => getComputedStyle(root).getPropertyValue('--warning-text').trim()),
           )
           .toBe('#a16207');
       }
