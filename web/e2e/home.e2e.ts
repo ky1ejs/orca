@@ -33,7 +33,7 @@ function decision(
       updatedAt: now,
       createdAt: now,
       workspace: acme,
-      options: action ? [] : existing.options,
+      options: kind === 'DO' ? [] : existing.options,
       recommendedOption: action || number === 3 ? null : 'B',
       recommendationReason: action || number === 3 ? null : 'Keep the release ready for testing.',
     },
@@ -276,6 +276,17 @@ test('four blockers allow guarded answers and five require opening', async ({ pa
     { quickAnswer: true, ifUpdatedAt: now, chosenOption: 'B' },
     { quickAnswer: true, ifUpdatedAt: now, answer: 'Done' },
   ]);
+
+  await page
+    .getByRole('link', { name: 'Open decision for Set up the production credential' })
+    .click();
+  await expect(page).toHaveURL(/\/acme\/decisions\/ACME-D7$/);
+  await expect(
+    region(page, 'Selected decision').getByRole('button', { name: 'Done', exact: true }),
+  ).toBeVisible();
+  expect(state.mutations).toHaveLength(2);
+  await page.goBack();
+  await expect(receipts.getByRole('listitem')).toHaveCount(2);
 
   state.acknowledged.add('decision-8');
   await receipts.getByRole('button', { name: 'Undo', exact: true }).first().click();

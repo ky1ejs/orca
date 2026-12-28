@@ -312,7 +312,7 @@ function DecisionRow({
   const requiresReview = blockedTaskCount >= REVIEW_THRESHOLD || review;
   const target = { view: 'decision', id: decision.id, displayId: decision.displayId } as const;
   const recommendation = decision.options.find(({ key }) => key === decision.recommendedOption);
-  const done = compact && !decision.options.length;
+  const done = compact;
   const quickLabel = done ? 'Done' : recommendation?.title;
   const linkLabel = requiresReview
     ? 'Open decision'
