@@ -535,6 +535,7 @@ test('drops an attachment on the project page and shows progress on a phone', as
   } finally {
     finishPut();
   }
-  await expect(page.getByRole('img', { name: 'checkout-design.png' })).toBeVisible();
+  const uploaded = page.getByTestId('attachment-test-image');
+  await expect(uploaded.getByRole('img', { name: 'checkout-design.png' })).toBeVisible();
   expect(requests).toEqual(['PROJECT', 'test-upload']);
 });
