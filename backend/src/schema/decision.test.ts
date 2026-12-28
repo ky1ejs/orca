@@ -139,3 +139,77 @@ describe('decision kind and title', () => {
     );
   });
 });
+
+describe('guarded answer undo', () => {
+  const answeredAt = new Date('2026-12-28T12:00:00Z');
+  const existing = {
+    id: 'd1',
+    workspaceId: workspace.id,
+    deciderId: 'u1',
+    createdById: 'u2',
+    status: 'ANSWERED',
+    chosenOption: 'A',
+    options: [{ key: 'A', title: 'Ship' }],
+    answeredAt,
+    updatedAt: answeredAt,
+  };
+
+  function mutationContext(decision: Record<string, unknown>, userId = 'u1') {
+    const ctx = listContext();
+    const prisma = withTransactions({
+      ...ctx.prisma,
+      decision: {
+        findUnique: vi.fn().mockResolvedValue(decision),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue({ ...decision, status: 'OPEN' }),
+      },
+      decisionAnswer: { create: vi.fn() },
+      auditEvent: { create: vi.fn() },
+    });
+    return { prisma, ctx: { ...ctx, prisma, userId, pubsub: { publish: vi.fn() } } as never };
+  }
+
+  it.each([
+    { user: 'u2', version: answeredAt, acknowledgedAt: null, code: 'FORBIDDEN' },
+    { user: 'u1', version: new Date(0), acknowledgedAt: null, code: 'BAD_USER_INPUT' },
+    { user: 'u1', version: answeredAt, acknowledgedAt: answeredAt, code: 'ANSWER_ACKNOWLEDGED' },
+  ])(
+    'rejects Undo with $code without modifying the answer',
+    async ({ user, version, acknowledgedAt, code }) => {
+      const { prisma, ctx } = mutationContext({ ...existing, acknowledgedAt }, user);
+      await expect(
+        decisionResolvers.Mutation.reopenDecision(
+          {} as never,
+          { id: existing.id, undo: { answeredAt: version } },
+          ctx,
+        ),
+      ).rejects.toMatchObject({ extensions: { code } });
+      expect(prisma.decision.updateMany).not.toHaveBeenCalled();
+      expect(prisma.decisionAnswer.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('guards against a concurrent acknowledgement and leaves the history untouched', async () => {
+    const { prisma, ctx } = mutationContext({ ...existing, acknowledgedAt: null });
+    prisma.decision.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      decisionResolvers.Mutation.reopenDecision(
+        {} as never,
+        { id: existing.id, undo: { answeredAt } },
+        ctx,
+      ),
+    ).rejects.toThrow('The decision changed while you were acting on it');
+    expect(prisma.decision.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: existing.id,
+          status: 'ANSWERED',
+          deciderId: 'u1',
+          answeredAt,
+          acknowledgedAt: null,
+        },
+      }),
+    );
+    expect(prisma.decisionAnswer.create).not.toHaveBeenCalled();
+  });
+});

@@ -920,6 +920,7 @@
         "archivedAt": null,
         "createdAt": "2026-12-13T09:08:23.069Z",
         "updatedAt": "2026-12-13T09:08:23.069Z",
+        "pullRequestsChangedAt": null,
         "__typename": "Task",
         "parent": null,
         "attachments": [],
@@ -946,6 +947,7 @@
               "title": "Build the button component",
               "status": "DONE",
               "isBlocked": false,
+              "archivedAt": null,
               "__typename": "Task"
             },
             "createdAt": "2026-12-13T09:08:23.239Z",
@@ -961,6 +963,7 @@
               "title": "Pay with a saved card",
               "status": "IN_PROGRESS",
               "isBlocked": false,
+              "archivedAt": null,
               "__typename": "Task"
             },
             "createdAt": "2026-12-13T09:08:23.228Z",
@@ -992,9 +995,23 @@
             "id": "cmxlmfqza002k7dx117h9jr9r",
             "question": "Should saved carts expire after 30 days or be kept until the customer clears them?",
             "title": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+            "updatedAt": "2026-12-13T09:08:23.254Z",
             "kind": null,
             "status": "OPEN",
             "__typename": "Decision",
+            "options": [
+              {
+                "key": "A",
+                "title": "Expire after 30 days",
+                "__typename": "DecisionOption"
+              },
+              {
+                "key": "B",
+                "title": "Keep until customer clears them",
+                "__typename": "DecisionOption"
+              }
+            ],
+            "recommendedOption": "B",
             "decider": {
               "id": "cmxlmfqq600007dx1z5pd5xj7",
               "name": "Sam Rivera",
@@ -1029,6 +1046,7 @@
         "archivedAt": null,
         "createdAt": "2026-12-13T09:08:23.112Z",
         "updatedAt": "2026-12-13T09:08:23.112Z",
+        "pullRequestsChangedAt": null,
         "__typename": "Task",
         "parent": null,
         "pullRequests": [],
@@ -1051,6 +1069,7 @@
               "title": "Save the cart between visits",
               "status": "TODO",
               "isBlocked": true,
+              "archivedAt": null,
               "__typename": "Task"
             },
             "createdAt": "2026-12-13T09:08:23.239Z",
@@ -1085,6 +1104,7 @@
         "archivedAt": null,
         "createdAt": "2026-12-13T09:08:23.175Z",
         "updatedAt": "2026-12-13T09:08:23.175Z",
+        "pullRequestsChangedAt": null,
         "__typename": "Task",
         "parent": null,
         "project": {
@@ -1132,6 +1152,7 @@
         "archivedAt": null,
         "createdAt": "2026-12-13T09:08:23.208Z",
         "updatedAt": "2026-12-13T09:08:23.208Z",
+        "pullRequestsChangedAt": null,
         "__typename": "Task",
         "parent": {
           "id": "cmxlmfqu500107dx1d29z7ue7",

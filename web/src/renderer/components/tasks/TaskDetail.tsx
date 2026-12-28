@@ -16,6 +16,7 @@ import {
   useUpdateTask,
   useArchiveTask,
   useWorkspaceMembers,
+  useMe,
 } from '../../hooks/useGraphQL.js';
 import { useNavigation, useNameCurrentPage } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
@@ -45,6 +46,7 @@ import { IconButton } from '../ui/IconButton.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskDetailTabs, panelId, tabId, type TaskDetailTab } from './TaskDetailTabs.js';
 import { TaskGraphView } from './graph/TaskGraphView.js';
+import { TaskStatusBand } from './TaskStatusBand.js';
 
 type TaskPullRequests = NonNullable<TaskQuery['task']>['pullRequests'];
 type TaskRelationships = NonNullable<TaskQuery['task']>['relationships'];
@@ -101,6 +103,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
 
   const { projects: workspaceProjects } = useWorkspaceData();
   const { data: membersData } = useWorkspaceMembers(currentWorkspace?.slug ?? '');
+  const { data: meData } = useMe();
   const rawMembers = membersData?.workspace?.members;
   const workspaceMembers = useMemo(() => rawMembers ?? EMPTY_MEMBERS, [rawMembers]);
 
@@ -298,6 +301,13 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
           isExternal={task.isExternal}
           taskId={taskId}
           updateTask={updateTask}
+        />
+        <TaskStatusBand
+          task={task}
+          meId={meData?.me?.id}
+          projectDirectory={projectDirectory ?? null}
+          directoryLoading={dirLoading}
+          onMutate={handleMutate}
         />
       </div>
 

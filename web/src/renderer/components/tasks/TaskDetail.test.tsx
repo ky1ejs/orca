@@ -91,6 +91,9 @@ vi.mock('../../hooks/useGraphQL.js', () => ({
     },
     fetching: false,
   }),
+  useMe: () => ({ data: { me: { id: 'u1' } } }),
+  useAnswerDecision: () => ({ answerDecision: vi.fn().mockResolvedValue({}) }),
+  useReopenDecision: () => ({ reopenDecision: vi.fn().mockResolvedValue({}) }),
   useLabels: () => ({
     data: { labels: [{ id: 'l1', name: 'Bug', color: '#FF0000', workspaceId: 'ws-1' }] },
     fetching: false,

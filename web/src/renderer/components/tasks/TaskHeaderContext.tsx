@@ -3,6 +3,7 @@ import {
   useContext,
   useMemo,
   useState,
+  useRef,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -31,6 +32,7 @@ type SetTaskHeaderControls = Dispatch<SetStateAction<TaskHeaderControls | null>>
 
 interface TaskHeaderContextValue {
   controls: TaskHeaderControls | null;
+  startAction: { current: { taskId: string; invoke: () => void } | null };
   setControls: SetTaskHeaderControls;
   launching: boolean;
   setLaunching: (value: boolean) => void;
@@ -41,8 +43,9 @@ const TaskHeaderContext = createContext<TaskHeaderContextValue | null>(null);
 export function TaskHeaderProvider({ children }: { children: ReactNode }) {
   const [controls, setControls] = useState<TaskHeaderControls | null>(null);
   const [launching, setLaunching] = useState(false);
+  const startAction = useRef<TaskHeaderContextValue['startAction']['current']>(null);
   const value = useMemo(
-    () => ({ controls, setControls, launching, setLaunching }),
+    () => ({ controls, setControls, launching, setLaunching, startAction }),
     [controls, launching],
   );
   return <TaskHeaderContext.Provider value={value}>{children}</TaskHeaderContext.Provider>;
@@ -67,4 +70,8 @@ export function useTaskLaunching(): { launching: boolean; setLaunching: (value: 
     return { launching: false, setLaunching: () => {} };
   }
   return { launching: ctx.launching, setLaunching: ctx.setLaunching };
+}
+
+export function useTaskStartAction() {
+  return useContext(TaskHeaderContext)?.startAction;
 }

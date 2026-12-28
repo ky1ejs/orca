@@ -104,7 +104,9 @@ export const TaskChangedDocument = /* GraphQL */ `
         author
         draft
         createdAt
+        updatedAt
       }
+      pullRequestsChangedAt
       pullRequestCount
       relationships {
         id

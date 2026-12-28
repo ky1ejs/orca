@@ -216,6 +216,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
             ) : projectDirectory ? (
               <button
                 type="button"
+                data-testid="set-project-directory"
                 onClick={() => {
                   setEditingDirectory(projectDirectory);
                   setIsEditingDir(true);
@@ -233,6 +234,7 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
                 size="sm"
                 variant="secondary"
                 icon={<FolderOpen />}
+                data-testid="set-project-directory"
                 onClick={() => {
                   setEditingDirectory('');
                   setIsEditingDir(true);

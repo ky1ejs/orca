@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
 const mockLaunch = vi.fn();
 const mockRestart = vi.fn();
+const taskStartAction = { current: null as { taskId: string; invoke: () => void } | null };
 let errorSession: { id: string; status: string } | undefined;
 let isExternal = false;
 
@@ -26,6 +27,7 @@ vi.mock('./TaskHeaderContext.js', () => ({
     }),
     onAgentError: vi.fn(),
   }),
+  useTaskStartAction: () => taskStartAction,
   useTaskLaunching: () => ({ launching: false, setLaunching: vi.fn() }),
 }));
 vi.mock('../../platform/usePlatform.js', () => ({
@@ -84,10 +86,12 @@ describe('HeaderTerminalControls launch', () => {
     expect(mockLaunch).not.toHaveBeenCalled();
   });
 
-  it('launches on an external task once the person confirms', async () => {
+  it('launches on an external task from the shared action once the person confirms', async () => {
     isExternal = true;
     await importAndRender();
-    fireEvent.click(screen.getByTestId('agent-button'));
+    expect(taskStartAction.current?.taskId).toBe('task-1');
+    act(() => taskStartAction.current?.invoke());
+    expect(mockLaunch).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('external-agent-start-confirm'));
     await waitFor(() => expect(mockLaunch).toHaveBeenCalled());
     expect(mockLaunch.mock.calls[0][3]).toMatchObject({ isExternal: true });

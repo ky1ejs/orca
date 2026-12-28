@@ -58,6 +58,12 @@ function populatePullRequest(task: Task) {
 
 function populate(task: Task) {
   populatePullRequest(task);
+  task.status = TaskStatus.InReview;
+  task.isBlocked = false;
+  task.blockingDecisions = task.blockingDecisions.map((decision) => ({
+    ...decision,
+    decider: { ...decision.decider, id: 'other-reviewer' },
+  }));
   const blockedBy = task.relationships.find(
     (link) => link.displayType === TaskRelationshipDisplayType.BlockedBy,
   )!;
@@ -67,6 +73,7 @@ function populate(task: Task) {
     id: 'blocking-outgoing',
     displayType: TaskRelationshipDisplayType.Blocks,
     relatedTask: {
+      archivedAt: null,
       ...blockedBy.relatedTask,
       id: 'downstream-task',
       title: LONG_TITLE,
@@ -161,6 +168,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(pr).toContainText('fix/preserve-returning-customers-cart');
     await expect(pr).toContainText('Review: Changes requested');
     await expect(pr).toContainText('CI: Passing');
+    await expect(page.getByTestId('task-status-band')).toContainText(
+      'Pull request changes requested',
+    );
+    await expect(page.getByTestId('task-status-band')).toContainText('CI passing');
     await expect(heading('Blocked by').locator('..')).toContainText('All closed');
     await expect(heading('Relates to')).toBeVisible();
 
@@ -510,6 +521,7 @@ for (const active of [true, false]) {
         ...blocker,
         id: 'active-blocker',
         relatedTask: {
+          archivedAt: null,
           ...blocker.relatedTask,
           id: 'other-blocker',
           displayId: 'ACME-99',

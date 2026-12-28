@@ -62,6 +62,7 @@ import {
   AnswerDecisionDocument,
   CancelDecisionDocument,
   ReopenDecisionDocument,
+  UndoDecisionDocument,
   AcknowledgeDecisionDocument,
   MyDecisionChangedDocument,
   DecisionStatus,
@@ -88,6 +89,7 @@ import type {
   UpdateMemberRoleInput,
   CreateApiKeyInput,
   AnswerDecisionInput,
+  UndoDecisionInput,
 } from '../graphql/__generated__/generated.js';
 
 // Query hooks
@@ -607,6 +609,15 @@ export function useReopenDecision() {
   const [result, executeMutation] = useMutation(ReopenDecisionDocument);
   const reopenDecision = useCallback((id: string) => executeMutation({ id }), [executeMutation]);
   return { ...result, reopenDecision };
+}
+
+export function useUndoDecision() {
+  const [result, executeMutation] = useMutation(UndoDecisionDocument);
+  const undoDecision = useCallback(
+    (id: string, undo: UndoDecisionInput) => executeMutation({ id, undo }),
+    [executeMutation],
+  );
+  return { ...result, undoDecision };
 }
 
 export function useAcknowledgeDecision() {

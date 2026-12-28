@@ -382,6 +382,7 @@ export const TaskQueryDocument = /* GraphQL */ `
         author
         draft
         createdAt
+        updatedAt
       }
       relationships {
         id
@@ -393,6 +394,7 @@ export const TaskQueryDocument = /* GraphQL */ `
           title
           status
           isBlocked
+          archivedAt
         }
         createdAt
       }
@@ -417,7 +419,13 @@ export const TaskQueryDocument = /* GraphQL */ `
         displayId
         question
         ...DecisionMetadata
+        updatedAt
         status
+        options {
+          key
+          title
+        }
+        recommendedOption
         decider {
           id
           name
@@ -429,6 +437,7 @@ export const TaskQueryDocument = /* GraphQL */ `
       archivedAt
       createdAt
       updatedAt
+      pullRequestsChangedAt
     }
   }
 `;
