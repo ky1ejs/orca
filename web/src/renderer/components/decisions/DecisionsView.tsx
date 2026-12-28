@@ -193,7 +193,9 @@ function QueueList({
               data-testid="queue-decision"
               aria-current={active ? 'true' : undefined}
               variant="quiet"
-              onClick={() => select(item)}
+              onClick={() => {
+                if (!active) select(item);
+              }}
               className={`h-auto min-h-10 w-full justify-items-start py-2 text-left [&>span]:items-start ${active ? 'bg-surface-hover text-fg' : ''}`}
             >
               <span

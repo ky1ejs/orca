@@ -142,16 +142,6 @@ describe('Home GraphQL against Postgres', () => {
     await prisma.decisionAnswer.create({
       data: { decisionId: item.id, answeredAt: new Date(cutoff.getTime() - 1), reopenedAt: cutoff },
     });
-    const result = await query(
-      `mutation ($id: ID!) {
-      updateDecision(id: $id, input: {
-        options: [{ title: "Ship", consequence: "Deploy Friday" }]
-      }) { id }
-    }`,
-      { id: item.id },
-    );
-    expect(result.errors).toBeUndefined();
-
     const event = {
       workspaceId: item.workspaceId,
       entityType: 'DECISION',
@@ -171,20 +161,30 @@ describe('Home GraphQL against Postgres', () => {
         })),
       ],
     });
-    await expect
-      .poll(
-        async () =>
-          (
-            await query(
-              `query ($id: ID!) {
-        decision(id: $id) { askerChangedFieldsSinceReopen }
+    const blockedTask = await task('Waiting for the route');
+    const blockedProject = await project('Route rollout');
+    const result = await query(
+      `mutation ($id: ID!, $task: ID!, $project: ID!) {
+        updateDecision(id: $id, input: {
+          options: [{ title: "Ship", consequence: "Deploy Friday" }]
+          addBlockedTaskIds: [$task]
+          addBlockedProjectIds: [$project]
+        }) { askerChangedFieldsSinceReopen }
       }`,
-              { id: item.id },
-            )
-          ).data?.decision,
-      )
-      .toEqual({ askerChangedFieldsSinceReopen: ['status', 'options'] });
+      { id: item.id, task: blockedTask.id, project: blockedProject.id },
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.updateDecision).toEqual({
+      askerChangedFieldsSinceReopen: [
+        'status',
+        'options',
+        'blockedTasksAdded',
+        'blockedProjectsAdded',
+      ],
+    });
     await prisma.decision.delete({ where: { id: item.id } });
+    await prisma.task.delete({ where: { id: blockedTask.id } });
+    await prisma.project.delete({ where: { id: blockedProject.id } });
   });
 
   it('ranks and counts the whole queue across workspaces, deduplicating blockers at each level', async () => {

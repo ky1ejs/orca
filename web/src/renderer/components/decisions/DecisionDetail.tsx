@@ -156,8 +156,10 @@ const editLabels: Record<string, string> = {
   recommendationReason: 'recommendation',
   kind: 'type of decision',
   decider: 'decider',
-  blockedTasks: 'blocked tasks',
-  blockedProjects: 'blocked projects',
+  blockedTasksAdded: 'blocked tasks',
+  blockedTasksRemoved: 'blocked tasks',
+  blockedProjectsAdded: 'blocked projects',
+  blockedProjectsRemoved: 'blocked projects',
 };
 
 /** Each action resolves to the server's error message, or null when it worked. */

@@ -25,7 +25,7 @@ import type {
 import { writeChange } from '../changes.js';
 import type { ServerContext } from '../context.js';
 import { requireWorkspaceAccess, workspaceScopedSubscription } from '../auth/workspace.js';
-import { recordAuditEvent } from '../audit/record-event.js';
+import { insertAuditEvent, recordAuditEvent } from '../audit/record-event.js';
 import { invalidInput } from './errors.js';
 import { queryAuditEvents } from './audit-event.js';
 import { decisionDisplayId, parseDecisionDisplayId } from './decision-display-id.js';
@@ -273,11 +273,11 @@ async function updateIfStatus(
       data: { ...data, updatedAt: new Date() },
     });
     if (count === 0) throw invalidInput('The decision changed while you were acting on it');
+    const updated = blockers
+      ? await tx.decision.update({ where: { id: decision.id }, data: await blockers(tx) })
+      : await tx.decision.findUniqueOrThrow({ where: { id: decision.id } });
     if (alongside) await alongside(tx);
-    if (blockers) {
-      return tx.decision.update({ where: { id: decision.id }, data: await blockers(tx) });
-    }
-    return tx.decision.findUniqueOrThrow({ where: { id: decision.id } });
+    return updated;
   });
 }
 
@@ -289,15 +289,24 @@ function afterChange(
   changes: AuditChange[] = [],
 ): void {
   if (action === 'UPDATED' && changes.length === 0) return;
-  recordAuditEvent(context.prisma, {
-    entityType: 'DECISION',
+  recordAuditEvent(context.prisma, decisionAudit(context, decision, action, changes));
+}
+
+function decisionAudit(
+  context: ServerContext,
+  decision: Decision,
+  action: 'CREATED' | 'UPDATED',
+  changes: AuditChange[],
+) {
+  return {
+    entityType: 'DECISION' as const,
     entityId: decision.id,
     action,
-    actorType: 'USER',
+    actorType: 'USER' as const,
     actorId: context.userId,
     workspaceId: decision.workspaceId,
     changes,
-  });
+  };
 }
 
 function change(field: string, oldValue: string | null, newValue: string | null): AuditChange[] {
@@ -719,8 +728,12 @@ export const decisionResolvers = {
               return blockers;
             }
           : undefined,
+        // Reopened summaries must see these edits when the change is published.
+        alongside: async (tx) => {
+          if (changes.length === 0) return;
+          await insertAuditEvent(tx, decisionAudit(context, existing, 'UPDATED', changes));
+        },
       });
-      afterChange(context, decision, 'UPDATED', changes);
       if (decision.deciderId !== existing.deciderId) {
         await queueDecisionEmail(context, decision.id, decision.deciderId);
       }

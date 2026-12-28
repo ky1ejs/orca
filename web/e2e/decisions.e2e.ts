@@ -114,6 +114,17 @@ test('Undo warns about acknowledgement before reopening and shows the earlier an
   await expect(detail.getByText(/changed the background and options/)).toBeVisible();
 });
 
+test('a reopened decision summarizes blocker-only edits by kind', async ({ page }) => {
+  await page.goto(`${PAGE}?changedBlockers#/orca/decisions/ORCA-D1`);
+  const detail = page.getByTestId('decision-detail');
+  await detail.getByRole('button', { name: 'Answer and open next' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(detail.getByTestId('decision-earlier-answers')).toBeVisible();
+  await expect(
+    detail.getByText(/changed the blocked tasks and blocked projects since/),
+  ).toBeVisible();
+});
+
 test('finishing an answer keeps a different decision that the decider opened in the meantime', async ({
   page,
 }) => {
@@ -146,6 +157,29 @@ test('a live rank change keeps the active decision and its draft', async ({ page
   await expect(detail.getByRole('textbox', { name: 'Add a note (optional)' })).toHaveValue(
     'Keep this draft.',
   );
+  await expect(detail.getByText('draft.txt')).toBeVisible();
+});
+
+test('clicking the active ranked decision preserves its draft and selection', async ({ page }) => {
+  await page.goto(`${PAGE}#/orca/decisions`);
+  const detail = page.getByTestId('decision-detail');
+  const option = detail.getByRole('radio', { name: 'None of these' });
+  await detail.getByText('None of these', { exact: true }).click();
+  const note = detail.getByRole('textbox', { name: 'Add a note (required)' });
+  await note.fill('Keep this draft.');
+  await detail
+    .locator('[data-file-composer] input[type=file]')
+    .first()
+    .setInputFiles({
+      name: 'draft.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Draft attachment'),
+    });
+
+  await page.getByTestId('decisions-waiting-on-you').locator('[aria-current="true"]').click();
+
+  await expect(option).toBeChecked();
+  await expect(note).toHaveValue('Keep this draft.');
   await expect(detail.getByText('draft.txt')).toBeVisible();
 });
 

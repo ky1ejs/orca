@@ -250,7 +250,16 @@ function respond(operation: Operation): Source<unknown> {
       return result({
         decision: {
           id: operation.variables.id,
-          askerChangedFieldsSinceReopen: params.has('changed') ? ['background', 'options'] : [],
+          askerChangedFieldsSinceReopen: params.has('changed')
+            ? ['background', 'options']
+            : params.has('changedBlockers')
+              ? [
+                  'blockedTasksAdded',
+                  'blockedTasksRemoved',
+                  'blockedProjectsRemoved',
+                  'blockedProjectsAdded',
+                ]
+              : [],
         },
       });
     case 'Decision': {
