@@ -11,6 +11,7 @@ function renderButton(onConfirm = vi.fn()) {
       Delete project
     </ConfirmInPlace>,
   );
+  render(<input aria-label="Other field" />);
   return onConfirm;
 }
 
@@ -57,4 +58,21 @@ describe('ConfirmInPlace', () => {
     expect(onConfirm).toHaveBeenCalledTimes(2);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete project' }));
   });
+
+  it.each([false, true])(
+    'leaves another control focused when the request settles (rejects: %s)',
+    async (rejects) => {
+      const response = Promise.withResolvers<void>();
+      renderButton(vi.fn().mockReturnValue(response.promise));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete project' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      const field = screen.getByRole('textbox', { name: 'Other field' });
+      field.focus();
+      await act(async () => {
+        if (rejects) response.reject(new Error('service unavailable'));
+        else response.resolve();
+      });
+      expect(document.activeElement).toBe(field);
+    },
+  );
 });

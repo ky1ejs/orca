@@ -332,6 +332,13 @@ test('bands, stage bars and option cards expose actions, stages and radio state'
   await expect(start).not.toBeChecked();
 });
 
+test('long option text stays inside the card at phone width', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${gallery}?long-option`);
+  await expect(page.getByRole('radio', { name: 'x'.repeat(300) }).first()).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
 test('file previews, menus and upload recovery are keyboard accessible', async ({ page }) => {
   await page.goto(gallery);
   const dark = page.getByRole('region', { name: 'Dark' });

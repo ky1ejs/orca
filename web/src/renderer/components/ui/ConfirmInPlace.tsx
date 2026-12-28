@@ -25,22 +25,22 @@ export function ConfirmInPlace({
   const [asking, setAsking] = useState(initiallyAsking);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const groupRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const interacted = useRef(false);
 
   useLayoutEffect(() => {
-    if (busy) return;
+    if (busy || !interacted.current) return;
     if (error) {
       confirmRef.current?.focus();
-    } else if (interacted.current) {
+    } else {
       (asking ? cancelRef : triggerRef).current?.focus();
     }
   }, [asking, busy, error]);
 
   async function confirm() {
-    interacted.current = true;
     setBusy(true);
     try {
       await onConfirm();
@@ -49,6 +49,8 @@ export function ConfirmInPlace({
     } catch {
       setError(true);
     } finally {
+      const active = document.activeElement;
+      interacted.current = active === document.body || Boolean(groupRef.current?.contains(active));
       setBusy(false);
     }
   }
@@ -78,6 +80,7 @@ export function ConfirmInPlace({
 
   return (
     <span
+      ref={groupRef}
       role="group"
       aria-label={question}
       className="inline-flex flex-wrap items-center gap-2"

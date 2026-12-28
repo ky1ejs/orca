@@ -29,7 +29,8 @@ const statuses = [
   { value: 'merged', label: 'Merged' },
 ];
 const stages = ['Writing', 'In review', 'Merged'] as const;
-const longDialog = new URLSearchParams(location.search).has('long-dialog');
+const params = new URLSearchParams(location.search);
+const longDialog = params.has('long-dialog');
 
 function ConfirmationExamples({ onDelete }: { onDelete: () => void }) {
   const [finishRemoval, setFinishRemoval] = useState<(() => void) | null>(null);
@@ -155,8 +156,10 @@ export function Examples({ theme }: { theme: string }) {
           <OptionCard
             name={group}
             value="pause"
-            title="Pause the review"
-            detail="Unavailable while a review is running"
+            title={params.has('long-option') ? 'x'.repeat(300) : 'Pause the review'}
+            detail={
+              params.has('long-option') ? 'y'.repeat(300) : 'Unavailable while a review is running'
+            }
             checked={false}
             disabled
             onChange={setOption}
