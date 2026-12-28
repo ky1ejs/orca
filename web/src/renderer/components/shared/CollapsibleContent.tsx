@@ -26,18 +26,13 @@ export function shouldCollapse(contentHeightPx: number, remPx: number, limitRem:
   return contentHeightPx > (limitRem + MIN_HIDDEN_REM) * remPx;
 }
 
-function collapsedHeightRem(): number {
-  return window.matchMedia(WIDE_QUERY).matches
-    ? COLLAPSED_HEIGHT_REM.wide
-    : COLLAPSED_HEIGHT_REM.narrow;
-}
-
 function remInPx(): number {
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
 interface CollapsibleContentProps {
   children: ReactNode;
+  collapseHeight?: { narrow: number; wide: number } | null;
   className?: string;
   /** Classes for the row that holds the Show more button, to line it up with the content. */
   toggleClassName?: string;
@@ -57,6 +52,7 @@ interface CollapsibleContentProps {
  */
 export function CollapsibleContent({
   children,
+  collapseHeight = COLLAPSED_HEIGHT_REM,
   className = '',
   toggleClassName = '',
   expanded: expandedProp,
@@ -82,9 +78,14 @@ export function CollapsibleContent({
   // narrower window, which can also change the limit).
   useLayoutEffect(() => {
     const content = contentRef.current;
-    if (!content) return;
+    if (!content || !collapseHeight) {
+      setLong(false);
+      return;
+    }
     const measure = () => {
-      const limit = collapsedHeightRem();
+      const limit = window.matchMedia(WIDE_QUERY).matches
+        ? collapseHeight.wide
+        : collapseHeight.narrow;
       setLimitRem(limit);
       setLong(shouldCollapse(content.offsetHeight, remInPx(), limit));
     };
@@ -93,7 +94,7 @@ export function CollapsibleContent({
     const observer = new ResizeObserver(measure);
     observer.observe(content);
     return () => observer.disconnect();
-  }, []);
+  }, [collapseHeight]);
 
   // Opened by focus: the browser scrolled the clipped frame, not the page,
   // to the focused element, so scroll the page to it now that it shows.

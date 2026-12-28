@@ -328,13 +328,13 @@ describe('TaskDetail', () => {
       expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
     });
 
-    it('says a task is blocked beside its status, at the top and in the sidebar', async () => {
+    it('shows the blocked tag beside the only status control', async () => {
       mockTask!.isBlocked = true;
       await importAndRender();
 
-      const [atTop, inSidebar] = screen.getAllByText('Blocked');
-      expect(atTop.previousElementSibling).toContainElement(screen.getByTestId('status-chip-hero'));
-      expect(inSidebar).toBeInTheDocument();
+      const tag = screen.getByText('Blocked', { exact: true });
+      expect(tag.previousElementSibling).toContainElement(screen.getByTestId('status-chip'));
+      expect(screen.getAllByRole('button', { name: 'Change status' })).toHaveLength(1);
     });
 
     it('says nothing about blocking on a task that can go ahead', async () => {
@@ -347,7 +347,9 @@ describe('TaskDetail', () => {
       async (name) => {
         await importAndRender();
         await userEvent.upload(
-          screen.getAllByLabelText('Attach files')[0],
+          screen
+            .getByRole('region', { name: 'Attachments' })
+            .parentElement!.querySelector<HTMLInputElement>('input[type=file]')!,
           new File(['abc'], name),
         );
         await userEvent.click(await screen.findByRole('button', { name: 'Upload to task' }));
@@ -535,6 +537,26 @@ describe('TaskDetail', () => {
       expect(mockUpdateTask).not.toHaveBeenCalled();
     });
 
+    it('keeps the new title available to retry after a permission failure', async () => {
+      mockUpdateTask.mockResolvedValueOnce({
+        error: { graphQLErrors: [{ message: 'Forbidden' }], message: '[GraphQL] Forbidden' },
+      });
+      await importAndRender();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Test Task' }));
+      const input = screen.getByRole('textbox', { name: 'Task title' });
+      fireEvent.change(input, { target: { value: 'Try again' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Forbidden');
+      expect(input).toHaveValue('Try again');
+      fireEvent.keyDown(input, { key: 'Enter' });
+
+      expect(await screen.findByRole('heading', { name: 'Test Task' })).toBeInTheDocument();
+      expect(mockUpdateTask).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('button', { name: 'Test Task' })).toHaveFocus();
+    });
+
     it('enters description edit mode on click', async () => {
       await importAndRender();
 
@@ -657,11 +679,13 @@ describe('TaskDetail', () => {
       });
     });
 
-    it('hides a decision that no longer blocks the task, and the section when none is left', async () => {
+    it('hides a decision that no longer blocks the task and keeps the heading', async () => {
       mockTask.blockingDecisions = [decision('1', DecisionStatus.Open, ['task-9'])];
       await importAndRender();
 
-      expect(screen.queryByTestId('task-decisions')).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Decisions' })).toBeInTheDocument();
+      expect(screen.getByTestId('task-decisions')).toHaveTextContent('No decisions.');
+      expect(screen.queryByText('Question 1')).not.toBeInTheDocument();
     });
   });
 

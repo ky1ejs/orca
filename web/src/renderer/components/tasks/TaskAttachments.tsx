@@ -311,7 +311,13 @@ export function MessageAttachments({ attachments }: { attachments: TaskAttachmen
  * other files, such as an app's log or a PDF, are listed apart and only
  * download.
  */
-export function TaskAttachments({ attachments }: { attachments: TaskAttachmentItem[] }) {
+export function TaskAttachments({
+  attachments,
+  showWhenEmpty,
+}: {
+  attachments: TaskAttachmentItem[];
+  showWhenEmpty?: boolean;
+}) {
   const headingId = useId();
   const imageAttachments = attachments.filter(isImage);
   const previews = imageAttachments.slice(0, MAX_PREVIEWS);
@@ -333,7 +339,7 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
     openerRef.current?.focus();
   }, []);
 
-  if (attachments.length === 0) return null;
+  if (attachments.length === 0 && !showWhenEmpty) return null;
 
   return (
     <section aria-labelledby={headingId}>

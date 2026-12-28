@@ -27,7 +27,14 @@ createRoot(document.getElementById('root')!).render(
     </section>
     <section data-testid="task">
       <TaskDetailDescription
-        description={longDescription}
+        description={[
+          longDescription,
+          ...Array.from(
+            { length: 30 },
+            () =>
+              'The checkout checks should cover both a saved address and a new address, with the same result in each case. The customer keeps the option to pay as a guest.',
+          ),
+        ].join('\n\n')}
         taskId="1"
         updateTask={async () => undefined}
       />

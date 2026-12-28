@@ -1,8 +1,9 @@
 import { useState, memo } from 'react';
 import { useClient } from 'urql';
-import { Plus, ListTree, LoaderCircle } from 'lucide-react';
-import { iconSize } from '../../tokens/icon-size.js';
+import { Plus } from 'lucide-react';
 import type { TaskQuery } from '../../graphql/__generated__/generated.js';
+import { Button } from '../ui/Button.js';
+import { Field } from '../ui/Field.js';
 import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskLinkRow } from './TaskLinkRow.js';
 import { useCreateTask, useUpdateTask } from '../../hooks/useGraphQL.js';
@@ -13,6 +14,11 @@ import { lookupTaskByDisplayId } from '../../utils/lookup-task.js';
 type SubTask = NonNullable<TaskQuery['task']>['subTasks'][number];
 
 type AddMode = 'new' | 'existing';
+
+const SUB_TASK_SOURCES = [
+  { value: 'new', label: 'New task' },
+  { value: 'existing', label: 'Existing task' },
+];
 
 interface TaskSubTaskListProps {
   subTasks: SubTask[];
@@ -114,14 +120,9 @@ export const TaskSubTaskList = memo(function TaskSubTaskList({
         count={subTasks.length}
         action={
           !showForm && (
-            <button
-              type="button"
-              onClick={openForm}
-              className="inline-flex items-center gap-1 text-fg-muted hover:text-fg text-label-md px-2 py-1 rounded-md hover:bg-surface-hover transition-colors"
-            >
-              <Plus className={iconSize.xs} />
+            <Button size="sm" variant="quiet" icon={<Plus />} onClick={openForm}>
               Add sub-task
-            </button>
+            </Button>
           )
         }
       />
@@ -160,56 +161,53 @@ export const TaskSubTaskList = memo(function TaskSubTaskList({
         </>
       )}
       {showForm ? (
-        <div className="mt-3 flex items-center gap-2">
-          <ListTree className={`${iconSize.sm} text-fg-faint flex-shrink-0`} />
-          <select
-            value={mode}
-            onChange={(e) => setMode(e.target.value as AddMode)}
-            aria-label="Sub-task source"
-            className="px-2 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm focus:outline-none focus:border-accent"
-          >
-            <option value="new">New task</option>
-            <option value="existing">Existing task</option>
-          </select>
-          <input
-            type="text"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleAdd();
-              if (e.key === 'Escape') handleCancel();
-            }}
-            placeholder={mode === 'new' ? 'Sub-task title' : 'WORKSPACE-123'}
-            aria-label={mode === 'new' ? 'Sub-task title' : 'Existing task ID'}
-            className="flex-1 px-3 py-1.5 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm placeholder-fg-faint focus:outline-none focus:border-accent"
-            autoFocus
-          />
-          <button
-            onClick={handleAdd}
-            disabled={saving || !value.trim()}
-            className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 inline-flex items-center gap-1"
-          >
-            {saving && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
-            Add
-          </button>
-          <button
-            onClick={handleCancel}
-            className="px-3 py-1.5 bg-surface-hover hover:bg-surface-overlay text-fg text-label-md rounded-md transition-colors"
-          >
-            {mode === 'new' && subTasks.length > 0 ? 'Done' : 'Cancel'}
-          </button>
-        </div>
-      ) : subTasks.length === 0 ? (
-        <button
-          type="button"
-          onClick={openForm}
-          className="w-full mt-1 px-4 py-3 border border-dashed border-edge-subtle rounded-md text-fg-faint hover:text-fg-muted hover:border-edge text-label-md transition-colors inline-flex items-center justify-center gap-1.5"
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleAdd();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') handleCancel();
+          }}
         >
-          <Plus className={iconSize.xs} />
-          Add Sub-task
-        </button>
-      ) : null}
-      {error && <p className="text-error text-label-sm mt-2">{error}</p>}
+          <Field
+            label="Sub-task source"
+            type="select"
+            options={SUB_TASK_SOURCES}
+            value={mode}
+            onChange={(value) => setMode(value as AddMode)}
+          />
+          <Field
+            label={mode === 'new' ? 'Sub-task title' : 'Existing task ID'}
+            value={value}
+            onChange={setValue}
+            placeholder={mode === 'new' ? 'Sub-task title' : 'WORKSPACE-123'}
+            inputProps={{ autoFocus: true }}
+          />
+          <div className="flex gap-2">
+            <Button
+              type="submit"
+              size="sm"
+              busy={saving}
+              busyLabel="Adding…"
+              disabled={!value.trim()}
+            >
+              Add
+            </Button>
+            <Button size="sm" variant="quiet" onClick={handleCancel}>
+              {mode === 'new' && subTasks.length > 0 ? 'Done' : 'Cancel'}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        subTasks.length === 0 && <p className="text-body-sm text-fg-muted">No sub-tasks.</p>
+      )}
+      {error && (
+        <p role="alert" className="text-error text-label-sm mt-2">
+          {error}
+        </p>
+      )}
     </section>
   );
 });

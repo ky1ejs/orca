@@ -64,11 +64,21 @@ function lookupReturns(task: { id: string; parentId: string | null } | null) {
 }
 
 beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   mockCreateTask.mockResolvedValue({});
   mockUpdateTask.mockResolvedValue({});
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('TaskSubTaskList', () => {
   it('lists sub-tasks with how many are closed', () => {
@@ -98,7 +108,7 @@ describe('TaskSubTaskList', () => {
   it('creates a new sub-task in the parent project', async () => {
     const onMutate = renderList([]);
 
-    fireEvent.click(screen.getByText('Add Sub-task'));
+    fireEvent.click(screen.getByText('Add sub-task'));
     fireEvent.change(screen.getByLabelText('Sub-task title'), {
       target: { value: 'Write tests' },
     });
@@ -119,10 +129,9 @@ describe('TaskSubTaskList', () => {
     lookupReturns({ id: 'other', parentId: null });
     const onMutate = renderList([]);
 
-    fireEvent.click(screen.getByText('Add Sub-task'));
-    fireEvent.change(screen.getByLabelText('Sub-task source'), {
-      target: { value: 'existing' },
-    });
+    fireEvent.click(screen.getByText('Add sub-task'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sub-task source' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Existing task' }));
     fireEvent.change(screen.getByLabelText('Existing task ID'), {
       target: { value: 'tst-9' },
     });
@@ -140,10 +149,9 @@ describe('TaskSubTaskList', () => {
     lookupReturns(null);
     renderList([]);
 
-    fireEvent.click(screen.getByText('Add Sub-task'));
-    fireEvent.change(screen.getByLabelText('Sub-task source'), {
-      target: { value: 'existing' },
-    });
+    fireEvent.click(screen.getByText('Add sub-task'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sub-task source' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Existing task' }));
     fireEvent.change(screen.getByLabelText('Existing task ID'), {
       target: { value: 'TST-404' },
     });
@@ -165,10 +173,9 @@ describe('TaskSubTaskList', () => {
     });
     renderList([]);
 
-    fireEvent.click(screen.getByText('Add Sub-task'));
-    fireEvent.change(screen.getByLabelText('Sub-task source'), {
-      target: { value: 'existing' },
-    });
+    fireEvent.click(screen.getByText('Add sub-task'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sub-task source' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Existing task' }));
     fireEvent.change(screen.getByLabelText('Existing task ID'), {
       target: { value: 'TST-1' },
     });

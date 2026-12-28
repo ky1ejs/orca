@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import userEvent from '@testing-library/user-event';
 import { PullRequestStatus, ReviewStatus } from '../../graphql/__generated__/generated.js';
 
 const mockLinkPullRequest = vi.fn().mockResolvedValue({ data: { linkPullRequest: {} } });
@@ -53,11 +54,16 @@ describe('PullRequestList', () => {
     expect(screen.getByText('Fix the thing')).toBeInTheDocument();
     expect(screen.getByText('acme/repo')).toBeInTheDocument();
     expect(screen.getByText('octocat')).toBeInTheDocument();
+    expect(screen.getByText('fix/the-thing')).toBeInTheDocument();
+    expect(screen.getByText('Open')).toBeInTheDocument();
+    expect(screen.getByText('Review: Awaiting review')).toBeInTheDocument();
+    expect(screen.getByText('CI: No checks')).toBeInTheDocument();
   });
 
-  it('renders the "Link Pull Request" empty-state button when no PRs', async () => {
+  it('keeps the pull request heading and link action when the list is empty', async () => {
     await importAndRender([]);
-    expect(screen.getByText('Link Pull Request')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pull Requests' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Link PR' })).toBeInTheDocument();
   });
 
   it('shows inline form when "Link PR" header action is clicked', async () => {
@@ -100,7 +106,7 @@ describe('PullRequestList', () => {
     fireEvent.change(input, {
       target: { value: 'https://github.com/test/repo/pull/1' },
     });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    await userEvent.type(input, '{Enter}');
 
     await waitFor(() => {
       expect(mockLinkPullRequest).toHaveBeenCalledWith({

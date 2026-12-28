@@ -120,6 +120,7 @@ function EventIcon({ action }: { action: AuditAction }) {
 
 interface ActivityTimelineProps {
   edges: ActivityEdge[];
+  showHeading?: boolean;
   hasNextPage: boolean;
   loading: boolean;
   onLoadMore: () => void;
@@ -127,6 +128,7 @@ interface ActivityTimelineProps {
 
 export function ActivityTimeline({
   edges,
+  showHeading = true,
   hasNextPage,
   loading,
   onLoadMore,
@@ -134,7 +136,7 @@ export function ActivityTimeline({
   if (!loading && edges.length === 0) {
     return (
       <section>
-        <SectionHeading title="Activity" />
+        {showHeading && <SectionHeading title="Activity" />}
         <p className="text-fg-faint text-body-sm italic">No activity recorded yet</p>
       </section>
     );
@@ -142,7 +144,7 @@ export function ActivityTimeline({
 
   return (
     <section>
-      <SectionHeading title="Activity" />
+      {showHeading && <SectionHeading title="Activity" />}
       {loading && edges.length === 0 ? (
         <div className="space-y-3">
           <Skeleton className="h-4 w-64" />

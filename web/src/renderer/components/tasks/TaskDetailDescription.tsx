@@ -12,6 +12,9 @@ interface TaskDetailDescriptionProps {
   updateTask: (id: string, input: UpdateTaskInput) => Promise<unknown>;
 }
 
+const TASK_COLLAPSE_HEIGHT = { narrow: 24, wide: 32 };
+const TASK_COLLAPSE_WORDS = 900;
+
 const KBD_CLASS =
   'inline-flex items-center font-mono text-code-sm bg-surface-inset border border-edge-subtle text-fg-muted px-1 py-px rounded-sm leading-none';
 
@@ -115,6 +118,7 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
   }
 
   const isEmpty = !description;
+  const longDescription = (description?.match(/\S+/g)?.length ?? 0) > TASK_COLLAPSE_WORDS;
 
   // The frame holds the Show more button outside the clickable area, so
   // pressing it doesn't open the editor. The border lights up only when the
@@ -127,6 +131,7 @@ export const TaskDetailDescription = memo(function TaskDetailDescription({
       }`}
     >
       <CollapsibleContent
+        collapseHeight={longDescription ? TASK_COLLAPSE_HEIGHT : null}
         expanded={expandedTaskId === taskId}
         onExpandedChange={(open) => setExpandedTaskId(open ? taskId : null)}
         toggleClassName="px-5 pb-3"

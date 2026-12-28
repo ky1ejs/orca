@@ -13,7 +13,7 @@ type BlockingDecision = Pick<
   'id' | 'displayId' | 'question' | 'title' | 'status' | 'decider'
 >;
 
-/** The decisions a task waits on. Shows nothing when there are none. */
+/** The decisions a task waits on. The task page keeps the section heading when there are none. */
 export const TaskDecisionList = memo(function TaskDecisionList({
   decisions,
   taskId,
@@ -39,12 +39,13 @@ export function BlockingDecisionList({
   target: 'task' | 'project';
 }) {
   const { navigate } = useNavigation();
-  if (decisions.length === 0) return null;
+  if (decisions.length === 0 && target === 'project') return null;
   const open = decisions.filter((decision) => decision.status === DecisionStatus.Open).length;
 
   return (
     <section aria-labelledby={`${target}-decisions-heading`} data-testid={`${target}-decisions`}>
       <SectionHeading id={`${target}-decisions-heading`} title="Decisions" count={open} />
+      {decisions.length === 0 && <p className="text-body-sm text-fg-muted">No decisions.</p>}
       <div className="space-y-1.5">
         {decisions.map((decision) => (
           <button
@@ -53,21 +54,19 @@ export function BlockingDecisionList({
             onClick={() =>
               navigate({ view: 'decision', id: decision.id, displayId: decision.displayId })
             }
-            className={`group w-full text-left flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md transition-colors hover:bg-surface-hover/40 hover:border-edge ${target === 'project' ? 'max-md:flex-wrap' : ''}`}
+            className={`group w-full text-left flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md transition-colors hover:bg-surface-hover/40 hover:border-edge ${target === 'project' ? 'max-md:flex-wrap' : 'flex-wrap'}`}
           >
             <span className="text-fg-muted font-mono text-code flex-shrink-0">
               {decision.displayId}
             </span>
             <span
-              className={`text-fg text-body-sm truncate ${target === 'project' ? 'max-md:order-last max-md:basis-full max-md:whitespace-normal max-md:break-words' : ''}`}
+              className={`text-fg text-body-sm truncate ${target === 'project' ? 'max-md:order-last max-md:basis-full max-md:whitespace-normal max-md:break-words' : 'order-last basis-full whitespace-normal [overflow-wrap:anywhere]'}`}
             >
               {decision.title ?? decision.question}
             </span>
             <div className="flex-1" />
             {decision.status === DecisionStatus.Open && (
-              <span
-                className={`text-label-sm text-fg-faint ${target === 'project' ? 'min-w-0 max-w-[45%] truncate' : 'flex-shrink-0'}`}
-              >
+              <span className="min-w-0 max-w-[45%] truncate text-label-sm text-fg-faint">
                 {decision.decider.name} decides
               </span>
             )}
