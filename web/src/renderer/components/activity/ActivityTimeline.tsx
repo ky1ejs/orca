@@ -159,7 +159,7 @@ export function ActivityTimeline({
                   <EventIcon action={edge.node.action} />
                 </div>
                 <div className="min-w-0 flex-1 pb-1">
-                  <p className="text-body-sm text-fg">
+                  <p className="text-body-sm text-fg break-words">
                     <span
                       className={
                         edge.node.actorType === AuditActorType.System
