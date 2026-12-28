@@ -20,7 +20,7 @@ const reopenedAt = '2026-12-27T10:01:00.000Z';
 
 type RequestVariables = Partial<HomeOverviewQueryVariables> & {
   id?: string;
-  input?: AnswerDecisionInput & { quickAnswer?: boolean };
+  input?: AnswerDecisionInput;
   undo?: UndoDecisionInput;
   visitToken?: string;
 };

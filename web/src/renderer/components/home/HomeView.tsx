@@ -8,6 +8,10 @@ import {
   type HomeDecisionRowFragment,
   type HomeOverviewQuery,
 } from '../../graphql/__generated__/generated.js';
+import {
+  decisionRequiresOpening,
+  quickAnswerRequiresReview,
+} from '../../graphql/decision-cache.js';
 import { useAnswerDecision } from '../../hooks/useGraphQL.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
@@ -23,7 +27,6 @@ const EVERYWHERE = 'all';
 const PAGE_SIZE = 5;
 const MAX_ROWS = 100;
 const REFRESH_MS = 15_000;
-const REVIEW_THRESHOLD = 5;
 
 type Overview = HomeOverviewQuery['home'];
 type Completion = Overview['sinceLastVisit']['items'][number];
@@ -336,7 +339,8 @@ function DecisionRow({
       active.current = false;
     };
   }, []);
-  const requiresReview = blockedTaskCount >= REVIEW_THRESHOLD || review;
+  const highImpact = decisionRequiresOpening(blockedTaskCount);
+  const requiresReview = highImpact || review;
   const target = { view: 'decision', id: decision.id, displayId: decision.displayId } as const;
   const recommendation = decision.options.find(({ key }) => key === decision.recommendedOption);
   const done = compact;
@@ -350,7 +354,7 @@ function DecisionRow({
   async function answer() {
     if (fetching || requiresReview || !quickLabel) return;
     setError('');
-    const input: AnswerDecisionInput & { quickAnswer: true } = {
+    const input: AnswerDecisionInput = {
       quickAnswer: true,
       ifUpdatedAt: decision.updatedAt,
       ...(done ? { answer: 'Done' } : { chosenOption: recommendation?.key }),
@@ -361,12 +365,12 @@ function DecisionRow({
       if (result.error) {
         if (!active.current) return;
         if (
+          quickAnswerRequiresReview(result.error) ||
           result.error.graphQLErrors.some(
-            ({ extensions, message }) =>
-              extensions?.code === 'DECISION_REVIEW_REQUIRED' ||
-              (message.includes('quickAnswer') &&
-                message.includes('AnswerDecisionInput') &&
-                /not defined|unknown field/i.test(message)),
+            ({ message }) =>
+              message.includes('quickAnswer') &&
+              message.includes('AnswerDecisionInput') &&
+              /not defined|unknown field/i.test(message),
           )
         ) {
           setReview(true);
@@ -460,7 +464,7 @@ function DecisionRow({
     >
       <div className={`text-center ${featured ? 'max-md:text-left' : ''}`}>
         <span
-          className={`block tabular-nums ${blockedTaskCount >= REVIEW_THRESHOLD ? 'text-heading-xl font-bold text-permission' : 'text-heading-md font-semibold text-fg-secondary'}`}
+          className={`block tabular-nums ${highImpact ? 'text-heading-xl font-bold text-permission' : 'text-heading-md font-semibold text-fg-secondary'}`}
         >
           {blockedTaskCount}
         </span>
