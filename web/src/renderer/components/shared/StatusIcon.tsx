@@ -34,7 +34,7 @@ export function StatusIcon({ status, className = iconSize.sm }: StatusIconProps)
     case TaskStatus.InReview:
       return (
         <svg
-          className={`${className} text-warning`}
+          className={`${className} text-info`}
           viewBox="0 0 16 16"
           fill="none"
           aria-label="Status: In Review"

@@ -173,6 +173,38 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('tab', { name: 'Graph' })).toHaveAttribute('aria-selected', 'true');
     expect(missing).toEqual([]);
   });
+
+  test(`task properties are editable fields on desktop and phone in ${theme}`, async ({ page }) => {
+    const missing = await open(page, () => {}, 1440, theme);
+    const fields = [
+      page.getByRole('button', { name: 'Change status' }),
+      page.getByRole('button', { name: 'Change priority' }),
+      page.getByRole('button', { name: 'Change project' }),
+      page.getByTestId('assignee-select'),
+      page.getByRole('button', { name: 'Labels' }),
+    ];
+    for (const field of fields) {
+      const box = await field.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(40);
+      await expect(field).toHaveCSS('border-style', 'solid');
+    }
+
+    const status = fields[0]!;
+    await status.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+
+    const labels = fields[4]!;
+    await expect(labels).toContainText('bug');
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const field of fields) {
+      await expect(field).toBeVisible();
+      expect((await field.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(missing).toEqual([]);
+  });
 }
 
 test('shows a description near 900 words in full', async ({ page }) => {

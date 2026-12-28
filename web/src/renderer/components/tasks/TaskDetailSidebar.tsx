@@ -3,7 +3,6 @@ import { Trash, FolderOpen, GitBranch, Code, Pencil } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import { TaskStatus, TaskPriority } from '../../graphql/__generated__/generated.js';
 import type { UpdateTaskInput } from '../../graphql/__generated__/generated.js';
-import { LabelBadge } from '../labels/LabelBadge.js';
 import { LabelPicker } from '../labels/LabelPicker.js';
 import { useWorktree } from '../../hooks/useWorktree.js';
 import { useHasVscode } from '../../hooks/useHasVscode.js';
@@ -76,8 +75,10 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
         <SectionHeading title="Properties" />
         <div className="space-y-1.5">
           <PropertyRow label="Status">
-            <StatusChip status={task.status} onChange={handleStatusChange} />
-            {task.isBlocked && <BlockedTag className="text-label-sm" />}
+            <div className="flex min-w-0 items-center gap-2">
+              <StatusChip status={task.status} onChange={handleStatusChange} />
+              {task.isBlocked && <BlockedTag className="shrink-0 text-label-sm" />}
+            </div>
           </PropertyRow>
           <PropertyRow label="Priority">
             <PriorityChip
@@ -101,30 +102,12 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
             />
           </PropertyRow>
           <PropertyRow label="Labels">
-            <div className="flex items-center gap-1 flex-wrap">
-              {task.labels.map((label) => (
-                <LabelBadge
-                  key={label.id}
-                  name={label.name}
-                  color={label.color}
-                  onRemove={() =>
-                    updateTask(task.id, {
-                      labelIds: task.labels.filter((l) => l.id !== label.id).map((l) => l.id),
-                    })
-                  }
-                />
-              ))}
-              {currentWorkspaceId && (
-                <LabelPicker
-                  workspaceId={currentWorkspaceId}
-                  selectedLabelIds={task.labels.map((l) => l.id)}
-                  onChange={(labelIds) => updateTask(task.id, { labelIds })}
-                />
-              )}
-              {task.labels.length === 0 && !currentWorkspaceId && (
-                <span className="text-fg-faint text-label-sm italic">No labels</span>
-              )}
-            </div>
+            <LabelPicker
+              workspaceId={currentWorkspaceId}
+              selectedLabelIds={task.labels.map((l) => l.id)}
+              selectedLabels={task.labels}
+              onChange={(labelIds) => updateTask(task.id, { labelIds })}
+            />
           </PropertyRow>
         </div>
       </section>
