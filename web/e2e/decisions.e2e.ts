@@ -138,6 +138,22 @@ test('finishing an answer keeps a different decision that the decider opened in 
   );
 });
 
+test('finishing a delayed answer advances past a decision skipped in the meantime', async ({
+  page,
+}) => {
+  await page.goto(`${PAGE}?slowAnswer#/orca/decisions`);
+  const detail = page.getByTestId('decision-detail');
+  await detail.getByRole('button', { name: 'Answer and open next' }).click();
+  await page.getByRole('button', { name: /Ship the beta to TestFlight/ }).click();
+  await detail.getByRole('button', { name: 'Come back to this' }).click();
+  await page.getByRole('button', { name: /Which sync engine/ }).click();
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-test-answer')));
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(
+    'What should we call the tracker?',
+  );
+});
+
 test('a live rank change keeps the active decision and its draft', async ({ page }) => {
   await page.goto(`${PAGE}#/orca/decisions`);
   const detail = page.getByTestId('decision-detail');

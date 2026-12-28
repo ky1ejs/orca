@@ -63,9 +63,11 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
   const ref = decisionRef ?? current?.decision.displayId;
   const activeId = current?.decision.id ?? ref;
   const activeRef = useRef(activeId);
+  const readyRef = useRef(ready);
   useLayoutEffect(() => {
     activeRef.current = activeId;
-  }, [activeId]);
+    readyRef.current = ready;
+  }, [activeId, ready]);
   const refetch = () => refresh({ requestPolicy: 'network-only' });
 
   function select(item: QueueItem | undefined) {
@@ -77,6 +79,7 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
   }
 
   function next(after: string) {
+    const ready = readyRef.current;
     const index = ready.findIndex(({ decision }) => decision.id === after);
     select(
       index === -1
