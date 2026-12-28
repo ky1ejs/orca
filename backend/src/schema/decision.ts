@@ -2,6 +2,7 @@ import { staged } from '../attachments/signed.js';
 import { onlyImages, withKind } from './task-attachment.js';
 
 import { GraphQLError } from 'graphql';
+import { streamDecisions, type DecisionStreamEvent } from '../change-feed/decision-stream.js';
 import type {
   Decision,
   DecisionAnswer,
@@ -805,7 +806,12 @@ export const decisionResolvers = {
       },
       resolve: (payload: Decision) => payload,
     },
-  } satisfies Pick<SubscriptionResolvers, 'decisionChanged'>,
+    myDecisionChanged: {
+      subscribe: (_parent: unknown, _args: Record<string, never>, context) =>
+        streamDecisions(context.prisma, context.userId),
+      resolve: (payload: DecisionStreamEvent) => payload,
+    },
+  } satisfies Pick<SubscriptionResolvers, 'decisionChanged' | 'myDecisionChanged'>,
   Decision: {
     images: async (parent, _, context) => onlyImages(await currentAnswerFiles(parent, context)),
     attachments: async (parent, _, context) =>

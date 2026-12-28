@@ -874,6 +874,13 @@ type Subscription {
   "The ID of a task that was deleted, so clients can drop it."
   taskDeleted(workspaceId: ID!): ID!
   decisionChanged(workspaceId: ID!): Decision!
+  "Changes to a decision in any workspace the signed-in user currently belongs to."
+  myDecisionChanged: MyDecisionChange!
+}
+
+type MyDecisionChange {
+  "The changed decision. Null marks that the subscription is ready to receive changes."
+  decision: Decision
 }
 
 "Whether a decision still waits on its decider."

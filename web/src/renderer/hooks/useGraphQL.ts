@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useSubscription, useClient } from 'urql';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { DECISION_STREAM_READY } from '../graphql/client.js';
 import {
   MeDocument,
   AttachTaskImagesDocument,
@@ -62,7 +63,7 @@ import {
   CancelDecisionDocument,
   ReopenDecisionDocument,
   AcknowledgeDecisionDocument,
-  DecisionChangedDocument,
+  MyDecisionChangedDocument,
   DecisionStatus,
   TaskCommentsDocument,
   ProjectCommentsDocument,
@@ -203,14 +204,8 @@ export function useLabels(workspaceId: string) {
 }
 
 /**
- * Open decisions the signed-in user is the decider for, in every workspace.
- * Each call checks the server, since a decision in another workspace sends
- * this app no event.
- */
-/**
- * The open decisions waiting on you in every workspace (the server's 200 newest).
- * Live updates cover only the open workspace, so this refetches when the
- * window regains focus to pick up decisions filed elsewhere.
+ * Open decisions waiting on the signed-in user, across workspaces. Decision
+ * events update the cache, and returning to the window refetches as a fallback.
  */
 export function useMyOpenDecisions() {
   const [result, reexecute] = useQuery({
@@ -218,11 +213,41 @@ export function useMyOpenDecisions() {
     variables: { status: DecisionStatus.Open },
     requestPolicy: 'cache-and-network',
   });
-  useEffect(() => {
+  const [readiness, setReadiness] = useState(0);
+  const catchUp = useRef({ generation: 0, retryDelay: 0 });
+  useLayoutEffect(() => {
     const refetch = () => reexecute({ requestPolicy: 'network-only' });
+    const markReady = () => setReadiness((previous) => previous + 1);
     window.addEventListener('focus', refetch);
-    return () => window.removeEventListener('focus', refetch);
+    window.addEventListener(DECISION_STREAM_READY, markReady);
+    return () => {
+      window.removeEventListener('focus', refetch);
+      window.removeEventListener(DECISION_STREAM_READY, markReady);
+    };
   }, [reexecute]);
+  useEffect(() => {
+    // urql deduplicates an in-flight query. Let that response finish, then make
+    // a new request even if readiness arrived before the cache had any data.
+    if (result.fetching || result.stale) return;
+    const attempt = catchUp.current;
+    if (attempt.generation !== readiness) {
+      catchUp.current = { generation: readiness, retryDelay: 250 };
+      reexecute({ requestPolicy: 'network-only' });
+      return;
+    }
+    if (attempt.retryDelay === 0) return;
+
+    const status = result.error?.response?.status ?? 0;
+    const retryableStatus = status >= 500 || status === 408 || status === 429;
+    if (retryableStatus || (status < 400 && result.error?.networkError)) {
+      const retry = window.setTimeout(() => {
+        attempt.retryDelay = Math.min(attempt.retryDelay * 2, 30_000);
+        reexecute({ requestPolicy: 'network-only' });
+      }, attempt.retryDelay);
+      return () => window.clearTimeout(retry);
+    }
+    attempt.retryDelay = 0;
+  }, [readiness, result.fetching, result.stale, result.error, reexecute]);
   return { ...result, refetch: reexecute };
 }
 
@@ -681,10 +706,6 @@ export function useTaskSubscription(workspaceId: string) {
   });
 }
 
-export function useDecisionSubscription(workspaceId: string) {
-  useSubscription({
-    query: DecisionChangedDocument,
-    variables: { workspaceId },
-    pause: !workspaceId,
-  });
+export function useDecisionSubscription() {
+  useSubscription({ query: MyDecisionChangedDocument });
 }

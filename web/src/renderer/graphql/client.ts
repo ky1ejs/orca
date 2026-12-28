@@ -11,6 +11,8 @@ import {
 import { decisionKeys, invalidateForDecision } from './decision-cache.js';
 import { addCommentToCache, invalidateComments } from './comment-cache.js';
 
+export const DECISION_STREAM_READY = 'orca:decision-stream-ready';
+
 type DecisionResult = Parameters<typeof invalidateForDecision>[1];
 
 function invalidateAllWorkspaceQueries(cache: Cache) {
@@ -314,6 +316,23 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
               const decision = result.decisionChanged as (DecisionResult & { id: string }) | null;
               invalidateForDecision(cache, decision ?? undefined);
               if (decision) invalidateComments(cache, { __typename: 'Decision', id: decision.id });
+            },
+            myDecisionChanged(result, _args, cache) {
+              const event = result.myDecisionChanged as {
+                decision: (NonNullable<DecisionResult> & { id: string }) | null;
+              } | null;
+              if (!event) return;
+              // An uncached or failed initial query cannot be refreshed by invalidation.
+              const refreshAfterQuery =
+                !event.decision ||
+                !cache.inspectFields('Query').some((field) => field.fieldName === 'myDecisions');
+              if (event.decision) {
+                invalidateForDecision(cache, event.decision);
+                invalidateComments(cache, { __typename: 'Decision', id: event.decision.id });
+              }
+              if (refreshAfterQuery && typeof window !== 'undefined') {
+                window.dispatchEvent(new Event(DECISION_STREAM_READY));
+              }
             },
             projectChanged(_result, _args, cache) {
               const project = _result.projectChanged as
