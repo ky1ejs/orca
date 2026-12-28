@@ -146,11 +146,17 @@ for (const theme of ['light', 'dark'] as const) {
       'Project Directory',
       'Activity',
     ];
-    const offsets = await Promise.all(
-      sections.map(async (name) => (await heading(name).boundingBox())!.y),
-    );
-    expect(offsets).toEqual(offsets.slice().sort((a, b) => a - b));
-    expect(new Set(offsets).size).toBe(sections.length);
+    // The media-query change moves sections between React parents. Wait for
+    // all headings to have boxes in the mobile layout before reading their order.
+    await expect
+      .poll(async () => {
+        const boxes = await Promise.all(sections.map((name) => heading(name).boundingBox()));
+        return boxes.every((box, index) => {
+          const previous = boxes[index - 1];
+          return box !== null && (index === 0 || (previous !== null && box.y > previous.y));
+        });
+      })
+      .toBe(true);
     expect(
       await page.evaluate(() => {
         const html = document.documentElement;
