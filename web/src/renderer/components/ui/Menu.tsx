@@ -10,6 +10,7 @@ type TriggerProps = {
   'aria-expanded': boolean;
   'aria-haspopup': 'menu' | 'listbox';
   'aria-controls'?: string;
+  disabled?: boolean;
 };
 
 type MenuProps = {
@@ -17,13 +18,15 @@ type MenuProps = {
   trigger: (props: TriggerProps) => ReactNode;
   onSelect: (value: string) => void;
   className?: string;
+  disabled?: boolean;
 } & (
   | { kind?: 'menu'; items: readonly ActionItem[]; value?: never }
   | { kind: 'listbox'; items: readonly Item[]; value: string }
 );
 
-export function Menu({ label, trigger, onSelect, className = '', ...props }: MenuProps) {
+export function Menu({ label, trigger, onSelect, className = '', disabled, ...props }: MenuProps) {
   const [open, setOpen] = useState(false);
+  if (disabled && open) setOpen(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -76,6 +79,7 @@ export function Menu({ label, trigger, onSelect, className = '', ...props }: Men
   }, [open]);
 
   function show(last = false) {
+    if (disabled) return;
     const current =
       props.kind === 'listbox' ? items.findIndex((item) => item.value === props.value) : -1;
     initialIndex.current = last ? items.length - 1 : Math.max(current, 0);
@@ -84,7 +88,7 @@ export function Menu({ label, trigger, onSelect, className = '', ...props }: Men
 
   function close() {
     setOpen(false);
-    triggerRef.current?.focus({ preventScroll: true });
+    triggerRef.current?.focus();
   }
 
   function onPopupKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -142,6 +146,7 @@ export function Menu({ label, trigger, onSelect, className = '', ...props }: Men
     >
       {trigger({
         ref: triggerRef,
+        disabled,
         'aria-haspopup': role,
         'aria-expanded': open,
         'aria-controls': open ? id : undefined,

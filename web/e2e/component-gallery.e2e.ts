@@ -188,6 +188,21 @@ test('menus work without Array.toSorted and keep initial keyboard focus in view'
   await expect(firstItem).toBeInViewport({ ratio: 1 });
 });
 
+test('Escape reveals the select trigger after scrolling through options', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 500 });
+  await page.goto(`${gallery}?long-select`);
+  const select = page
+    .getByRole('region', { name: 'Dark' })
+    .getByRole('button', { name: 'Assignee' });
+  await select.press('ArrowDown');
+  await page.keyboard.press('End');
+  await expect(page.getByRole('option', { name: 'Person 38' })).toBeFocused();
+  await expect(select).not.toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(select).toBeFocused();
+  await expect(select).toBeInViewport({ ratio: 1 });
+});
+
 test('fields support editing, selection, disabled, saving and error feedback', async ({ page }) => {
   await page.goto(gallery);
   const dark = page.getByRole('region', { name: 'Dark' });
@@ -205,6 +220,7 @@ test('fields support editing, selection, disabled, saving and error feedback', a
   await expect(date).not.toHaveValue('');
   const select = dark.getByRole('button', { name: 'Assignee' });
   await expect(select).toHaveText('Nobody');
+  await expect(select).toHaveAccessibleDescription('Nobody');
   await select.press('Space');
   const list = dark.getByRole('listbox', { name: 'Assignee' });
   await expect(list.getByRole('option', { name: 'Nobody' })).toHaveAttribute(
@@ -214,6 +230,7 @@ test('fields support editing, selection, disabled, saving and error feedback', a
   await page.keyboard.press('r');
   await page.keyboard.press('Enter');
   await expect(select).toHaveText('Robin');
+  await expect(select).toHaveAccessibleDescription('Robin');
   await select.press('ArrowDown');
   await expect(list.getByRole('option', { name: 'Robin' })).toHaveAttribute(
     'aria-selected',

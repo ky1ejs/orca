@@ -12,6 +12,14 @@ const assignees = [
   { value: 'sam', label: 'Sam' },
   { value: 'robin', label: 'Robin' },
 ];
+if (new URLSearchParams(location.search).has('long-select')) {
+  assignees.push(
+    ...Array.from({ length: 38 }, (_, index) => ({
+      value: `person-${index}`,
+      label: `Person ${index + 1}`,
+    })),
+  );
+}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (

@@ -54,16 +54,20 @@ export function Field({
           label={label}
           value={value}
           items={props.options}
+          disabled={controlProps.disabled}
           onSelect={onChange}
           className="w-full"
           trigger={(triggerProps) => (
             <button
               {...triggerProps}
               {...controlProps}
+              aria-describedby={[`${id}-value`, controlProps['aria-describedby']]
+                .filter(Boolean)
+                .join(' ')}
               type="button"
               className={`${controlClass} flex items-center justify-between gap-2 text-left aria-expanded:bg-surface-inset ${value ? 'text-fg' : 'text-fg-muted'}`}
             >
-              <span className="truncate">
+              <span id={`${id}-value`} className="truncate">
                 {props.options.find((option) => option.value === value)?.label ??
                   (value || placeholder || 'Select…')}
               </span>
