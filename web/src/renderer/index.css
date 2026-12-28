@@ -54,6 +54,32 @@ html {
   }
 }
 
+/* Fixed phone actions reserve their space in the document and its focus
+ * scroll padding. The safe area belongs to the lowest bar only. */
+html:has(.phone-tabs) {
+  --phone-tabs-height: calc(4rem + 1px + env(safe-area-inset-bottom));
+  --page-footer-height: var(--phone-tabs-height);
+}
+
+html:has(.phone-main .decision-submit) {
+  --page-footer-height: calc(var(--phone-tabs-height) + 4rem + 1px);
+}
+
+.phone-main {
+  padding-bottom: var(--page-footer-height);
+}
+
+.phone-main .decision-submit {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--phone-tabs-height);
+  z-index: var(--z-index-sticky);
+  padding: 0.5rem max(1.25rem, env(safe-area-inset-right)) 0.5rem
+    max(1.25rem, env(safe-area-inset-left));
+  border-top: 1px solid var(--edge-subtle);
+  background: var(--surface-raised);
+}
+
 /* Keep the page still behind both native Fathom dialogs and overlays. */
 html:has(.fathom-dialog[open], .z-modal-backdrop) {
   overflow: hidden;

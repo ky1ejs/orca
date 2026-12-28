@@ -1,4 +1,4 @@
-import type { CDPSession, Page } from '@playwright/test';
+import type { CDPSession, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.js';
 import { PHONE_BACKEND_ORIGIN, PHONE_ORIGIN } from './origin.js';
 import { saveRecording, useFakeBackend } from './phone/fake-backend.js';
@@ -82,7 +82,7 @@ async function expectNoSidewaysScroll(page: Page) {
 
 /** The pages with fixed addresses, and text that shows once each has loaded. */
 const PAGES = [
-  ['home', '/acme', 'Relaunch the website'],
+  ['home', '/acme/home', 'Keep until cleared'],
   ['projects', '/acme/projects', 'Support inbox'],
   ['my tasks', '/acme/my-tasks', 'My Tasks'],
   ['decisions', '/acme/decisions', '2 decisions left'],
@@ -114,42 +114,176 @@ for (const [name, path, loadedText] of PAGES) {
   });
 }
 
-test('the menu reaches every kind of page', async ({ page }) => {
+test('bottom tabs and account controls reach their destinations', async ({ page }) => {
+  // The workspace root can open either overview during the landing-route rollout.
   await page.goto(`${PHONE_ORIGIN}/acme`);
-  const menuButton = page.getByRole('button', { name: 'Open menu' });
-  const drawer = page.getByTestId('sidebar-drawer');
-  await expect(drawer).toBeHidden();
+  const tabs = page.getByRole('navigation', { name: 'Phone navigation' });
+  await expect(tabs.getByRole('button')).toHaveCount(3);
+  await expect(page.getByTestId('sidebar-drawer')).toHaveCount(0);
+  for (const tab of await tabs.getByRole('button').all()) await expectTapHeight(tab);
+  const bottom = (await tabs.boundingBox())!;
+  expect(bottom.y + bottom.height).toBeCloseTo(PHONE.height, 0);
 
-  /** Opens the menu, picks a page from it, and checks the menu closed. */
-  async function pick(name: string | RegExp, url: RegExp) {
-    await menuButton.click();
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole('button', { name }).first().click();
-    await expect(page).toHaveURL(url);
-    await expect(drawer).toBeHidden();
-    await expectNoSidewaysScroll(page);
-  }
-
-  await pick('My Tasks', /\/acme\/my-tasks$/);
-  await pick('Relaunch the website', /\/acme\/initiatives\/[^/]+$/);
-  // The header names the page, and its back button replaces the page's own.
-  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(
-    'Relaunch the website',
+  await tabs.getByRole('button', { name: 'Projects' }).tap();
+  await expect(page).toHaveURL(/\/acme\/projects$/);
+  await expect(tabs.getByRole('button', { name: 'Projects' })).toHaveAttribute(
+    'aria-current',
+    'page',
   );
-  await pick('Projects', /\/acme\/projects$/);
-  await openCheckout(page);
+  await tabs.getByRole('button', { name: 'Home' }).tap();
+  await expect(page).toHaveURL(/\/acme(?:\/home)?$/);
+  await expect(page.locator('main').getByText('Keep until cleared')).toBeVisible();
+  await expect(tabs.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
 
-  const cart = page.getByRole('row').filter({ hasText: 'Save the cart between visits' });
-  await expect(cart.getByText('Blocked', { exact: true })).toBeVisible();
-  await cart.click();
-  await expect(page).toHaveURL(/\/acme\/tasks\/ACME-1$/);
-  await page.getByRole('button', { name: 'Go to parent' }).click();
-  await expect(page).toHaveURL(/\/acme\/projects\/[^/]+$/);
+  await page.getByRole('button', { name: 'Notifications' }).tap();
+  await expect(page.getByText('Invitations', { exact: true })).toBeVisible();
+  const more = page.getByRole('button', { name: 'More options' });
+  await expectTapHeight(more);
+  await more.tap();
+  const menu = page.getByRole('menu', { name: 'More options' });
+  for (const item of await menu.getByRole('menuitem').all()) await expectTapHeight(item);
+  await expect(menu.getByRole('menuitem', { name: 'Initiatives' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'My Tasks' })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Settings' }).tap();
+  await expect(page).toHaveURL(/\/acme\/settings/);
+  await expect(page.getByRole('button', { name: 'Workspace', exact: true })).toBeVisible();
+  await expectNoSidewaysScroll(page);
 
-  await pick('Settings', /\/acme\/settings/);
+  await more.tap();
+  await menu.getByRole('menuitem', { name: 'Sign out' }).tap();
+  await expect(tabs).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('orca.authToken'))).toBeNull();
 });
 
-test('search and quick create open from the header', async ({ page }) => {
+async function expectTapHeight(control: Locator, minimum = 44) {
+  await expect(control).toBeVisible();
+  expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(minimum);
+}
+
+test('Home features the top decision and sends a guarded recommended answer', async ({ page }) => {
+  test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses a rejected answer');
+  const answers: Array<{ id: string; input: unknown }> = [];
+  await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const request = route.request().postDataJSON();
+    if (request.operationName !== 'AnswerDecision') return route.fallback();
+    answers.push(request.variables);
+    return route.fulfill({ json: { errors: [{ message: 'Workspace access has changed.' }] } });
+  });
+  await page.goto(`${PHONE_ORIGIN}/acme/home`);
+  const decision = page
+    .getByRole('region', { name: 'Decisions', exact: true })
+    .getByRole('listitem')
+    .first();
+  const action = decision.getByRole('button', {
+    name: /Keep until cleared for Should saved carts/,
+  });
+  await expectTapHeight(action, 48);
+  expect((await action.boundingBox())!.width).toBeCloseTo(
+    (await decision.boundingBox())!.width - 32,
+    0,
+  );
+  await action.tap();
+  await expect(decision.getByRole('alert')).toContainText('Workspace access has changed.');
+  await expect(action).toBeEnabled();
+  expect(answers).toEqual([
+    {
+      id: expect.any(String),
+      input: { chosenOption: 'B', quickAnswer: true, ifUpdatedAt: expect.any(String) },
+    },
+  ]);
+});
+
+test('the featured card opens decisions that block at least five tasks', async ({ page }) => {
+  test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses a synthetic blocker count');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  missingFixtures = await useFakeBackend(page, (operation, answer) => {
+    if (operation === 'HomeOverview') {
+      const fixture = answer as {
+        data: { home: { decisions: { items: Array<{ blockedTaskCount: number }> } } };
+      };
+      fixture.data.home.decisions.items[0].blockedTaskCount = 5;
+    }
+    return answer;
+  });
+  await page.goto(`${PHONE_ORIGIN}/acme/home`);
+  await expect(page.getByRole('button', { name: /Keep until cleared for/ })).toHaveCount(0);
+  await page.getByRole('link', { name: /Open decision for Should saved carts/ }).tap();
+  await expect(page).toHaveURL(/ACME-D1$/);
+  await expect(page.getByRole('button', { name: 'Answer and open next' })).toBeEnabled();
+});
+
+test('a decision answer stays above the tabs while the document scrolls', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
+  const answer = page.getByRole('button', { name: 'Answer and open next' });
+  const tabs = page.getByRole('navigation', { name: 'Phone navigation' });
+  await expectTapHeight(answer, 48);
+  const first = (await answer.boundingBox())!;
+  const nav = (await tabs.boundingBox())!;
+  expect(first.y + first.height).toBeLessThan(nav.y);
+  expect(nav.y - (first.y + first.height)).toBeLessThan(12);
+  await page.getByText('Read the details').tap();
+  await page.mouse.move(PHONE.width / 2, PHONE.height / 2);
+  await page.mouse.wheel(0, 800);
+  await expect.poll(async () => (await scrollState(page)).page).toBeGreaterThan(0);
+  expect((await scrollState(page)).inner).toEqual([]);
+  expect((await answer.boundingBox())!.y).toBeCloseTo(first.y, 0);
+  expect((await tabs.boundingBox())!.y).toBeCloseTo(nav.y, 0);
+});
+
+test('a decision for another member has no fixed answer action', async ({ page }) => {
+  test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses a different decider');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  missingFixtures = await useFakeBackend(page, (operation, answer) => {
+    if (operation === 'Decision') {
+      const fixture = answer as { data: { decision: { decider: { id: string; name: string } } } };
+      Object.assign(fixture.data.decision.decider, { id: 'other-member', name: 'Another member' });
+    }
+    return answer;
+  });
+  await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
+  await expect(page.getByText('Waiting on Another member to decide.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Answer and open next' })).toHaveCount(0);
+});
+
+test('long task decision and relationship titles wrap without clipping', async ({ page }) => {
+  test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses unusually long titles');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const decisionTitle = 'Decision ' + 'keep the exact wording of this decision visible '.repeat(4);
+  const relationshipTitle = 'Relationship ' + 'longunbrokenrelationshiptitle'.repeat(8);
+  missingFixtures = await useFakeBackend(page, (operation, answer) => {
+    if (operation === 'Task') {
+      const fixture = answer as {
+        data: {
+          task: {
+            blockingDecisions: Array<{ title: string }>;
+            relationships: Array<{ relatedTask: { title: string } }>;
+          };
+        };
+      };
+      fixture.data.task.blockingDecisions[0].title = decisionTitle.trim();
+      fixture.data.task.relationships[0].relatedTask.title = relationshipTitle;
+    }
+    return answer;
+  });
+  await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
+  const decision = page
+    .getByTestId('task-decisions')
+    .getByText(decisionTitle.trim(), { exact: true });
+  const relationship = page.getByText(relationshipTitle, { exact: true });
+  for (const title of [decision, relationship]) {
+    await expect(title).toBeVisible();
+    const wrapped = await title.evaluate((el) => ({
+      lines: el.clientHeight / Number.parseFloat(getComputedStyle(el).lineHeight),
+      fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+    }));
+    expect(wrapped.lines).toBeGreaterThan(2);
+    expect(wrapped.fits).toBe(true);
+  }
+  await expectNoSidewaysScroll(page);
+});
+
+test('search opens from its tab and quick create from the header', async ({ page }) => {
   await page.goto(`${PHONE_ORIGIN}/acme/my-tasks`);
 
   await page.getByRole('button', { name: 'Search' }).click();
@@ -279,14 +413,30 @@ test('controls that appear on hover show without one', async ({ page }) => {
   expect(touchArea).toBeGreaterThanOrEqual(44);
 });
 
-test('a wide window keeps the sidebar and the full breadcrumb', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 800 });
+test('a wide window keeps the sidebar and the full breadcrumb', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
   await expect(page.getByTestId('sidebar')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
   await expect(
     page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Projects' }),
   ).toBeVisible();
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const [title, path] of [
+      ['Task', '/acme/tasks/ACME-1'],
+      ['Home', '/acme/home'],
+      ['Decision', '/acme/decisions/ACME-D1'],
+    ]) {
+      await page.goto(`${PHONE_ORIGIN}${path}`);
+      await expect(page.locator('main h1').first()).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Phone navigation' })).toHaveCount(0);
+      await testInfo.attach(`Desktop ${title} (${theme})`, {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+    }
+  }
 });
 
 /** How far the page has scrolled, and every other element that has scrolled. */
@@ -308,7 +458,7 @@ test('the page scrolls as a whole, under a header that stays put', async ({ page
   // so a phone's browser bars can shrink as the page moves.
   await expect.poll(async () => (await scrollState(page)).page).toBeGreaterThan(0);
   expect((await scrollState(page)).inner).toEqual([]);
-  const header = (await page.getByRole('button', { name: 'Open menu' }).boundingBox())!;
+  const header = (await page.getByRole('button', { name: 'More options' }).boundingBox())!;
   expect(header.y).toBeGreaterThanOrEqual(0);
   expect(header.y).toBeLessThan(10);
 
@@ -318,11 +468,11 @@ test('the page scrolls as a whole, under a header that stays put', async ({ page
   expect((await scrollState(page)).page).toBe(0);
 });
 
-test('the page stays still behind the open menu', async ({ page }) => {
+test('the page stays still behind the open search dialog', async ({ page }) => {
   await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
   await expect(page.locator('main').getByText('Customers drop off at this step.')).toBeVisible();
-  await page.getByRole('button', { name: 'Open menu' }).click();
-  await expect(page.getByTestId('sidebar-drawer-backdrop')).toBeVisible();
+  await page.getByRole('button', { name: 'Search' }).tap();
+  await expect(page.getByPlaceholder('Search tasks, projects, actions...')).toBeVisible();
   await page.mouse.move(PHONE.width - 20, PHONE.height / 2);
   await page.mouse.wheel(0, 900);
   await page.waitForTimeout(300);
@@ -383,12 +533,9 @@ test('a wide window keeps the sidebar and header in place as the page scrolls', 
   expect(breadcrumb.y).toBeLessThan(10);
 });
 
-/** Opens Checkout from its initiative. */
+/** Opens Checkout from the Projects tab. */
 async function openCheckout(page: Page) {
-  await page.goto(`${PHONE_ORIGIN}/acme`);
-  await page.getByRole('button', { name: 'Open menu' }).click();
-  const drawer = page.getByTestId('sidebar-drawer');
-  await drawer.getByRole('button', { name: 'Relaunch the website' }).click();
+  await page.goto(`${PHONE_ORIGIN}/acme/projects`);
   await page.getByRole('button', { name: /^Checkout/ }).click();
   await expect(page.getByRole('grid', { name: 'Tasks' })).toBeVisible();
 }

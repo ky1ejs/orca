@@ -9,7 +9,7 @@ The app shell was a full-height box with its content in an inner `overflow-y-aut
 
 ## Decision
 
-In every layout, phone, browser and desktop app, the document is the one vertical scroller. The page header, the desktop sidebar and the desktop app's terminal stay in place by being `sticky`. `<html>` carries the theme's background and `color-scheme`, and the `theme-color` meta tags follow the theme. The page is held still while a dialog or the menu drawer is open.
+In every layout, phone, browser and desktop app, the document is the one vertical scroller. The page header, the desktop sidebar and the desktop app's terminal stay in place by being `sticky`. `<html>` carries the theme's background and `color-scheme`, and the `theme-color` meta tags follow the theme. Phone tabs and the decision answer control are fixed over the document and reserve space at the bottom of the document. The page is held still while a dialog or the narrow desktop sidebar drawer is open.
 
 ## Reason
 

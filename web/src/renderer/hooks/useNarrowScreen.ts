@@ -21,10 +21,6 @@ function isNarrow(): boolean {
   return mediaQuery().matches;
 }
 
-/**
- * True when the screen is too narrow for the sidebar to sit beside the
- * content, so the sidebar becomes a drawer behind a menu button.
- */
 export function useNarrowScreen(): boolean {
   return useSyncExternalStore(subscribe, isNarrow, () => false);
 }

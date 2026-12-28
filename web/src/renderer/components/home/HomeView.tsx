@@ -505,13 +505,17 @@ function DecisionRow({
       entry={target}
       slug={decision.workspace.slug}
       label={`${linkLabel} for ${decision.title}`}
-      className="inline-flex min-h-8 items-center text-body text-fg-secondary underline-offset-4 max-md:min-h-11 touch:min-h-11"
+      className={`inline-flex min-h-8 items-center text-body text-fg-secondary underline-offset-4 max-md:min-h-11 touch:min-h-11 ${featured ? 'max-md:w-full max-md:justify-center' : ''}`}
     >
       {linkLabel}
     </HomeLink>
   );
   const titleLink = (
-    <HomeLink entry={target} slug={decision.workspace.slug} className="wrap-anywhere">
+    <HomeLink
+      entry={target}
+      slug={decision.workspace.slug}
+      className="wrap-anywhere touch:inline-flex touch:min-h-11 touch:items-center"
+    >
       {decision.title}
     </HomeLink>
   );
@@ -522,7 +526,9 @@ function DecisionRow({
       busy={fetching}
       aria-label={`${quickLabel} for ${decision.title}`}
       className={
-        compact ? 'shrink-0 max-md:min-h-11' : 'h-auto min-h-10 py-2 wrap-anywhere max-md:min-h-12'
+        compact
+          ? 'shrink-0 max-md:min-h-11'
+          : `h-auto min-h-10 py-2 wrap-anywhere max-md:min-h-12 ${featured ? 'max-md:w-full' : ''}`
       }
       onClick={() => void answer()}
     >

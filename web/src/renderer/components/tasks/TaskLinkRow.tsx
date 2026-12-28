@@ -51,11 +51,11 @@ export function TaskLinkRow({
           open();
         }
       }}
-      className={`group flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md cursor-pointer transition-colors hover:bg-surface-hover/40 hover:border-edge ${fullTitle ? 'flex-wrap' : 'max-md:flex-wrap'}`}
+      className={`group flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md cursor-pointer transition-colors hover:bg-surface-hover/40 hover:border-edge touch:min-h-11 ${fullTitle ? 'flex-wrap' : 'max-md:flex-wrap'}`}
     >
       <span className="text-fg-muted font-mono text-code flex-shrink-0">{task.displayId}</span>
       <span
-        className={`min-w-0 text-fg text-body-sm ${fullTitle ? 'order-last basis-full [overflow-wrap:anywhere]' : 'max-md:order-last max-md:basis-full max-md:line-clamp-2 max-md:break-words md:truncate'}`}
+        className={`min-w-0 text-fg text-body-sm ${fullTitle ? 'order-last basis-full [overflow-wrap:anywhere]' : 'max-md:order-last max-md:basis-full max-md:[overflow-wrap:anywhere] md:truncate'}`}
       >
         {task.title}
       </span>

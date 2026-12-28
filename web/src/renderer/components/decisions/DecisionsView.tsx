@@ -88,7 +88,9 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
           ← Home
         </Button>
         <details className="mt-3 md:hidden">
-          <summary className="cursor-pointer text-label-md">{open.length} decisions left</summary>
+          <summary className="cursor-pointer py-2 text-label-md touch:min-h-11">
+            {open.length} decisions left
+          </summary>
           <QueueList items={open} current={current} skipped={skipped} select={select} />
         </details>
         <div className="hidden md:block" data-testid="decisions-waiting-on-you">

@@ -60,7 +60,7 @@ export function BlockingDecisionList({
               {decision.displayId}
             </span>
             <span
-              className={`text-fg text-body-sm truncate ${target === 'project' ? 'max-md:order-last max-md:basis-full max-md:whitespace-normal max-md:break-words' : 'order-last basis-full whitespace-normal [overflow-wrap:anywhere]'}`}
+              className={`text-fg text-body-sm ${target === 'project' ? 'md:truncate max-md:order-last max-md:basis-full max-md:[overflow-wrap:anywhere]' : 'order-last basis-full whitespace-normal [overflow-wrap:anywhere]'}`}
             >
               {decision.title ?? decision.question}
             </span>
