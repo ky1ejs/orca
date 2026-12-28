@@ -505,13 +505,17 @@ function DecisionRow({
       entry={target}
       slug={decision.workspace.slug}
       label={`${linkLabel} for ${decision.title}`}
-      className="inline-flex min-h-8 items-center text-body text-fg-secondary underline-offset-4 max-md:min-h-11 touch:min-h-11"
+      className={`inline-flex min-h-8 items-center text-body text-fg-secondary underline-offset-4 max-md:min-h-11 touch:min-h-11 ${featured ? 'max-md:w-full max-md:justify-center' : ''} ${featured && (requiresReview || !quickLabel) ? 'max-md:min-h-12! max-md:rounded-md max-md:bg-accent max-md:px-3 max-md:font-semibold max-md:text-on-accent max-md:hover:bg-accent-hover' : ''}`}
     >
       {linkLabel}
     </HomeLink>
   );
   const titleLink = (
-    <HomeLink entry={target} slug={decision.workspace.slug} className="wrap-anywhere">
+    <HomeLink
+      entry={target}
+      slug={decision.workspace.slug}
+      className="wrap-anywhere touch:inline-flex touch:min-h-11 touch:items-center"
+    >
       {decision.title}
     </HomeLink>
   );
@@ -522,7 +526,9 @@ function DecisionRow({
       busy={fetching}
       aria-label={`${quickLabel} for ${decision.title}`}
       className={
-        compact ? 'shrink-0 max-md:min-h-11' : 'h-auto min-h-10 py-2 wrap-anywhere max-md:min-h-12'
+        compact
+          ? 'shrink-0 max-md:min-h-11'
+          : `h-auto min-h-10 py-2 wrap-anywhere max-md:min-h-12! ${featured ? 'max-md:w-full' : ''}`
       }
       onClick={() => void answer()}
     >
@@ -563,7 +569,16 @@ function DecisionRow({
     <li
       className={`grid grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-4 border-b border-edge-subtle py-4 ${featured ? 'max-md:grid-cols-1 max-md:rounded-xl max-md:border-0 max-md:bg-surface-band max-md:p-4' : ''}`}
     >
-      <div className={`text-center ${featured ? 'max-md:text-left' : ''}`}>
+      {featured && (
+        <p
+          className={`text-label-md md:hidden ${highImpact ? 'text-permission' : 'text-fg-secondary'}`}
+        >
+          {blockedTaskCount > 0
+            ? `Holds up ${plural(blockedTaskCount, 'task')}`
+            : 'Holds up no tasks'}
+        </p>
+      )}
+      <div className={`text-center ${featured ? 'max-md:hidden' : ''}`}>
         <span
           className={`block tabular-nums ${highImpact ? 'text-heading-xl font-bold text-permission' : 'text-heading-md font-semibold text-fg-secondary'}`}
         >
@@ -574,7 +589,11 @@ function DecisionRow({
         </span>
       </div>
       <div className="min-w-0">
-        <h3 className="text-heading-sm">{titleLink}</h3>
+        <h3
+          className={`text-heading-sm ${featured ? 'max-md:text-heading-md max-md:font-semibold' : ''}`}
+        >
+          {titleLink}
+        </h3>
         {recommendation && decision.recommendationReason && (
           <p className="mt-1 text-body text-fg-secondary wrap-anywhere">
             {decision.recommendationReason}

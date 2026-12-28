@@ -224,15 +224,21 @@ export function DecisionDetailContent({
   const chosen = selectionInvalid ? null : (selection?.key ?? null);
   const selectOption = (key: string) => setSelection({ key, meaning: optionMeaning(key) });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; reveal: boolean } | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const optionGroup = useId();
 
-  const run = async (action: () => Promise<string | null>) => {
+  // The pinned answer button can submit while the inline feedback is offscreen.
+  useEffect(() => {
+    if (error?.reveal) errorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+  }, [error]);
+
+  const run = async (action: () => Promise<string | null>, reveal = false) => {
     setBusy(true);
     setError(null);
     const message = await action().catch(() => 'Submission failed. Try again.');
     setBusy(false);
-    setError(message);
+    setError(message ? { message, reveal } : null);
     return message;
   };
 
@@ -371,19 +377,21 @@ export function DecisionDetailContent({
           busy={busy}
           onSkip={onSkip}
           onAnswer={(answer, files) =>
-            run(async () =>
-              actions.onAnswer({
-                ...(!isAction &&
-                  chosen &&
-                  (chosen === NONE_OF_THESE
-                    ? { noneOfTheOptions: true }
-                    : { chosenOption: chosen })),
-                ...(answer && { answer }),
-                ifUpdatedAt: decision.updatedAt,
-                ...(files.length > 0 && {
-                  uploadIds: await uploadFiles('DECISION_ANSWER', decision.id, files),
+            run(
+              async () =>
+                actions.onAnswer({
+                  ...(!isAction &&
+                    chosen &&
+                    (chosen === NONE_OF_THESE
+                      ? { noneOfTheOptions: true }
+                      : { chosenOption: chosen })),
+                  ...(answer && { answer }),
+                  ifUpdatedAt: decision.updatedAt,
+                  ...(files.length > 0 && {
+                    uploadIds: await uploadFiles('DECISION_ANSWER', decision.id, files),
+                  }),
                 }),
-              }),
+              true,
             )
           }
           onCancel={() => run(actions.onCancel)}
@@ -399,13 +407,15 @@ export function DecisionDetailContent({
       )}
 
       {error && (
-        <p className="text-body text-error" role="alert">
-          {error}
+        <p ref={errorRef} className="text-body text-error" role="alert">
+          {error.message}
         </p>
       )}
 
       <details className="space-y-4 border-t border-edge pt-3">
-        <summary className="cursor-pointer py-2 text-label-md">Read the details</summary>
+        <summary className="cursor-pointer py-2 text-label-md touch:min-h-11">
+          Read the details
+        </summary>
         <p className="text-body-sm text-fg-muted">
           {decision.displayId} · Asked by <DecisionAsker asker={decision.askedBy} /> · Decider:{' '}
           {isDecider ? `${decision.decider.name} (you)` : decision.decider.name}
@@ -500,15 +510,17 @@ function OpenDecisionActions({
         <p className="mt-1 text-body text-fg-secondary">Say why none of the options fits.</p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button
-          size="lg"
-          disabled={!ready}
-          busy={busy}
-          onClick={() => void onAnswer(trimmed || (isAction ? 'Done' : ''), picker.files)}
-          className="max-md:h-12 max-md:w-full"
-        >
-          {isAction ? 'Done' : 'Answer and open next'}
-        </Button>
+        <div className="decision-submit max-md:w-full">
+          <Button
+            size="lg"
+            disabled={!ready}
+            busy={busy}
+            onClick={() => void onAnswer(trimmed || (isAction ? 'Done' : ''), picker.files)}
+            className="max-md:h-12 max-md:w-full"
+          >
+            {isAction ? 'Done' : 'Answer and open next'}
+          </Button>
+        </div>
         {onSkip && (
           <Button variant="quiet" disabled={busy} onClick={onSkip}>
             Come back to this

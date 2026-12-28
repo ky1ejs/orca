@@ -117,7 +117,7 @@ export function CommentsSectionContent({
           type="button"
           disabled={body === '' || busy}
           onClick={() => void submit()}
-          className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+          className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed touch:min-h-11 inline-flex items-center gap-1.5"
         >
           {busy && <LoaderCircle className={`${iconSize.xs} animate-spin`} />}
           Comment

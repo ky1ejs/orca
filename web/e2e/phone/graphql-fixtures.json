@@ -144,6 +144,78 @@
       }
     }
   },
+  "HomeOverview {\"limit\":5}": {
+    "data": {
+      "home": {
+        "__typename": "Home",
+        "asOf": "2026-12-13T09:08:23.254Z",
+        "visitToken": null,
+        "waitingTotal": 1,
+        "needsYou": {
+          "__typename": "HomeDecisionList",
+          "totalCount": 1
+        },
+        "decisions": {
+          "__typename": "HomeDecisionList",
+          "totalCount": 1,
+          "items": [
+            {
+              "__typename": "HomeDecision",
+              "blockedTaskCount": 1,
+              "decision": {
+                "id": "cmxlmfqza002k7dx117h9jr9r",
+                "displayId": "ACME-D1",
+                "title": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+                "kind": null,
+                "status": "OPEN",
+                "updatedAt": "2026-12-13T09:08:23.254Z",
+                "createdAt": "2026-12-13T09:08:23.254Z",
+                "recommendationReason": "Customers come back to carts weeks later.",
+                "recommendedOption": "B",
+                "__typename": "Decision",
+                "options": [
+                  {
+                    "key": "A",
+                    "title": "Expire after 30 days",
+                    "__typename": "DecisionOption"
+                  },
+                  {
+                    "key": "B",
+                    "title": "Keep until cleared",
+                    "__typename": "DecisionOption"
+                  }
+                ],
+                "workspace": {
+                  "id": "cmxlmfqre00067dx1j70ttnon",
+                  "slug": "acme",
+                  "name": "Acme",
+                  "__typename": "Workspace"
+                }
+              }
+            }
+          ]
+        },
+        "actions": {
+          "__typename": "HomeDecisionList",
+          "totalCount": 0,
+          "items": []
+        },
+        "moving": {
+          "__typename": "HomeMovingList",
+          "items": []
+        },
+        "goneQuiet": {
+          "__typename": "HomeQuietList",
+          "items": []
+        },
+        "sinceLastVisit": {
+          "__typename": "HomeCompletionList",
+          "totalCount": 0,
+          "items": []
+        }
+      }
+    }
+  },
   "Initiative {\"id\":\"cmxlmfqrs000a7dx19n7qjpgj\"}": {
     "data": {
       "initiative": {

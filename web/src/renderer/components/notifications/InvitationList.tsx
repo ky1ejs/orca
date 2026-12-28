@@ -61,7 +61,7 @@ export function InvitationList({ invitations }: InvitationListProps) {
             <button
               onClick={() => handleAccept(inv)}
               disabled={processing === inv.id}
-              className="px-2.5 py-1 bg-accent hover:bg-accent-hover text-on-accent text-label-sm rounded transition-colors disabled:opacity-50 inline-flex items-center"
+              className="px-2.5 py-1 touch:min-h-11 bg-accent hover:bg-accent-hover text-on-accent text-label-sm rounded transition-colors disabled:opacity-50 inline-flex items-center"
             >
               <Check className={`${iconSize.xs} mr-1`} />
               Accept
@@ -69,7 +69,7 @@ export function InvitationList({ invitations }: InvitationListProps) {
             <button
               onClick={() => handleDecline(inv.id)}
               disabled={processing === inv.id}
-              className="px-2.5 py-1 text-label-sm text-fg-muted hover:text-fg transition-colors disabled:opacity-50 inline-flex items-center"
+              className="px-2.5 py-1 touch:min-h-11 text-label-sm text-fg-muted hover:text-fg transition-colors disabled:opacity-50 inline-flex items-center"
             >
               <X className={`${iconSize.xs} mr-1`} />
               Decline

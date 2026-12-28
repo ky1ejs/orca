@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Download } from 'lucide-react';
+import { PhoneTabs } from './PhoneTabs.js';
 import { iconSize } from '../../tokens/icon-size.js';
 import { isActiveSessionStatus, SessionStatus } from '../../../shared/session-status.js';
 import { Sidebar } from './Sidebar.js';
@@ -197,8 +198,10 @@ export function AppShell({ onLogout }: AppShellProps) {
   const { sessions, refresh } = useTerminalSessions(taskId);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  // On a narrow screen the sidebar is a drawer, closed until the menu opens it.
+  // Narrow desktop windows retain access to terminal navigation.
   const narrowScreen = useNarrowScreen();
+  const phone = narrowScreen && platform.kind !== 'electron';
+  const desktopDrawer = narrowScreen && !phone;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { terminalPanelHeight, setTerminalPanelHeight } = usePreferences();
   const { handleProps: resizeHandleProps, isDragging: isResizingTerminal } = useResizablePanel({
@@ -265,14 +268,14 @@ export function AppShell({ onLogout }: AppShellProps) {
     }
   }, [sessions, activeSessionId]);
 
-  const phoneHeaderActions = useMemo<PhoneHeaderActions>(
-    () => ({
-      onOpenMenu: () => setDrawerOpen(true),
-      onSearch: openSearch,
-      onNewTask: () => openQuickCreate(),
-    }),
-    [openSearch, openQuickCreate],
-  );
+  const phoneHeaderActions: PhoneHeaderActions | undefined = narrowScreen
+    ? {
+        onOpenMenu: desktopDrawer ? () => setDrawerOpen(true) : undefined,
+        onSearch: desktopDrawer ? openSearch : undefined,
+        onNewTask: () => openQuickCreate(),
+        onLogout: phone ? onLogout : undefined,
+      }
+    : undefined;
 
   // Picking a page in the drawer closes it.
   useEffect(() => {
@@ -492,7 +495,7 @@ export function AppShell({ onLogout }: AppShellProps) {
     // header, the desktop sidebar and the desktop app's terminal stay put by
     // being sticky.
     <div className="flex min-h-dvh bg-surface text-fg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-      {narrowScreen && drawerOpen && (
+      {desktopDrawer && drawerOpen && (
         <div
           className="fixed inset-0 bg-surface-overlay z-modal-backdrop animate-fade-in"
           onClick={() => setDrawerOpen(false)}
@@ -500,26 +503,28 @@ export function AppShell({ onLogout }: AppShellProps) {
           data-testid="sidebar-drawer-backdrop"
         />
       )}
-      {/* One Sidebar for both layouts, so its expanded sections survive the
-          drawer closing and the window crossing the breakpoint. */}
-      <div
-        className={
-          narrowScreen
-            ? `fixed inset-y-0 left-0 z-modal flex max-w-[85vw] bg-surface-raised pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] transition-transform ${drawerOpen ? '' : '-translate-x-full invisible'}`
-            : 'sticky top-0 h-dvh flex shrink-0'
-        }
-        data-testid={narrowScreen ? 'sidebar-drawer' : undefined}
-      >
-        <Sidebar
-          collapsed={!narrowScreen && sidebarCollapsed}
-          onToggleCollapse={
-            narrowScreen ? () => setDrawerOpen(false) : () => setSidebarCollapsed((prev) => !prev)
+      {!phone && (
+        <div
+          className={
+            desktopDrawer
+              ? `fixed inset-y-0 left-0 z-modal flex max-w-[85vw] bg-surface-raised pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] transition-transform ${drawerOpen ? '' : '-translate-x-full invisible'}`
+              : 'sticky top-0 h-dvh flex shrink-0'
           }
-          onLogout={onLogout}
-          onSearch={openSearch}
-          inDrawer={narrowScreen}
-        />
-      </div>
+          data-testid={desktopDrawer ? 'sidebar-drawer' : undefined}
+        >
+          <Sidebar
+            collapsed={!desktopDrawer && sidebarCollapsed}
+            onToggleCollapse={
+              desktopDrawer
+                ? () => setDrawerOpen(false)
+                : () => setSidebarCollapsed((prev) => !prev)
+            }
+            onLogout={onLogout}
+            onSearch={openSearch}
+            inDrawer={desktopDrawer}
+          />
+        </div>
+      )}
       <div className="flex-1 flex flex-col min-w-0">
         {updateVersion && platform.kind === 'electron' && (
           <div className="bg-surface-overlay border-b border-edge-subtle text-fg px-4 py-2 text-body-sm flex items-center justify-between shrink-0">
@@ -534,10 +539,16 @@ export function AppShell({ onLogout }: AppShellProps) {
           </div>
         )}
         <TaskHeaderProvider>
-          <PageHeader phone={narrowScreen ? phoneHeaderActions : undefined} />
+          <PageHeader phone={phoneHeaderActions} />
           {/* Clipped sideways, not scrolled, so it can't widen the page and
               stays out of the way of sticky content inside it. */}
-          <main className="flex-1 overflow-x-clip pb-[env(safe-area-inset-bottom)]">
+          <main
+            className={
+              phone
+                ? 'phone-main flex-1 overflow-x-clip'
+                : 'flex-1 overflow-x-clip pb-[env(safe-area-inset-bottom)]'
+            }
+          >
             <MainContent
               sessions={sessions}
               refreshSessions={refresh}
@@ -583,6 +594,7 @@ export function AppShell({ onLogout }: AppShellProps) {
         isOpen={showShortcutHelp}
         onClose={() => setShowShortcutHelp(false)}
       />
+      {phone && <PhoneTabs onSearch={openSearch} />}
       {quickCreate && (
         <QuickCreateTask
           initialWorkspaceId={quickCreate.workspaceId}

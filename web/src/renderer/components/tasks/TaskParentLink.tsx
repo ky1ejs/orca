@@ -45,10 +45,12 @@ export function TaskParentLink({ parent, taskId, onMutate }: TaskParentLinkProps
         <button
           type="button"
           onClick={() => navigate({ view: 'task', id: parent.id })}
-          className="inline-flex items-center gap-1.5 hover:text-fg transition-colors min-w-0"
+          className="inline-flex min-w-0 items-center gap-1.5 text-left transition-colors hover:text-fg touch:min-h-11"
         >
           <span className="font-mono text-code shrink-0">{parent.displayId}</span>
-          <span className="truncate max-w-[40ch]">{parent.title}</span>
+          <span className="min-w-0 max-md:wrap-anywhere md:max-w-[40ch] md:truncate">
+            {parent.title}
+          </span>
           {parent.isBlocked && <BlockedTag className="text-label-sm" />}
         </button>
         <button

@@ -54,13 +54,13 @@ export function BlockingDecisionList({
             onClick={() =>
               navigate({ view: 'decision', id: decision.id, displayId: decision.displayId })
             }
-            className={`group w-full text-left flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md transition-colors hover:bg-surface-hover/40 hover:border-edge ${target === 'project' ? 'max-md:flex-wrap' : 'flex-wrap'}`}
+            className={`group w-full text-left flex items-center gap-2 px-3 py-2 bg-surface-raised border border-edge-subtle rounded-md transition-colors touch:min-h-11 hover:bg-surface-hover/40 hover:border-edge ${target === 'project' ? 'max-md:flex-wrap' : 'flex-wrap'}`}
           >
             <span className="text-fg-muted font-mono text-code flex-shrink-0">
               {decision.displayId}
             </span>
             <span
-              className={`text-fg text-body-sm truncate ${target === 'project' ? 'max-md:order-last max-md:basis-full max-md:whitespace-normal max-md:break-words' : 'order-last basis-full whitespace-normal [overflow-wrap:anywhere]'}`}
+              className={`text-fg text-body-sm ${target === 'project' ? 'md:truncate max-md:order-last max-md:basis-full max-md:[overflow-wrap:anywhere]' : 'order-last basis-full whitespace-normal [overflow-wrap:anywhere]'}`}
             >
               {decision.title ?? decision.question}
             </span>

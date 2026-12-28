@@ -80,7 +80,7 @@ export const TaskDetailHeader = memo(function TaskDetailHeader({
             {workspaceName && <span aria-hidden="true">/</span>}
             <button
               type="button"
-              className="focus-ring rounded-sm hover:underline"
+              className="focus-ring rounded-sm hover:underline touch:min-h-11"
               onClick={project.open}
             >
               {project.name}
@@ -120,7 +120,7 @@ export const TaskDetailHeader = memo(function TaskDetailHeader({
                 setEditing(false);
               }
             }}
-            className={`${titleClass} focus-ring -mx-2 w-full rounded-md border border-edge-control bg-surface-inset px-2 py-1`}
+            className={`${titleClass} focus-ring -mx-2 w-full rounded-md border border-edge-control bg-surface-inset px-2 py-1 touch:min-h-11`}
           />
           {error && (
             <p role="alert" className="mt-2 text-body-sm text-error">
@@ -139,7 +139,7 @@ export const TaskDetailHeader = memo(function TaskDetailHeader({
               setValue(title);
               setEditing(true);
             }}
-            className="focus-ring group -mx-2 rounded-md border border-transparent px-2 py-1 text-left [overflow-wrap:anywhere] transition-colors hover:border-edge-subtle hover:bg-surface-hover"
+            className="focus-ring group -mx-2 rounded-md border border-transparent px-2 py-1 text-left [overflow-wrap:anywhere] transition-colors touch:min-h-11 hover:border-edge-subtle hover:bg-surface-hover"
           >
             {title}
             <Pencil

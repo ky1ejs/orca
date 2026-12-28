@@ -45,7 +45,7 @@ export function TaskDetailTabs({ selected, onSelect }: TaskDetailTabsProps) {
             tabIndex={isSelected ? 0 : -1}
             onClick={() => onSelect(tab.id)}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            className={`-mb-px px-3 py-2 text-label-md border-b-2 transition-colors ${
+            className={`-mb-px px-3 py-2 text-label-md touch:min-h-11 border-b-2 transition-colors ${
               isSelected ? 'border-fg text-fg' : 'border-transparent text-fg-muted hover:text-fg'
             }`}
             data-testid={tabId(tab.id)}
