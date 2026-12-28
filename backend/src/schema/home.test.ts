@@ -10,6 +10,7 @@ import { pubsub } from '../pubsub.js';
 import { schema } from './index.js';
 
 describe('Home GraphQL against Postgres', () => {
+  const sidebarQuery = 'query HomeNeedCount { home(limit: 1) { needsYou { totalCount } } }';
   const prisma = createPrismaClient();
   const suffix = randomUUID();
   const now = new Date('2026-12-28T08:00:00Z');
@@ -93,8 +94,8 @@ describe('Home GraphQL against Postgres', () => {
     userId = (await user('home')).id;
     otherUserId = (await user('other')).id;
 
-    for (const name of ['member', 'second', 'private', 'deleted']) {
-      const owner = name === 'private' ? otherUserId : userId;
+    for (const name of ['member', 'second', 'private', 'deleted', 'membership']) {
+      const owner = name === 'private' || name === 'membership' ? otherUserId : userId;
       workspaces[name] = (
         await prisma.workspace.create({
           data: {
@@ -267,6 +268,66 @@ describe('Home GraphQL against Postgres', () => {
     );
     expect(filtered.errors).toBeUndefined();
     expect(filtered.data?.home).toEqual({ waitingTotal: 0, needsYou: { totalCount: 1 } });
+
+    const sidebar = await query(sidebarQuery);
+    expect(sidebar.errors).toBeUndefined();
+    expect(sidebar.data?.home).toEqual({ needsYou: { totalCount: 4 } });
+  });
+
+  it('reads the sidebar count without a snapshot and follows membership changes', async () => {
+    const overview = '{ home(limit: 1) { waitingTotal needsYou { totalCount } } }';
+    const membership = { workspaceId: workspaces.membership, userId };
+    const transaction = vi.spyOn(prisma, '$transaction');
+    const readCount = vi.spyOn(prisma, '$queryRaw');
+
+    async function expectParity(expected: number) {
+      transaction.mockClear();
+      readCount.mockClear();
+      const sidebar = await query(sidebarQuery);
+      expect(sidebar.errors).toBeUndefined();
+      expect(sidebar.data?.home).toEqual({ needsYou: { totalCount: expected } });
+      expect(transaction).not.toHaveBeenCalled();
+      expect(readCount).toHaveBeenCalledTimes(1);
+      const snapshot = await query(overview);
+      expect(snapshot.errors).toBeUndefined();
+      expect(snapshot.data?.home).toMatchObject({ needsYou: { totalCount: expected } });
+    }
+
+    try {
+      const snapshot = await query(overview);
+      const initial = (snapshot.data?.home as { needsYou: { totalCount: number } }).needsYou
+        .totalCount;
+      const hidden = await decision('Count me after joining', 'membership');
+      try {
+        await expectParity(initial);
+        await prisma.workspaceMembership.create({ data: { ...membership, role: 'MEMBER' } });
+        await expectParity(initial + 1);
+        await prisma.workspaceMembership.delete({ where: { workspaceId_userId: membership } });
+        await expectParity(initial);
+      } finally {
+        await prisma.workspaceMembership.deleteMany({ where: membership });
+        await prisma.decision.delete({ where: { id: hidden.id } });
+      }
+    } finally {
+      readCount.mockRestore();
+      transaction.mockRestore();
+    }
+  });
+
+  it('keeps fields requested alongside the count in merged selections and fragments', async () => {
+    const result = await query(`
+      query {
+        snapshot: home { tally: needsYou { total: totalCount } }
+        snapshot: home { ...Visit }
+      }
+      fragment Visit on Home { visitToken moving { totalCount } }
+    `);
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.snapshot).toEqual({
+      tally: { total: expect.any(Number) },
+      visitToken: expect.any(String),
+      moving: { totalCount: expect.any(Number) },
+    });
   });
 
   it('uses a sharp 48-hour cutoff, latest task activity, and noncancelled project totals', async () => {
@@ -330,8 +391,9 @@ describe('Home GraphQL against Postgres', () => {
   });
 
   it('gives the same failure for absent, deleted and nonmember workspaces and rejects invalid limits', async () => {
+    const selection = 'needsYou { totalCount }';
     for (const id of [workspaces.private, workspaces.deleted, 'unknown']) {
-      const result = await query('query($id: ID) { home(workspaceId: $id) { waitingTotal } }', {
+      const result = await query(`query($id: ID) { home(workspaceId: $id) { ${selection} } }`, {
         id,
       });
       expect(result.errors).toMatchObject([
@@ -339,7 +401,7 @@ describe('Home GraphQL against Postgres', () => {
       ]);
     }
     for (const limit of [0, 101]) {
-      const result = await query(`{ home(limit: ${limit}) { waitingTotal } }`);
+      const result = await query(`{ home(limit: ${limit}) { ${selection} } }`);
       expect(result.errors).toMatchObject([{ extensions: { code: 'BAD_USER_INPUT' } }]);
     }
   });

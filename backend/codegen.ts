@@ -26,6 +26,7 @@ const config: CodegenConfig = {
           TaskAttachment: './prisma/client.js#TaskAttachment as TaskAttachmentModel',
           Decision: './prisma/client.js#Decision as DecisionModel',
           DecisionAnswer: './prisma/client.js#DecisionAnswer as DecisionAnswerModel',
+          Home: '../schema/home.js#HomeParent',
           Comment: './prisma/client.js#Comment as CommentModel',
           Webhook: './prisma/client.js#OutgoingWebhook as OutgoingWebhookModel',
           ChangeEvent: './prisma/client.js#ChangeEvent as ChangeEventModel',
