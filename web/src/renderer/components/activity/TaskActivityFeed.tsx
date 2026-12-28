@@ -118,9 +118,7 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
         </div>
       </div>
       {comments.length >= COMMENTS_SHOWN && (
-        <p className="text-fg-faint text-body-sm">
-          Showing the newest {COMMENTS_SHOWN} comments.
-        </p>
+        <p className="text-fg-faint text-body-sm">Showing the newest {COMMENTS_SHOWN} comments.</p>
       )}
       <ActivityTimeline
         showHeading={false}
