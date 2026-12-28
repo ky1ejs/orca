@@ -11,7 +11,7 @@ import {
   quickAnswerRequiresReview,
   stillBlocks,
 } from '../../graphql/decision-cache.js';
-import { useAnswerDecision, useDecision, useUndoDecision } from '../../hooks/useGraphQL.js';
+import { useAnswerDecision, useDecision } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { usePlatform } from '../../platform/usePlatform.js';
 import {
@@ -19,7 +19,7 @@ import {
   useTaskLaunching,
   useTaskStartAction,
 } from './TaskHeaderContext.js';
-import { Button } from '../ui/Button.js';
+import { AnswerReceipt, type DecisionAnswerReceipt } from '../decisions/AnswerReceipt.js';
 import { StateBand } from '../ui/StateBand.js';
 
 type Task = NonNullable<TaskQuery['task']>;
@@ -99,64 +99,19 @@ function linkToDecision(
   navigate({ view: 'decision', id: decision.id, displayId: decision.displayId });
 }
 
-function UndoAnswer({
-  id,
-  answeredAt,
-  onUndo,
+function TaskAnswerReceipt({
+  receipt,
+  reopened,
 }: {
-  id: string;
-  answeredAt: string;
-  onUndo: () => void;
+  receipt: DecisionAnswerReceipt;
+  reopened: () => void;
 }) {
-  const { data, refetch } = useDecision(id);
-  const { undoDecision } = useUndoDecision();
-  const [undoing, setUndoing] = useState(false);
-  const [error, setError] = useState(false);
-  const [confirmAcknowledged, setConfirmAcknowledged] = useState(false);
+  const { data } = useDecision(receipt.id);
   const current = data?.decision;
-  if (current?.status !== DecisionStatus.Answered || current.answeredAt !== answeredAt) return null;
-
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      <p role="status" className="text-body-sm text-fg-muted">
-        {confirmAcknowledged
-          ? 'The asker has already acknowledged this answer.'
-          : 'Recommended answer recorded.'}
-      </p>
-      <Button
-        variant="quiet"
-        disabled={undoing}
-        onClick={async () => {
-          setUndoing(true);
-          const result = await undoDecision(id, {
-            answeredAt,
-            allowAcknowledged: confirmAcknowledged,
-          });
-          setUndoing(false);
-          if (!result.error) {
-            onUndo();
-          } else if (
-            result.error.graphQLErrors.some(
-              (error) => error.extensions.code === 'ANSWER_ACKNOWLEDGED',
-            )
-          ) {
-            setConfirmAcknowledged(true);
-            setError(false);
-          } else {
-            setError(true);
-            refetch({ requestPolicy: 'network-only' });
-          }
-        }}
-      >
-        {undoing ? 'Undoing…' : confirmAcknowledged ? 'Undo acknowledged answer' : 'Undo answer'}
-      </Button>
-      {error && (
-        <p role="alert" className="text-body-sm text-error">
-          Could not reopen this decision. Try again.
-        </p>
-      )}
-    </div>
-  );
+  if (current?.status !== DecisionStatus.Answered || current.answeredAt !== receipt.answeredAt) {
+    return null;
+  }
+  return <AnswerReceipt receipt={receipt} reopened={reopened} />;
 }
 
 export function TaskStatusBand(props: TaskStatusBandProps) {
@@ -164,21 +119,30 @@ export function TaskStatusBand(props: TaskStatusBandProps) {
 }
 
 function TaskStatusBandContent(props: TaskStatusBandProps) {
-  const [answer, setAnswer] = useState<{ id: string; answeredAt: string } | null>(null);
+  const [receipts, setReceipts] = useState<DecisionAnswerReceipt[]>([]);
   if (props.task.status === TaskStatus.Done || props.task.status === TaskStatus.Cancelled)
     return null;
   return (
     <>
-      <CurrentTaskStatus {...props} onAnswer={setAnswer} />
-      {answer && (
-        <UndoAnswer
-          key={`${answer.id}:${answer.answeredAt}`}
-          {...answer}
-          onUndo={() => {
-            setAnswer(null);
-            props.onMutate();
-          }}
-        />
+      <CurrentTaskStatus
+        {...props}
+        onAnswer={(receipt) =>
+          setReceipts((items) => [receipt, ...items.filter((item) => item.id !== receipt.id)])
+        }
+      />
+      {receipts.length > 0 && (
+        <ul className="mt-2 space-y-2" aria-label="Answers recorded">
+          {receipts.map((receipt) => (
+            <TaskAnswerReceipt
+              key={receipt.id + receipt.answeredAt}
+              receipt={receipt}
+              reopened={() => {
+                setReceipts((items) => items.filter((item) => item !== receipt));
+                props.onMutate();
+              }}
+            />
+          ))}
+        </ul>
       )}
     </>
   );
@@ -191,7 +155,7 @@ function CurrentTaskStatus({
   directoryLoading,
   onMutate,
   onAnswer,
-}: TaskStatusBandProps & { onAnswer: (answer: { id: string; answeredAt: string }) => void }) {
+}: TaskStatusBandProps & { onAnswer: (receipt: DecisionAnswerReceipt) => void }) {
   const platform = usePlatform();
   const { navigate } = useNavigation();
   const { answerDecision } = useAnswerDecision();
@@ -229,7 +193,14 @@ function CurrentTaskStatus({
         return;
       }
       const answeredAt = result.data?.answerDecision.answeredAt;
-      if (answeredAt) onAnswer({ id: ownDecision.id, answeredAt });
+      if (answeredAt) {
+        onAnswer({
+          id: ownDecision.id,
+          displayId: ownDecision.displayId,
+          title: ownDecision.title || ownDecision.question,
+          answeredAt,
+        });
+      }
       onMutate();
     };
     return (

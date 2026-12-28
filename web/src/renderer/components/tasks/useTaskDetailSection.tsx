@@ -22,6 +22,18 @@ export function useTaskDetailSection(wide: boolean, taskId: string | null) {
     // transient blur so resizing does not submit the description draft.
     if (focused && focused !== document.activeElement) focused.focus({ preventScroll: true });
     moving.current = false;
+    if (!focused) return;
+
+    // Match the document's scroll padding so the header and footer do not
+    // cover the editor, even when its bounds are inside the viewport.
+    const root = document.documentElement;
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(root);
+    const top = Number.parseFloat(scrollPaddingTop) || 0;
+    const bottom = root.clientHeight - (Number.parseFloat(scrollPaddingBottom) || 0);
+    const bounds = focused.getBoundingClientRect();
+    if (bounds.top < top || bounds.bottom > bottom) {
+      focused.scrollIntoView({ block: 'nearest' });
+    }
   }, [container, taskId, wide]);
 
   return {

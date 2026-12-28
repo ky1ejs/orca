@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {
   CheckStatus,
@@ -108,7 +108,7 @@ afterEach(cleanup);
 
 beforeEach(() => {
   answerDecision.mockReset().mockResolvedValue({});
-  undoDecision.mockReset().mockResolvedValue({});
+  undoDecision.mockReset().mockResolvedValue({ data: { reopenDecision: { id: 'decision-1' } } });
   navigate.mockReset();
   useDecision.mockReset();
   useTaskHeaderControls.mockReset().mockReturnValue({ taskId: 'task-1' });
@@ -124,7 +124,6 @@ describe('TaskStatusBand', () => {
     task.blockingDecisions = [decision('me')];
     const answeredAt = '2026-01-02T00:00:00Z';
     answerDecision.mockResolvedValue({ data: { answerDecision: { answeredAt } } });
-    undoDecision.mockResolvedValue({});
     useDecision.mockReturnValue({
       data: { decision: { status: DecisionStatus.Answered, answeredAt } },
     });
@@ -143,7 +142,7 @@ describe('TaskStatusBand', () => {
         ifUpdatedAt: task.blockingDecisions[0].updatedAt,
       }),
     );
-    await screen.findByRole('button', { name: 'Undo answer' });
+    await screen.findByRole('button', { name: 'Undo' });
     const refreshed = {
       ...task,
       blockingDecisions: [{ ...decision('me'), id: 'decision-2', title: 'Second blocker' }],
@@ -154,18 +153,66 @@ describe('TaskStatusBand', () => {
       data: { decision: { status: DecisionStatus.Answered, answeredAt: '2026-01-03' } },
     });
     update(refreshed);
-    expect(screen.queryByRole('button', { name: 'Undo answer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
     useDecision.mockReturnValue({
       data: { decision: { status: DecisionStatus.Answered, answeredAt } },
     });
     update(refreshed);
-    fireEvent.click(screen.getByRole('button', { name: 'Undo answer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() =>
       expect(undoDecision).toHaveBeenCalledWith('decision-1', {
         answeredAt,
         allowAcknowledged: false,
       }),
     );
+  });
+
+  it('keeps independent receipts when two blockers are answered and undone in reverse order', async () => {
+    const first = { ...decision('me'), title: 'First blocker' };
+    const second = { ...first, id: 'decision-2', displayId: 'ORCA-D2', title: 'Second blocker' };
+    const task = { ...baseTask(), isBlocked: true, blockingDecisions: [first, second] };
+    const versions: Record<string, string> = {
+      [first.id]: '2026-01-02T00:00:00Z',
+      [second.id]: '2026-01-03T00:00:00Z',
+    };
+    answerDecision.mockImplementation(async (id: string) => ({
+      data: { answerDecision: { answeredAt: versions[id] } },
+    }));
+    useDecision.mockImplementation((id: string) => ({
+      data: { decision: { status: DecisionStatus.Answered, answeredAt: versions[id] } },
+    }));
+    const { update } = await renderBand(task);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
+    const receiptFor = (title: string) =>
+      screen.getByText(`Answer recorded for ${title}.`).closest('li')!;
+    await screen.findByText('Answer recorded for First blocker.');
+    update({ ...task, blockingDecisions: [second] });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
+    await screen.findByText('Answer recorded for Second blocker.');
+    update({ ...task, blockingDecisions: [], isBlocked: false });
+
+    undoDecision.mockResolvedValueOnce({
+      error: { graphQLErrors: [], message: 'Could not reopen second blocker' },
+    });
+    fireEvent.click(within(receiptFor(second.title)).getByRole('button', { name: 'Undo' }));
+    expect(await within(receiptFor(second.title)).findByRole('alert')).toHaveTextContent(
+      'Could not reopen second blocker',
+    );
+    fireEvent.click(within(receiptFor(second.title)).getByRole('button', { name: 'Undo' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Answer recorded for Second blocker.')).toBeNull(),
+    );
+    expect(undoDecision).toHaveBeenLastCalledWith(second.id, {
+      answeredAt: versions[second.id],
+      allowAcknowledged: false,
+    });
+
+    fireEvent.click(within(receiptFor(first.title)).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull());
+    expect(undoDecision).toHaveBeenLastCalledWith(first.id, {
+      answeredAt: versions[first.id],
+      allowAcknowledged: false,
+    });
   });
 
   it.each([5, 100, null])('opens the decision before answering for impact %s', async (impact) => {
@@ -357,8 +404,8 @@ describe('TaskStatusBand', () => {
       .mockResolvedValue({});
     await renderBand(task);
     fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Undo answer' }));
-    const confirm = await screen.findByRole('button', { name: 'Undo acknowledged answer' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    const confirm = await screen.findByRole('button', { name: 'Reopen anyway' });
     expect(undoDecision).toHaveBeenCalledTimes(1);
     fireEvent.click(confirm);
     await waitFor(() =>

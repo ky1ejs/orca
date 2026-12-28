@@ -13,7 +13,7 @@ An agent loop raised 13 decisions in one run and acted on their answers ([#323](
 - **The asker acknowledges the answer.** `acknowledgeDecision` records `acknowledgedAt` and `acknowledgedBy` on an answered decision. Only the member who filed it can, since an agent or bot files through that member's account. `DecisionFilter.acknowledged` lists the answers not yet acted on, and the decider sees that theirs was picked up. The decision page offers the button only to a person who asked: an agent or bot often files through its decider's own account, and a click there would take the answer off the agent's list before it acts. Decisions answered before this change start acknowledged, so a loop that moves to the filter doesn't act on them again.
 - **Reopening keeps the answer.** `reopenDecision` moves the answer to a `DecisionAnswer` row with who reopened it and when (and the chosen option's title, since the options can change after a reopen), in the same transaction, guarded on the answer it read, and clears the acknowledgement. `earlierAnswers` returns them newest first, and the decision page shows them. A follow-up question is the reopened decision with its question or background changed, or a comment.
 
-Use `reopenDecision` with `UndoDecisionInput` to undo an exact answer. Only its decider can undo it, and an acknowledged answer requires confirmation. The guarded write preserves answers recorded by another client.
+Use `reopenDecision` with `UndoDecisionInput` to undo an exact answer. Only its decider can undo it, and an acknowledged answer requires confirmation. The guarded write preserves answers recorded by another client. The task status band keeps a separate Undo receipt for each blocker answered during that task visit.
 
 ## Decision queue
 
