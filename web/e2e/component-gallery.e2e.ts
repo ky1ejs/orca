@@ -35,21 +35,47 @@ for (const width of [1440, 375]) {
         'background-color',
         await darkPrimary.evaluate((button) => getComputedStyle(button).backgroundColor),
       );
-      await page.mouse.move(0, 0);
+      async function capture(name: string) {
+        await expect(page).toHaveScreenshot(`${name}.png`, {
+          fullPage: true,
+          maxDiffPixelRatio: 0.002,
+        });
+        await testInfo.attach(name, {
+          body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
+          contentType: 'image/png',
+        });
+      }
+
       for (const [theme, panel] of [
         ['dark', dark],
         ['light', light],
       ] as const) {
+        const prefix = `fathom-${width}-${theme}`;
+        await page.mouse.move(0, 0);
         await panel.getByRole('button', { name: 'File actions' }).press('ArrowDown');
         await expect(panel.getByRole('menuitem', { name: 'Download' })).toBeFocused();
-        await expect(page).toHaveScreenshot(`fathom-${width}-${theme}.png`, {
-          fullPage: true,
-          maxDiffPixelRatio: 0.002,
-        });
-        await testInfo.attach(`fathom-${width}-${theme}`, {
-          body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
-          contentType: 'image/png',
-        });
+        await capture(prefix);
+        await page.keyboard.press('Escape');
+
+        const primary = panel.getByRole('button', { name: 'Start loop' });
+        const secondary = panel.getByRole('button', { name: 'Attach files' });
+        await primary.press('Tab');
+        await expect(secondary).toBeFocused();
+        await expect(secondary).toHaveCSS('outline-width', '2px');
+        await primary.hover();
+        await capture(`${prefix}-buttons`);
+
+        const title = panel.getByRole('textbox', { name: 'Title' });
+        await panel.getByRole('button', { name: 'File actions' }).press('Tab');
+        await expect(title).toBeFocused();
+        await expect(title).toHaveCSS('outline-width', '2px');
+        await secondary.hover();
+        await capture(`${prefix}-field-focus`);
+
+        await title.hover();
+        await panel.getByRole('button', { name: 'Assignee' }).press('ArrowDown');
+        await expect(panel.getByRole('option', { name: 'Nobody' })).toBeFocused();
+        await capture(`${prefix}-select`);
         await page.keyboard.press('Escape');
       }
     } finally {
@@ -142,6 +168,26 @@ test('action menu handles navigation, selection, dismissal and focus return', as
   await expect(light.getByRole('textbox', { name: 'Title' })).toBeFocused();
 });
 
+test('menus work without Array.toSorted and keep initial keyboard focus in view', async ({
+  page,
+}) => {
+  await page.addInitScript(() => Reflect.deleteProperty(Array.prototype, 'toSorted'));
+  await page.setViewportSize({ width: 375, height: 500 });
+  await page.goto(gallery);
+  const light = page.getByRole('region', { name: 'Light' });
+  const trigger = light.getByRole('button', { name: 'File actions' });
+  await trigger.evaluate((button) => {
+    window.scrollBy(0, button.getBoundingClientRect().bottom - window.innerHeight + 5);
+  });
+  const triggerBox = (await trigger.boundingBox())!;
+  expect(triggerBox.y + triggerBox.height).toBeCloseTo(495, 0);
+  await trigger.press('ArrowDown');
+
+  const firstItem = light.getByRole('menuitem', { name: 'Download' });
+  await expect(firstItem).toBeFocused();
+  await expect(firstItem).toBeInViewport({ ratio: 1 });
+});
+
 test('fields support editing, selection, disabled, saving and error feedback', async ({ page }) => {
   await page.goto(gallery);
   const dark = page.getByRole('region', { name: 'Dark' });
@@ -152,7 +198,11 @@ test('fields support editing, selection, disabled, saving and error feedback', a
   const limit = dark.getByRole('spinbutton', { name: 'Review limit' });
   await limit.press('ArrowUp');
   await expect(limit).toHaveValue('4');
-  await expect(dark.getByLabel('Due date')).toHaveValue('2026-12-31');
+  const date = dark.getByLabel('Due date');
+  await expect(date).toHaveValue('2026-12-31');
+  await date.press('ArrowUp');
+  await expect(date).not.toHaveValue('2026-12-31');
+  await expect(date).not.toHaveValue('');
   const select = dark.getByRole('button', { name: 'Assignee' });
   await expect(select).toHaveText('Nobody');
   await select.press('Space');

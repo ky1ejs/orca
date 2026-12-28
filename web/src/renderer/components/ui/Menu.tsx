@@ -33,7 +33,7 @@ export function Menu({ label, trigger, onSelect, className = '', ...props }: Men
   const items: readonly ActionItem[] =
     props.kind === 'listbox'
       ? props.items
-      : props.items.toSorted((a, b) => Number(!!a.destructive) - Number(!!b.destructive));
+      : [...props.items].sort((a, b) => Number(!!a.destructive) - Number(!!b.destructive));
 
   function itemButtons() {
     return [...(popupRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
@@ -62,7 +62,7 @@ export function Menu({ label, trigger, onSelect, className = '', ...props }: Men
 
     position();
     const buttons = itemButtons();
-    (buttons[initialIndex.current] ?? popup).focus({ preventScroll: true });
+    (buttons[initialIndex.current] ?? popup).focus();
     const layout = new ResizeObserver(position);
     layout.observe(root);
     layout.observe(popup);
