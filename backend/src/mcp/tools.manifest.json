@@ -44,6 +44,10 @@
           "type": "string",
           "description": "The comment, in Markdown. Up to 20,000 characters."
         },
+        "headline": {
+          "description": "Optional one-line plain-text summary. Up to 120 characters.",
+          "type": "string"
+        },
         "authorLabel": {
           "description": "Who is writing, when that isn't the signed-in person, such as your agent's or loop's name. Up to 100 characters.",
           "type": "string"

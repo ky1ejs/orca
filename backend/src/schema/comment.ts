@@ -15,6 +15,7 @@ import type { ServerContext } from '../context.js';
 import { requireProjectAccess, requireTaskAccess } from '../auth/workspace.js';
 import { invalidInput } from './errors.js';
 import { requireDecisionAccess } from './decision.js';
+import { unsafeTextCharacter } from '../utils/safe-text.js';
 
 /**
  * Comments are append-only notes on a task, project or decision: an agent's
@@ -25,6 +26,7 @@ import { requireDecisionAccess } from './decision.js';
 
 const MAX_BODY_LENGTH = 20_000;
 const MAX_AUTHOR_LABEL_LENGTH = 100;
+const MAX_HEADLINE_LENGTH = 120;
 const MAX_LIST_SIZE = 200;
 
 /** One subject's comments, newest first, as the `comments` fields return them. */
@@ -103,6 +105,21 @@ export const commentResolvers = {
       if (authorLabel && authorLabel.length > MAX_AUTHOR_LABEL_LENGTH) {
         throw invalidInput(`authorLabel is longer than ${MAX_AUTHOR_LABEL_LENGTH} characters`);
       }
+      const headline = input.headline?.trim() || null;
+      if (headline) {
+        if (Array.from(headline).length > MAX_HEADLINE_LENGTH) {
+          throw invalidInput(`headline is longer than ${MAX_HEADLINE_LENGTH} characters`);
+        }
+        if (/[\r\n\u2028\u2029]/.test(headline)) {
+          throw invalidInput('headline must be one line');
+        }
+        const unsafe = unsafeTextCharacter(headline);
+        if (unsafe) {
+          throw invalidInput(
+            `headline contains unsafe character U+${unsafe.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`,
+          );
+        }
+      }
 
       const subject = await commentSubject(context, input);
       return staged(
@@ -122,6 +139,7 @@ export const commentResolvers = {
             const comment = await tx.comment.create({
               data: {
                 body,
+                headline,
                 authorLabel,
                 authorId: context.userId,
                 ...subject.where,
@@ -137,6 +155,7 @@ export const commentResolvers = {
               ...subject.where,
               authorId: context.userId,
               body,
+              headline,
               authorLabel,
               images: { every: { id: { in: attachmentIds } } },
               AND: attachmentIds.map((id) => ({ images: { some: { id } } })),

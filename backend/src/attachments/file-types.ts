@@ -1,4 +1,5 @@
 import config from './attachment-types.json' with { type: 'json' };
+import { unsafeTextCharacter } from '../utils/safe-text.js';
 
 /**
  * How Orca treats an attachment (GraphQL's AttachmentKind). IMAGE is shown
@@ -102,10 +103,6 @@ export function unacceptedTypeMessage(label: string): string {
  * pane. C1 counts because xterm.js reads U+009B as CSI and U+009D as OSC, the
  * same escapes as their 7-bit ESC forms.
  */
-const UNSAFE_TEXT_CHARACTER =
-  // eslint-disable-next-line no-control-regex -- matching control characters is the point
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/;
-
 function codePoint(char: string): string {
   return `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
 }
@@ -117,11 +114,11 @@ async function checkText(file: Blob, label: string): Promise<string | null> {
   } catch {
     return `${label} is not valid UTF-8`;
   }
-  const unsafe = UNSAFE_TEXT_CHARACTER.exec(text);
+  const unsafe = unsafeTextCharacter(text);
   if (!unsafe) return null;
-  const line = text.slice(0, unsafe.index).split('\n').length;
+  const line = text.slice(0, text.indexOf(unsafe)).split('\n').length;
   return (
-    `${label} contains ${codePoint(unsafe[0])} on line ${line}. A text file may not hold ` +
+    `${label} contains ${codePoint(unsafe)} on line ${line}. A text file may not hold ` +
     'control characters other than tab, line feed and carriage return (C1 controls, ' +
     'U+0080 to U+009F, among them) or bidirectional formatting characters (U+202A to ' +
     'U+202E, U+2066 to U+2069)'

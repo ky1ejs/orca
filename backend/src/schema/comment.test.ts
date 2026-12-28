@@ -45,18 +45,20 @@ describe('addComment', () => {
     const comment = await addComment(ctx, {
       taskId: 't1',
       body: '  step 2 done \n',
+      headline: '  Step 2 done  ',
       authorLabel: ' [loop] ',
     });
     expect(ctx.prisma.comment.create).toHaveBeenCalledWith({
       data: {
         body: 'step 2 done',
+        headline: 'Step 2 done',
         authorLabel: '[loop]',
         authorId: 'user1',
         workspaceId: 'ws1',
         taskId: 't1',
       },
     });
-    expect(comment).toMatchObject({ body: 'step 2 done' });
+    expect(comment).toMatchObject({ body: 'step 2 done', headline: 'Step 2 done' });
     expect(ctx.pubsub.publish).toHaveBeenCalledWith('taskChanged', TASK);
     expect(ctx.pubsub.publish).toHaveBeenCalledWith('commentAdded', comment);
   });
@@ -100,6 +102,31 @@ describe('addComment', () => {
       addComment(ctx, { taskId: 't1', body: 'x', authorLabel: 'l'.repeat(101) }),
     ).rejects.toThrow(/authorLabel is longer than 100/);
     expect(ctx.prisma.comment.create).not.toHaveBeenCalled();
+  });
+
+  it('accepts omitted headlines and validates supplied headlines as one-line safe text', async () => {
+    const ctx = createMockContext();
+    await addComment(ctx, { taskId: 't1', body: 'ordinary comment' });
+    expect(ctx.prisma.comment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ headline: null }),
+    });
+
+    await addComment(ctx, { taskId: 't1', body: 'unicode', headline: '🙂'.repeat(120) });
+    await expect(
+      addComment(ctx, { taskId: 't1', body: 'too long', headline: '🙂'.repeat(121) }),
+    ).rejects.toThrow(/headline is longer than 120/);
+    for (const separator of ['\n', '\r', '\u2028', '\u2029']) {
+      await expect(
+        addComment(ctx, { taskId: 't1', body: 'line break', headline: `first${separator}second` }),
+      ).rejects.toThrow(/headline must be one line/);
+    }
+    await expect(
+      addComment(ctx, { taskId: 't1', body: 'control', headline: `hidden\u009b` }),
+    ).rejects.toThrow(/unsafe character U\+009B/);
+    await expect(
+      addComment(ctx, { taskId: 't1', body: 'bidi', headline: `hidden\u202e` }),
+    ).rejects.toThrow(/unsafe character U\+202E/);
+    expect(ctx.prisma.comment.create).toHaveBeenCalledTimes(2);
   });
 
   it("refuses a subject in a workspace the caller doesn't belong to", async () => {

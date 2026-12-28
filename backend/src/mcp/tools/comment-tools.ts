@@ -5,7 +5,7 @@ import { type McpToolsDeps, runGraphqlTool, toolError } from './helpers.js';
 // This file is the same in backend/src/mcp/tools/ and web/src/shared/hooks/mcp-tools/.
 
 const COMMENT_FIELDS =
-  'attachments { id filename mimeType kind byteSize } id body authorLabel author { id name } createdAt';
+  'attachments { id filename mimeType kind byteSize } id body headline authorLabel author { id name } createdAt';
 
 const SUBJECT = {
   taskId: z.string().optional().describe('The task ID'),
@@ -46,6 +46,10 @@ export function registerCommentTools(server: McpServer, deps: McpToolsDeps): voi
           ),
         ...SUBJECT,
         body: z.string().describe('The comment, in Markdown. Up to 20,000 characters.'),
+        headline: z
+          .string()
+          .optional()
+          .describe('Optional one-line plain-text summary. Up to 120 characters.'),
         authorLabel: z
           .string()
           .optional()
@@ -54,14 +58,14 @@ export function registerCommentTools(server: McpServer, deps: McpToolsDeps): voi
           ),
       },
     },
-    async ({ body, authorLabel, uploadIds, ...subject }) => {
+    async ({ body, headline, authorLabel, uploadIds, ...subject }) => {
       const named = oneSubject(subject);
       if ('isError' in named) return named;
       return runGraphqlTool(
         deps,
         'add comment',
         `mutation AddComment($input: AddCommentInput!) { addComment(input: $input) { ${COMMENT_FIELDS} } }`,
-        { input: { [named.field]: named.id, body, authorLabel, uploadIds } },
+        { input: { [named.field]: named.id, body, headline, authorLabel, uploadIds } },
         'addComment',
       );
     },
