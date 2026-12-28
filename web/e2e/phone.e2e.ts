@@ -157,7 +157,10 @@ test('bottom tabs and account controls reach their destinations', async ({ page 
 
 async function expectTapHeight(control: Locator, minimum = 44) {
   await expect(control).toBeVisible();
-  expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(minimum);
+  // A modal’s entrance animation temporarily scales its visible controls.
+  await expect
+    .poll(async () => (await control.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(minimum);
 }
 
 test('Home features the top decision and sends a guarded recommended answer', async ({ page }) => {
