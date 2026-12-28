@@ -83,21 +83,27 @@ export const TaskDetailSidebar = memo(function TaskDetailSidebar({
           <PropertyRow label="Priority">
             <PriorityChip
               priority={task.priority}
-              onChange={(priority) => updateTask(task.id, { priority })}
+              onChange={async (priority) => {
+                await updateTask(task.id, { priority });
+              }}
             />
           </PropertyRow>
           <PropertyRow label="Project">
             <ProjectChip
               projectId={task.projectId}
               projects={workspaceProjects}
-              onChange={(projectId) => updateTask(task.id, { projectId })}
+              onChange={async (projectId) => {
+                await updateTask(task.id, { projectId });
+              }}
             />
           </PropertyRow>
           <PropertyRow label="Assignee">
             <AssigneeChip
               assignee={task.assignee ?? null}
               members={workspaceMembers}
-              onChange={(assigneeId) => updateTask(task.id, { assigneeId })}
+              onChange={async (assigneeId) => {
+                await updateTask(task.id, { assigneeId });
+              }}
               testId="assignee-select"
             />
           </PropertyRow>

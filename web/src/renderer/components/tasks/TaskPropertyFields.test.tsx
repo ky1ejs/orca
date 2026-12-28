@@ -97,12 +97,22 @@ it('shows the current project and saves a project selection', async () => {
   expect(screen.queryByRole('menu')).toBeNull();
 });
 
+function pendingSave() {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((succeed, fail) => {
+    resolve = succeed;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 const bug = { id: 'bug', name: 'Bug', color: '#f00' };
 
 it('keeps the menu open and accumulates label changes while a save is pending', async () => {
   const user = userEvent.setup();
-  const firstSave = Promise.withResolvers<void>();
-  const lastSave = Promise.withResolvers<void>();
+  const firstSave = pendingSave();
+  const lastSave = pendingSave();
   const onChange = vi
     .fn()
     .mockReturnValueOnce(firstSave.promise)
@@ -152,7 +162,7 @@ it('keeps the menu open and accumulates label changes while a save is pending', 
 
 it('returns to the saved labels and reports a failed save', async () => {
   const user = userEvent.setup();
-  const save = Promise.withResolvers<void>();
+  const save = pendingSave();
   const onChange = vi.fn().mockReturnValue(save.promise);
   render(<LabelPicker workspaceId="ws1" selectedLabels={[bug]} onChange={onChange} />);
   const trigger = screen.getByRole('button', { name: 'Labels' });

@@ -216,7 +216,10 @@ test('saves quick label selections together while the first request is delayed',
 }) => {
   let task: Task | null = null;
   let available: LabelsQuery['labels'] = [];
-  const firstSave = Promise.withResolvers<void>();
+  let releaseFirstSave!: () => void;
+  const firstSave = new Promise<void>((resolve) => {
+    releaseFirstSave = resolve;
+  });
   const requests: string[][] = [];
   const missing = await useFakeBackend(page, (operation, answer) => {
     if (operation === 'Task') task = (answer as { data: TaskQuery }).data.task;
@@ -230,9 +233,9 @@ test('saves quick label selections together while the first request is delayed',
       variables: UpdateTaskMutationVariables;
     };
     if (operationName !== 'UpdateTask') return route.fallback();
-    const ids = variables.input.labelIds ?? [];
+    const ids = (variables.input.labelIds ?? []).map(String);
     requests.push(ids);
-    if (requests.length === 1) await firstSave.promise;
+    if (requests.length === 1) await firstSave;
     await route.fulfill({
       json: {
         data: { updateTask: { ...task, labels: available.filter(({ id }) => ids.includes(id)) } },
@@ -242,6 +245,7 @@ test('saves quick label selections together while the first request is delayed',
 
   await page.goto(TASK_ADDRESS);
   const field = page.getByRole('button', { name: 'Labels' });
+  await field.waitFor();
   await expect(field).toHaveAccessibleDescription('bug');
   await field.click();
   const customer = page.getByRole('menuitemcheckbox', { name: 'customer' });
@@ -259,7 +263,7 @@ test('saves quick label selections together while the first request is delayed',
       response.request().method() === 'POST' &&
       response.request().postDataJSON().variables?.input?.labelIds?.length === 3,
   );
-  firstSave.resolve();
+  releaseFirstSave();
   await saved;
   expect(requests[1]).toEqual(ids(['bug', 'customer', 'design']));
   await page.keyboard.press('Escape');
