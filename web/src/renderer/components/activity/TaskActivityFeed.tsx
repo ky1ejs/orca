@@ -8,9 +8,10 @@ import {
 } from '../../hooks/useGraphQL.js';
 import { useActivityEdges } from '../../hooks/useActivityEdges.js';
 import { ActivityTimeline } from './ActivityTimeline.js';
-import { AttachmentPicker, useAttachmentPicker } from '../AttachmentPicker.js';
+import { AttachmentPicker } from '../AttachmentPicker.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { Button } from '../ui/Button.js';
+import { useCommentComposer } from '../comments/useCommentComposer.js';
 
 interface TaskActivityFeedProps {
   taskId: string;
@@ -29,10 +30,21 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
   });
   const { addComment } = useAddComment();
   const [uploadFiles] = useState(createBatchUploader);
-  const picker = useAttachmentPicker();
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [commentError, setCommentError] = useState<string | null>(null);
+  const {
+    body,
+    busy,
+    draft,
+    error: commentError,
+    picker,
+    setDraft,
+    submit,
+  } = useCommentComposer(async (body, files) => {
+    const uploadIds = files?.length
+      ? await uploadFiles('TASK_COMMENT', taskId, files, body)
+      : undefined;
+    const result = await addComment({ kind: 'task', id: taskId }, body, uploadIds);
+    return result.error ? graphQLErrorMessage(result.error) : null;
+  });
   const activity = data?.task?.activity;
 
   const onAdvanceCursor = useCallback((cursor: string) => setAfterCursor(cursor), []);
@@ -40,29 +52,6 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
     activity,
     onAdvanceCursor,
   );
-
-  const submit = async () => {
-    const body = draft.trim();
-    if (!body || busy) return;
-    setBusy(true);
-    setCommentError(null);
-    try {
-      const uploadIds = picker.files.length
-        ? await uploadFiles('TASK_COMMENT', taskId, picker.files, body)
-        : undefined;
-      const result = await addComment({ kind: 'task', id: taskId }, body, uploadIds);
-      if (result.error) {
-        setCommentError(graphQLErrorMessage(result.error));
-      } else {
-        setDraft('');
-        picker.clear();
-      }
-    } catch {
-      setCommentError('Could not upload comment files. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -86,7 +75,7 @@ export function TaskActivityFeed({ taskId }: TaskActivityFeedProps) {
             size="sm"
             busy={busy}
             busyLabel="Posting…"
-            disabled={!draft.trim()}
+            disabled={!body}
             onClick={() => void submit()}
           >
             Comment

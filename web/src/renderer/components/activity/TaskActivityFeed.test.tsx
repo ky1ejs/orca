@@ -6,10 +6,15 @@ import '@testing-library/jest-dom/vitest';
 import { TaskActivityFeed } from './TaskActivityFeed.js';
 
 const mocks = vi.hoisted(() => ({
+  uploadFiles: vi.fn(),
   useTaskActivity: vi.fn(),
   useComments: vi.fn(),
   useAddComment: vi.fn(),
   addComment: vi.fn(),
+}));
+
+vi.mock('../../graphql/uploads.js', () => ({
+  createBatchUploader: () => mocks.uploadFiles,
 }));
 
 vi.mock('../../hooks/useGraphQL.js', () => ({
@@ -77,5 +82,45 @@ describe('TaskActivityFeed', () => {
     response.resolve({});
     expect(await screen.findByRole('button', { name: 'Comment' })).toBeDisabled();
     expect(input).toHaveValue('');
+  });
+
+  it('uploads comment attachments for the current task and clears them on success', async () => {
+    const file = new File(['image'], 'screen.png', { type: 'image/png' });
+    mocks.uploadFiles.mockResolvedValueOnce(['upload-1']);
+    mocks.addComment.mockResolvedValueOnce({});
+    setup();
+    await userEvent.type(screen.getByLabelText('New comment'), 'See screenshot');
+    await userEvent.upload(screen.getByLabelText('Attach files'), file);
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+
+    expect(mocks.uploadFiles).toHaveBeenCalledWith(
+      'TASK_COMMENT',
+      'task1',
+      [file],
+      'See screenshot',
+    );
+    expect(mocks.addComment).toHaveBeenCalledWith({ kind: 'task', id: 'task1' }, 'See screenshot', [
+      'upload-1',
+    ]);
+    expect(screen.queryByRole('button', { name: 'Remove screen.png' })).toBeNull();
+    expect(screen.getByLabelText('New comment')).toHaveValue('');
+  });
+
+  it('keeps the draft and selected files when attachment upload fails', async () => {
+    mocks.uploadFiles.mockRejectedValueOnce(new Error('Network unavailable'));
+    setup();
+    await userEvent.type(screen.getByLabelText('New comment'), 'Keep with attachment');
+    await userEvent.upload(
+      screen.getByLabelText('Attach files'),
+      new File(['image'], 'screen.png', { type: 'image/png' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not upload comment files. Try again.',
+    );
+    expect(screen.getByLabelText('New comment')).toHaveValue('Keep with attachment');
+    expect(screen.getByRole('button', { name: 'Remove screen.png' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comment' })).toBeEnabled();
   });
 });

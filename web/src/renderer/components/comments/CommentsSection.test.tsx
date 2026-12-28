@@ -77,6 +77,23 @@ describe('CommentsSectionContent', () => {
     expect(screen.getByLabelText('New comment')).toHaveValue('Draft');
   });
 
+  it('recovers from a rejected submission and keeps the draft available to retry', async () => {
+    const onAdd = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(null);
+    renderComments([], onAdd);
+    await userEvent.type(screen.getByLabelText('New comment'), 'Retry this comment');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not upload comment files. Try again.',
+    );
+    expect(screen.getByLabelText('New comment')).toHaveValue('Retry this comment');
+    expect(screen.getByRole('button', { name: 'Comment' })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    await waitFor(() => expect(screen.getByLabelText('New comment')).toHaveValue(''));
+    expect(onAdd).toHaveBeenCalledTimes(2);
+  });
+
   it('says when only the newest comments are shown', () => {
     renderComments(Array.from({ length: 200 }, (_, i) => comment({ id: `c${i}` })));
     expect(screen.getByText('Showing the newest 200 comments.')).toBeInTheDocument();
