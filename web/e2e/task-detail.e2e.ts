@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type {
   LabelsQuery,
+  TaskActivityQuery,
   TaskQuery,
   UpdateTaskMutationVariables,
 } from '../src/renderer/graphql/__generated__/generated.js';
@@ -22,6 +23,22 @@ const LONG_TITLE =
   'Keep the saved cart available to returning customers after the payment provider redirects their browser';
 const START_DESCRIPTION = 'Customers drop off at this step.';
 const END_DESCRIPTION = 'Guest checkout keeps the same delivery options.';
+const LINKED_PULL_REQUEST = {
+  __typename: 'PullRequest',
+  id: 'pr-42',
+  number: 42,
+  url: 'https://github.com/acme/repo/pull/42',
+  title: 'Preserve the cart during checkout',
+  repository: 'acme/repo',
+  headBranch: 'fix/preserve-returning-customers-cart',
+  status: PullRequestStatus.Open,
+  draft: false,
+  reviewStatus: ReviewStatus.ChangesRequested,
+  checkStatus: CheckStatus.Success,
+  author: 'Sam Rivera',
+  createdAt: '2026-12-13T09:08:23.228Z',
+  updatedAt: '2026-12-28T10:00:00.000Z',
+} as const;
 
 function description(wordCount: number) {
   const words =
@@ -35,24 +52,12 @@ function description(wordCount: number) {
   return [START_DESCRIPTION, ...paragraphs, END_DESCRIPTION].join('\n\n');
 }
 
+function populatePullRequest(task: Task) {
+  task.pullRequests = [LINKED_PULL_REQUEST];
+}
+
 function populate(task: Task) {
-  task.pullRequests = [
-    {
-      __typename: 'PullRequest',
-      id: 'pr-42',
-      number: 42,
-      url: 'https://github.com/acme/repo/pull/42',
-      title: 'Preserve the cart during checkout',
-      repository: 'acme/repo',
-      headBranch: 'fix/preserve-returning-customers-cart',
-      status: PullRequestStatus.Open,
-      draft: false,
-      reviewStatus: ReviewStatus.ChangesRequested,
-      checkStatus: CheckStatus.Success,
-      author: 'Sam Rivera',
-      createdAt: '2026-12-13T09:08:23.228Z',
-    },
-  ];
+  populatePullRequest(task);
   const blockedBy = task.relationships.find(
     (link) => link.displayType === TaskRelationshipDisplayType.BlockedBy,
   )!;
@@ -92,6 +97,15 @@ async function open(
   return missing;
 }
 
+function populateActivityPullRequest(operation: string, answer: unknown) {
+  // Task and TaskActivity populate the same task in graphcache.
+  if (operation === 'TaskActivity') {
+    const task = (answer as { data: TaskActivityQuery }).data.task;
+    if (task) task.pullRequests = [LINKED_PULL_REQUEST];
+  }
+  return answer;
+}
+
 function populateActivity(operation: string, answer: unknown) {
   if (operation === 'TaskComments') {
     const task = (answer as { data: { task: { comments: unknown[] } } }).data.task;
@@ -118,21 +132,7 @@ function populateActivity(operation: string, answer: unknown) {
       },
     ];
   }
-  if (operation === 'TaskActivity') {
-    const task = (answer as { data: { task: { pullRequests?: unknown[] } } }).data.task;
-    task.pullRequests = [
-      {
-        __typename: 'PullRequest',
-        id: 'pr-42',
-        number: 42,
-        title: 'Preserve the cart during checkout',
-        url: 'https://github.com/acme/repo/pull/42',
-        status: 'OPEN',
-        updatedAt: '2026-12-28T10:00:00.000Z',
-      },
-    ];
-  }
-  return answer;
+  return populateActivityPullRequest(operation, answer);
 }
 
 test.afterEach(async ({ page }) => {
@@ -143,13 +143,13 @@ for (const theme of ['light', 'dark'] as const) {
   test(`shows the task overview at 1440px and orders the sections at 375px in ${theme}`, async ({
     page,
   }, testInfo) => {
-    const missing = await open(page, populate, 1440, theme);
+    const missing = await open(page, populate, 1440, theme, populateActivityPullRequest);
     const heading = (name: string) => page.getByRole('heading', { name, exact: true });
     const property = heading('Properties');
     const text = page.getByText(START_DESCRIPTION, { exact: true });
     const pr = page
       .getByRole('listitem')
-      .filter({ has: page.getByRole('link', { name: 'Preserve the cart during checkout' }) });
+      .filter({ has: page.getByRole('link', { name: LINKED_PULL_REQUEST.title, exact: true }) });
     await expect(property).toBeInViewport({ ratio: 1 });
     await expect(text).toBeInViewport({ ratio: 1 });
     await expect(pr).toBeInViewport({ ratio: 1 });
@@ -388,7 +388,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`shows the unified task activity on desktop and phone in ${theme}`, async ({
     page,
   }, testInfo) => {
-    const missing = await open(page, () => {}, 1440, theme, populateActivity);
+    const missing = await open(page, populatePullRequest, 1440, theme, populateActivity);
     const activityHeading = page.getByRole('heading', { name: 'Activity', exact: true });
     await activityHeading.scrollIntoViewIfNeeded();
     const commentBox = page.getByLabel('New comment');
