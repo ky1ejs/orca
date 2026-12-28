@@ -50,7 +50,6 @@ export function testDecision(
     acknowledgedAt: null,
     acknowledgedBy: null,
     earlierAnswers: [],
-    blockedProjects: [],
     blockedTasks: [
       {
         __typename: 'Task',

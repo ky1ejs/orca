@@ -8,6 +8,7 @@ import {
   UNTRUSTED_TASK_NOTICE,
   flagExternalTasks,
   graphqlRequest,
+  graphqlRequestWithProjectLinks,
   resolveToken,
   toolError,
   presentAttachment,
@@ -432,7 +433,7 @@ export function registerQueryTools(server: McpServer, deps: McpToolsDeps): void 
       `;
 
       try {
-        const json = await graphqlRequest(deps.backendUrl, token, query, { id });
+        const json = await graphqlRequestWithProjectLinks(deps.backendUrl, token, query, { id });
 
         if (json.errors || !json.data?.project) {
           return toolError(

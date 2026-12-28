@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { Provider, type Client, type Operation } from 'urql';
+import { CombinedError, Provider, type Client, type Operation } from 'urql';
 import { fromValue, makeSubject, map, merge, never, pipe, type Source } from 'wonka';
 import type { OperationDefinitionNode } from 'graphql';
 import '../../src/renderer/index.css';
@@ -26,7 +26,7 @@ const orca = { __typename: 'Workspace' as const, id: 'ws-1', name: 'Orca', slug:
 const pillar = { __typename: 'Workspace' as const, id: 'ws-2', name: 'Pillar', slug: 'pillar' };
 
 const blockedProject = { __typename: 'Project' as const, id: 'p1', name: 'Mail client' };
-let syncEngine = testDecision({ blockedProjects: [blockedProject] });
+let syncEngine = testDecision();
 const pillarBeta = testDecision({
   id: 'd4',
   displayId: 'PILLAR-D4',
@@ -40,7 +40,6 @@ const pillarBeta = testDecision({
   },
   options: [],
   recommendedOption: null,
-  blockedProjects: [],
   blockedTasks: [],
   createdAt: ago(26),
 });
@@ -90,6 +89,19 @@ function answer(input: AnswerDecisionInput): DecisionDetailFragment {
 function respond(operation: Operation): Source<unknown> {
   const definition = operation.query.definitions[0] as OperationDefinitionNode;
   const result = (data: unknown) => fromValue({ operation, data, stale: false, hasNext: false });
+  const legacyErrors: Record<string, string> = {
+    DecisionProjectLinks: 'Cannot query field "blockedProjects" on type "Decision".',
+    ProjectDecisionLinks: 'Cannot query field "blockingDecisions" on type "Project".',
+  };
+  const error = legacyErrors[definition.name?.value ?? ''];
+  if (error && new URLSearchParams(location.search).has('legacyBackend')) {
+    return fromValue({
+      operation,
+      error: new CombinedError({ graphQLErrors: [error] }),
+      stale: false,
+      hasNext: false,
+    });
+  }
   switch (definition.name?.value) {
     case 'Me':
       return result({ me: { ...kyle, email: 'kyle@example.com' } });
@@ -107,9 +119,23 @@ function respond(operation: Operation): Source<unknown> {
           completedAt: null,
           attachments: [],
           tasks: [],
+        },
+      });
+    case 'DecisionProjectLinks':
+      return result({
+        decision: {
+          id: operation.variables.id,
+          blockedProjects: operation.variables.id === syncEngine.id ? [blockedProject] : [],
+        },
+      });
+    case 'ProjectDecisionLinks':
+      return result({
+        project: {
+          id: blockedProject.id,
           blockingDecisions: [
             {
               ...syncEngine,
+              blockedProjects: [blockedProject],
               decider: { ...syncEngine.decider, name: 'Alexandriamaximilian'.repeat(4) },
             },
           ],

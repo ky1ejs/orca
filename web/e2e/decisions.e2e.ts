@@ -180,3 +180,18 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('project and decision pages work before the backend supports links', async ({ page }) => {
+  await page.goto(`${PAGE}?legacyBackend#/orca/projects/p1`);
+  await expect(page.getByRole('heading', { name: 'Mail client' })).toBeVisible();
+  await expect(page.getByTestId('project-decisions')).toHaveCount(0);
+
+  await page.goto(`${PAGE}?legacyBackend#/orca/decisions/ORCA-D1`);
+  const detail = page.getByTestId('decision-detail');
+  await expect(detail.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(detail.getByText('Build the offline queue')).toBeVisible();
+  await expect(detail.getByRole('button', { name: 'Project Mail client' })).toHaveCount(0);
+  await detail.getByText('Local queue with IMAP fallback').click();
+  await detail.getByRole('button', { name: 'Choose B' }).click();
+  await expect(page.getByTestId('decision-outcome')).toBeVisible();
+});

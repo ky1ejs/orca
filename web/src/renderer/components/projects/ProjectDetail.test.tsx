@@ -18,7 +18,6 @@ function renderProject(completedAt: string | null, error?: CombinedError) {
     name: 'Checkout',
     completedAt,
     attachments: [],
-    blockingDecisions: [],
     tasks: ['TODO', 'DONE', 'CANCELLED', 'IN_REVIEW'].map((status, i) => ({
       id: `t${i}`,
       displayId: `ORCA-${i}`,

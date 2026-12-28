@@ -1,3 +1,5 @@
+import { useQuery } from 'urql';
+import { ProjectDecisionLinksDocument } from '../../graphql/__generated__/generated.js';
 import { BlockingDecisionList } from '../decisions/TaskDecisionList.js';
 import { ProjectAttachments } from './ProjectAttachments.js';
 import { ProjectDescription } from './ProjectDescription.js';
@@ -22,6 +24,11 @@ interface ProjectDetailProps {
 
 export function ProjectDetail({ projectId }: ProjectDetailProps) {
   const { data, fetching, error, refetch } = useProject(projectId);
+  const [{ data: links }] = useQuery({
+    query: ProjectDecisionLinksDocument,
+    variables: { id: projectId },
+    pause: !data?.project,
+  });
   const { updateProject } = useUpdateProject();
   const { archiveProject } = useArchiveProject();
   const { navigate, goToParent } = useNavigation();
@@ -207,7 +214,7 @@ export function ProjectDetail({ projectId }: ProjectDetailProps) {
         refresh={() => refetch({ requestPolicy: 'network-only' })}
       />
       <BlockingDecisionList
-        decisions={project.blockingDecisions
+        decisions={(links?.project?.blockingDecisions ?? [])
           .filter(({ blockedProjects }) => blockedProjects.some(({ id }) => id === projectId))
           .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN'))}
         target="project"

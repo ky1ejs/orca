@@ -241,19 +241,6 @@ export const InitiativeQueryDocument = /* GraphQL */ `
 export const ProjectQueryDocument = /* GraphQL */ `
   query Project($id: ID!) {
     project(id: $id) {
-      blockingDecisions {
-        id
-        displayId
-        question
-        status
-        decider {
-          id
-          name
-        }
-        blockedProjects {
-          id
-        }
-      }
       attachments {
         id
         filename
@@ -628,10 +615,6 @@ export const WorkspaceDecisionsQueryDocument = /* GraphQL */ `
 export const DecisionDetailFragmentDocument = /* GraphQL */ `
   fragment DecisionDetail on Decision {
     ...DecisionSummary
-    blockedProjects {
-      id
-      name
-    }
     number
     attachments {
       id
@@ -814,5 +797,40 @@ export const FinalizeAttachmentUploadMutationDocument = /* GraphQL */ `
 export const DeleteAttachmentMutationDocument = /* GraphQL */ `
   mutation DeleteAttachment($id: ID!) {
     deleteAttachment(id: $id)
+  }
+`;
+
+// Keep optional relationship fields separate from existing page and write documents
+// so the app can load during an independent backend rollout.
+export const ProjectDecisionLinksQueryDocument = /* GraphQL */ `
+  query ProjectDecisionLinks($id: ID!) {
+    project(id: $id) {
+      id
+      blockingDecisions {
+        id
+        displayId
+        question
+        status
+        decider {
+          id
+          name
+        }
+        blockedProjects {
+          id
+        }
+      }
+    }
+  }
+`;
+
+export const DecisionProjectLinksQueryDocument = /* GraphQL */ `
+  query DecisionProjectLinks($id: ID!) {
+    decision(id: $id) {
+      id
+      blockedProjects {
+        id
+        name
+      }
+    }
   }
 `;
