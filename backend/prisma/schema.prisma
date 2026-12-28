@@ -628,6 +628,7 @@ model Comment {
   workspaceId String
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   body        String
+  headline    String?
   /// The account that wrote it. An agent writes through someone's account.
   authorId    String?
   author      User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)

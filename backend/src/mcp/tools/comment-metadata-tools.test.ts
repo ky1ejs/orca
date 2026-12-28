@@ -3,15 +3,18 @@ import { connect } from './test-client.js';
 
 describe('add_comment', () => {
   it('adds the comment to the one subject named', async () => {
-    const { calls, call } = await connect({ addComment: { id: 'c1', body: 'done' } });
+    const { calls, call } = await connect({
+      addComment: { id: 'c1', body: 'done', headline: 'Completed' },
+    });
     const result = await call('add_comment', {
       decisionId: 'ORCA-D3',
       body: 'done',
+      headline: 'Completed',
       authorLabel: 'loop',
     });
     expect(result.isError).toBe(false);
     expect(calls[0].variables).toEqual({
-      input: { decisionId: 'ORCA-D3', body: 'done', authorLabel: 'loop' },
+      input: { decisionId: 'ORCA-D3', body: 'done', headline: 'Completed', authorLabel: 'loop' },
     });
   });
 
@@ -31,7 +34,7 @@ describe('add_comment', () => {
 
 describe('list_comments', () => {
   it("returns the subject's comments, passing since and limit", async () => {
-    const comments = [{ id: 'c2', body: 'newer' }];
+    const comments = [{ id: 'c2', body: 'newer', headline: 'Recent update' }];
     const { calls, call } = await connect({ project: { comments } });
     const result = await call('list_comments', {
       projectId: 'p1',

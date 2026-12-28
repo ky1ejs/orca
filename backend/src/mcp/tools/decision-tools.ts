@@ -98,7 +98,7 @@ export function registerDecisionTools(server: McpServer, deps: McpToolsDeps): vo
         deps,
         'get decision',
         `query Decision($id: ID!) { decision(id: $id) { ${DECISION_FIELDS}
-          comments(first: 50) { id body authorLabel author { id name } createdAt } } }`,
+          comments(first: 50) { id body headline authorLabel author { id name } createdAt } } }`,
         { id },
         'decision',
         presentDecision,

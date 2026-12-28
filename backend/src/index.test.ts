@@ -269,13 +269,24 @@ describe('server integration', () => {
       );
 
       await gql(
-        `mutation A($input: AddCommentInput!) { addComment(input: $input) { id } }`,
+        `mutation A($input: AddCommentInput!) { addComment(input: $input) { id headline } }`,
         authToken,
-        { operationName: 'A', variables: { input: { taskId, body: 'hello' } } },
+        {
+          operationName: 'A',
+          variables: { input: { taskId, body: 'hello', headline: 'Webhook note' } },
+        },
       );
       const comment = JSON.parse((await waitFor('comment.added')).body);
       expect(comment.data).toMatchObject({ taskId, workspaceId });
       expect(comment.data.body).toBeUndefined();
+      const listed = await gql(
+        `query C($id: ID!) { task(id: $id) { comments { body headline } } }`,
+        authToken,
+        { operationName: 'C', variables: { id: taskId } },
+      );
+      expect(
+        (listed.body.data as { task: { comments: Array<{ headline: string }> } }).task.comments,
+      ).toEqual([{ body: 'hello', headline: 'Webhook note' }]);
 
       // Another member can't see the webhook, and only its creator reads the secret.
       const otherLogin = await gql(

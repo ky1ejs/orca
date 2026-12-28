@@ -394,6 +394,8 @@ type Comment {
   attachments: [MessageImage!]!
   id: ID!
   body: String!
+  "An optional one-line plain-text summary, up to 120 characters."
+  headline: String
   "The account it was added through."
   author: User
   "Who wrote it when that isn't the account's person, such as an agent's name."
@@ -528,6 +530,8 @@ input AddCommentInput {
   decisionId: ID
   "Up to 20,000 characters."
   body: String!
+  "An optional one-line plain-text summary, up to 120 characters."
+  headline: String
   "Who is writing when that isn't the account's person, such as an agent's name. Up to 100 characters."
   authorLabel: String
 }
