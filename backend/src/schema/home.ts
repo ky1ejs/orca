@@ -1,5 +1,7 @@
+import { Kind, type FieldNode } from 'graphql';
 import { Prisma } from '../__generated__/prisma/client.js';
 import type {
+  Home,
   HomeCompletion,
   HomeMovingProject,
   HomeQuietItem,
@@ -29,6 +31,44 @@ type ReadScope = {
 
 type Counted<T> = T & { totalCount: number };
 
+type HomeCount = { needsYou: { totalCount: number } };
+export type HomeParent =
+  | HomeCount
+  | (Omit<Home, 'needsYou' | 'decisions' | 'actions' | 'waitingTotal'> &
+      Awaited<ReturnType<typeof needsYou>>);
+
+function selectsOnlyNeedsCount(nodes: readonly FieldNode[]) {
+  // Check every merged occurrence by schema field name. Fragment selections
+  // use the full read so no requested field can be omitted.
+  return nodes.every((node) =>
+    node.selectionSet?.selections.every(
+      (field) =>
+        field.kind === Kind.FIELD &&
+        field.name.value === 'needsYou' &&
+        field.selectionSet?.selections.every(
+          (child) => child.kind === Kind.FIELD && child.name.value === 'totalCount',
+        ),
+    ),
+  );
+}
+
+function homeWorkspaces(userId: string, workspaceId: string | null | undefined) {
+  return Prisma.sql`
+    SELECT w.id FROM "Workspace" w
+    JOIN "WorkspaceMembership" m ON m."workspaceId" = w.id
+    WHERE w."deletedAt" IS NULL AND m."userId" = ${userId}
+    ${workspaceId == null ? Prisma.empty : Prisma.sql`AND w.id = ${workspaceId}`}
+  `;
+}
+
+function openHomeDecisions(workspaces: Prisma.Sql, userId: string) {
+  return Prisma.sql`
+    FROM "Decision" d
+    JOIN (${workspaces}) w ON w.id = d."workspaceId"
+    WHERE d."deciderId" = ${userId} AND d.status = 'OPEN'
+  `;
+}
+
 function page<T>(rows: Counted<T>[]) {
   return {
     totalCount: rows[0]?.totalCount ?? 0,
@@ -56,9 +96,7 @@ async function needsYou(
     WITH decisions AS (
       SELECT d.id, d."workspaceId", d."createdAt",
              COALESCE(d.kind IN ('DO', 'CHECK'), false) AS "isAction"
-      FROM "Decision" d
-      JOIN (${workspaces}) w ON w.id = d."workspaceId"
-      WHERE d."deciderId" = ${userId} AND d.status = 'OPEN'
+      ${openHomeDecisions(workspaces, userId)}
     ),
     targets AS (${activeDecisionTargets}),
     impacts AS (
@@ -245,11 +283,7 @@ export const homeResolvers = {
         throw invalidInput('Home completion scope changed');
       const page = await prisma.$transaction(
         async (tx) => {
-          const workspaces = Prisma.sql`
-          SELECT w.id FROM "Workspace" w JOIN "WorkspaceMembership" m ON m."workspaceId" = w.id
-          WHERE w."deletedAt" IS NULL AND m."userId" = ${userId}
-          ${scopeId === null ? Prisma.empty : Prisma.sql`AND w.id = ${scopeId}`}
-        `;
+          const workspaces = homeWorkspaces(userId, scopeId);
           const membership = await tx.$queryRaw<
             { id: string }[]
           >`SELECT id FROM (${workspaces}) scope ORDER BY id`;
@@ -307,21 +341,22 @@ export const homeResolvers = {
             : null,
       };
     },
-    home: async (_parent, args, { prisma, userId }) => {
+    home: async (_parent, args, { prisma, userId }, info) => {
       const limit = args.limit ?? 5;
       if (limit < 1 || limit > MAX_LIMIT) {
         throw invalidInput(`Home limit must be between 1 and ${MAX_LIMIT}`);
       }
       if (args.workspaceId != null) await requireWorkspaceAccess(prisma, args.workspaceId, userId);
+      const workspaces = homeWorkspaces(userId, args.workspaceId);
 
+      if (selectsOnlyNeedsCount(info.fieldNodes)) {
+        const [{ totalCount }] = await prisma.$queryRaw<{ totalCount: number }[]>`
+          SELECT count(*)::int AS "totalCount" ${openHomeDecisions(workspaces, userId)}
+        `;
+        return { needsYou: { totalCount } };
+      }
       const asOf = new Date();
       const cutoff = new Date(asOf.getTime() - TWO_DAYS_MS);
-      const workspaces = Prisma.sql`
-        SELECT w.id FROM "Workspace" w
-        JOIN "WorkspaceMembership" m ON m."workspaceId" = w.id
-        WHERE w."deletedAt" IS NULL AND m."userId" = ${userId}
-        ${args.workspaceId == null ? Prisma.empty : Prisma.sql`AND w.id = ${args.workspaceId}`}
-      `;
 
       const { snapshot, ...home } = await prisma.$transaction(
         async (tx) => {

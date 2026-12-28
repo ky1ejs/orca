@@ -7,6 +7,11 @@ The authenticated `home(workspaceId: ID, limit: Int = 5)` query reads one snapsh
 - `goneQuiet` lists tasks in progress or review that last changed at least 48 hours ago, and unarchived, unfinished projects with work in progress or review whose project and noncancelled, unarchived tasks have all been quiet that long. An eligible project appears once and includes progress counts. Each row has `changedAt` and `quietForSeconds`. The oldest activity comes first. Task activity uses the later of the task update and its last pull-request link or unlink.
 - `sinceLastVisit` lists pull request merges linked to unarchived tasks and unarchived projects currently marked done. It includes completions that became visible in the database after the last acknowledged snapshot, sorted by the actual merge or completion time, newest first. A delayed GitHub webhook appears once it commits, even when GitHub’s merge time predates the last visit. A first visit has a null timestamp and an empty list. Older pull requests without a recorded merge timestamp are omitted.
 
+The sidebar uses `home(limit: 1) { needsYou { totalCount } }`. A direct selection
+of this count uses a single aggregate over the same open decisions and current
+workspace memberships as the overview. It skips ranking, activity reads, and
+visit-token creation.
+
 After showing the all-workspace snapshot with its complete list of new completions, call `recordHomeVisit(visitToken: String!)` with its `visitToken`. The token is bound to the signed-in person and expires after one day. A workspace-filtered response returns a null token, so viewing one workspace cannot acknowledge completions elsewhere. Acknowledgements advance completion visibility in database snapshot order. The displayed `lastVisitedAt` keeps the latest accepted `asOf`. Refreshing or filtering while reading Home does not require a new acknowledgement.
 
 ```graphql
