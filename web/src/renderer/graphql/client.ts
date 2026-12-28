@@ -178,10 +178,6 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
     shouldRetry: (errOrCloseEvent) => !isForbiddenClose(errOrCloseEvent),
     keepAlive: 10_000,
     on: {
-      connected: () => {
-        if (typeof window !== 'undefined')
-          window.dispatchEvent(new Event('orca:graphql-connected'));
-      },
       // authErrorExchange only sees HTTP errors, so handle WS auth rejections here
       closed: (event) => {
         if (isForbiddenClose(event)) {
@@ -320,9 +316,20 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
               if (decision) invalidateComments(cache, { __typename: 'Decision', id: decision.id });
             },
             myDecisionChanged(result, _args, cache) {
-              const decision = result.myDecisionChanged as (DecisionResult & { id: string }) | null;
-              invalidateForDecision(cache, decision ?? undefined);
-              if (decision) invalidateComments(cache, { __typename: 'Decision', id: decision.id });
+              const event = result.myDecisionChanged as {
+                decision: (NonNullable<DecisionResult> & { id: string }) | null;
+              } | null;
+              if (!event) return;
+              if (event.decision) {
+                invalidateForDecision(cache, event.decision);
+                invalidateComments(cache, { __typename: 'Decision', id: event.decision.id });
+              } else {
+                for (const field of cache.inspectFields('Query')) {
+                  if (field.fieldName === 'myDecisions') {
+                    cache.invalidate('Query', field.fieldName, field.arguments);
+                  }
+                }
+              }
             },
             projectChanged(_result, _args, cache) {
               const project = _result.projectChanged as

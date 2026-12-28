@@ -4,6 +4,7 @@ import type { Cache, KeyingConfig } from '@urql/exchange-graphcache';
 export const decisionKeys: KeyingConfig = {
   DecisionAsker: () => null,
   DecisionOption: () => null,
+  MyDecisionChange: () => null,
 };
 
 interface ChangedDecision {

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, within, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import { randomUUID } from 'node:crypto';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_PORT = 4445;
 const TEST_JWT_SECRET = 'smoke-test-jwt-secret';
+const TEST_INVITE_CODE = 'smoke-test-invite';
 let serverProcess: ChildProcess;
 let authToken: string;
 // Everything the backend writes to stdout, so the test can check its logs.
@@ -123,7 +125,12 @@ describe('App smoke test', () => {
   beforeAll(async () => {
     const backendDir = resolve(__dirname, '../../../backend');
     const bunPath = execFileSync('/bin/sh', ['-c', 'which bun']).toString().trim();
-    const serverEnv = { ...process.env, PORT: String(TEST_PORT), JWT_SECRET: TEST_JWT_SECRET };
+    const serverEnv = {
+      ...process.env,
+      PORT: String(TEST_PORT),
+      JWT_SECRET: TEST_JWT_SECRET,
+      INVITE_CODE: TEST_INVITE_CODE,
+    };
 
     // Seed a test user
     const seedProcess = spawn(
@@ -234,5 +241,159 @@ describe('App smoke test', () => {
       },
       { timeout: 10000 },
     );
+  }, 30000);
+
+  it('updates decisions from another workspace and catches up after subscription registration', async () => {
+    async function api<T>(
+      query: string,
+      variables: Record<string, unknown>,
+      token?: string,
+    ): Promise<T> {
+      const response = await fetch(`http://127.0.0.1:${TEST_PORT}/graphql`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+        body: JSON.stringify({ query, variables }),
+      });
+      const result = (await response.json()) as { data: T; errors?: unknown };
+      if (result.errors) throw new Error(JSON.stringify(result.errors));
+      return result.data;
+    }
+
+    type Session = {
+      token: string;
+      user: { id: string };
+      workspaces: { id: string; slug: string }[];
+    };
+    async function register(name: string) {
+      const email = `${name}-${randomUUID()}@orca.local`;
+      const { register: session } = await api<{ register: Session }>(
+        'mutation ($input: RegisterInput!) { register(input: $input) { token user { id } workspaces { id slug } } }',
+        { input: { email, name, password: 'smoke-password', inviteCode: TEST_INVITE_CODE } },
+      );
+      return { ...session, email };
+    }
+
+    const viewer = await register('viewer');
+    const writer = await register('writer');
+    const active = viewer.workspaces[0];
+    const remote = writer.workspaces[0];
+    const { addMember } = await api<{ addMember: { invitation: { id: string } } }>(
+      'mutation ($input: AddMemberInput!) { addMember(input: $input) { ... on InvitationCreated { invitation { id } } } }',
+      { input: { workspaceId: remote.id, email: viewer.email } },
+      writer.token,
+    );
+    await api(
+      'mutation ($id: ID!) { acceptInvitation(id: $id) { id } }',
+      { id: addMember.invitation.id },
+      viewer.token,
+    );
+    await api(
+      'mutation ($input: CreateProjectInput!) { createProject(input: $input) { id } }',
+      { input: { name: 'Active workspace project', workspaceId: active.id } },
+      viewer.token,
+    );
+
+    const RealWebSocket = WebSocket;
+    let disconnect: (() => void) | undefined;
+    let ready = false;
+    let holdReplacement = false;
+    let sendReplacement: (() => void) | undefined;
+    vi.stubGlobal(
+      'WebSocket',
+      class extends RealWebSocket {
+        private decisionOperation?: string;
+
+        constructor(url: string, protocol: string) {
+          super(url, protocol);
+          disconnect = () => this.close(4205, 'Test reconnect');
+          this.addEventListener('message', ({ data }) => {
+            const message = JSON.parse(String(data));
+            if (
+              message.type === 'next' &&
+              message.id === this.decisionOperation &&
+              message.payload.data?.myDecisionChanged?.decision === null
+            ) {
+              ready = true;
+            }
+          });
+        }
+
+        override send(data: Parameters<WebSocket['send']>[0]) {
+          const message = JSON.parse(String(data));
+          if (message.type === 'subscribe' && /\bMyDecisionChanged\b/.test(message.payload.query)) {
+            this.decisionOperation = message.id;
+            if (holdReplacement) {
+              sendReplacement = () => super.send(data);
+              return;
+            }
+          }
+          super.send(data);
+        }
+      },
+    );
+
+    const { clearCachedToken } = await import('./graphql/client.js');
+    clearCachedToken();
+    mockOrca.auth.readToken.mockResolvedValue(viewer.token);
+    window.history.replaceState(null, '', `#/${active.slug}/decisions`);
+    const { default: App } = await import('./App.js');
+    const app = render(<App />);
+    try {
+      await screen.findByText('No decisions yet');
+      await waitFor(() => expect(ready).toBe(true));
+
+      const badge = 'Decisions waiting on you';
+      const waiting = () => within(screen.getByTestId('decisions-waiting-on-you'));
+      async function create(question: string) {
+        const { createDecision } = await api<{ createDecision: { id: string } }>(
+          'mutation ($input: CreateDecisionInput!) { createDecision(input: $input) { id } }',
+          { input: { workspaceId: remote.id, question, deciderId: viewer.user.id } },
+          writer.token,
+        );
+        return createDecision.id;
+      }
+
+      for (const [action, mutation, token] of [
+        ['answer', 'answerDecision(id: $id, input: { answer: "yes" })', viewer.token],
+        ['cancel', 'cancelDecision(id: $id)', writer.token],
+        [
+          'handoff',
+          `updateDecision(id: $id, input: { deciderId: "${writer.user.id}" })`,
+          writer.token,
+        ],
+      ]) {
+        const question = `Remote decision to ${action}`;
+        const id = await create(question);
+        await screen.findByText(question);
+        expect(waiting().getByText(question)).toBeInTheDocument();
+        expect(screen.getByTitle(badge)).toHaveTextContent('1');
+        await api(`mutation ($id: ID!) { ${mutation} { id } }`, { id }, token);
+        await waitFor(() => {
+          expect(screen.queryByText(question)).not.toBeInTheDocument();
+          expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
+        });
+      }
+
+      // The client sends Subscribe only after ConnectionAck. Hold that frame so
+      // the decision commits before the server can register the replacement.
+      holdReplacement = true;
+      disconnect!();
+      await waitFor(() => expect(sendReplacement).toBeDefined(), { timeout: 5000 });
+      const missed = 'Decision during reconnect';
+      await create(missed);
+      expect(screen.queryByText(missed)).not.toBeInTheDocument();
+      expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
+      sendReplacement!();
+      await screen.findByText(missed);
+      expect(waiting().getByText(missed)).toBeInTheDocument();
+      expect(screen.getByTitle(badge)).toHaveTextContent('1');
+      expect(window.location.hash).toBe(`#/${active.slug}/decisions`);
+    } finally {
+      app.unmount();
+      vi.unstubAllGlobals();
+    }
   }, 30000);
 });

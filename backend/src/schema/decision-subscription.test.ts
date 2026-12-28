@@ -1,3 +1,4 @@
+import { createPubSub } from 'graphql-yoga';
 import { describe, expect, it, vi } from 'vitest';
 import { decisionResolvers } from './decision.js';
 
@@ -10,36 +11,42 @@ const DECISION = (workspaceId: string, id: string) => ({
 
 describe('myDecisionChanged', () => {
   it('streams changes across member workspaces and drops other and revoked workspaces', async () => {
-    const events = [
-      DECISION('member-workspace', 'd1'),
-      DECISION('other-workspace', 'd2'),
-      DECISION('member-workspace', 'd3'),
-    ];
-    async function* source() {
-      yield* events;
-    }
+    const pubsub = createPubSub<{ decisionChanged: [ReturnType<typeof DECISION>] }>();
     const findUnique = vi
       .fn()
       .mockResolvedValueOnce({ workspace: { deletedAt: null } })
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null);
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ workspace: { deletedAt: null } });
     const ctx = {
-      pubsub: { subscribe: vi.fn(() => source()) },
+      pubsub,
       prisma: { workspaceMembership: { findUnique } },
       userId: 'viewer',
     };
 
-    const subscription = await decisionResolvers.Subscription.myDecisionChanged.subscribe(
+    const subscription = decisionResolvers.Subscription.myDecisionChanged.subscribe(
       {} as never,
       {} as never,
       ctx as never,
     );
     const iterator = subscription[Symbol.asyncIterator]();
+    try {
+      await expect(iterator.next()).resolves.toEqual({ value: { decision: null }, done: false });
 
-    await expect(iterator.next()).resolves.toEqual({ value: events[0], done: false });
-    await expect(iterator.next()).resolves.toEqual({ value: undefined, done: true });
-    expect(findUnique).toHaveBeenCalledTimes(3);
-    expect(ctx.pubsub.subscribe).toHaveBeenCalledWith('decisionChanged');
+      // Publish before pulling again. Readiness must follow PubSub registration.
+      const first = DECISION('member-workspace', 'd1');
+      pubsub.publish('decisionChanged', first);
+      await expect(iterator.next()).resolves.toEqual({ value: { decision: first }, done: false });
+
+      pubsub.publish('decisionChanged', DECISION('other-workspace', 'd2'));
+      pubsub.publish('decisionChanged', DECISION('member-workspace', 'd3'));
+      const marker = DECISION('still-a-member', 'd4');
+      pubsub.publish('decisionChanged', marker);
+      await expect(iterator.next()).resolves.toEqual({ value: { decision: marker }, done: false });
+      expect(findUnique).toHaveBeenCalledTimes(4);
+    } finally {
+      await iterator.return?.();
+    }
   });
 
   it('keeps the workspace-scoped subscription used by older clients', async () => {

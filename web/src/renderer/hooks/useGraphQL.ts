@@ -204,7 +204,7 @@ export function useLabels(workspaceId: string) {
 
 /**
  * Open decisions waiting on the signed-in user, across workspaces. Decision
- * events update the cache, and focus/reconnect refetches recover missed events.
+ * events update the cache, and returning to the window refetches as a fallback.
  */
 export function useMyOpenDecisions() {
   const [result, reexecute] = useQuery({
@@ -215,11 +215,7 @@ export function useMyOpenDecisions() {
   useEffect(() => {
     const refetch = () => reexecute({ requestPolicy: 'network-only' });
     window.addEventListener('focus', refetch);
-    window.addEventListener('orca:graphql-connected', refetch);
-    return () => {
-      window.removeEventListener('focus', refetch);
-      window.removeEventListener('orca:graphql-connected', refetch);
-    };
+    return () => window.removeEventListener('focus', refetch);
   }, [reexecute]);
   return { ...result, refetch: reexecute };
 }

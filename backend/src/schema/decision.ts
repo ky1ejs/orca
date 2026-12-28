@@ -2,7 +2,7 @@ import { staged } from '../attachments/signed.js';
 import { onlyImages, withKind } from './task-attachment.js';
 
 import { GraphQLError } from 'graphql';
-import { filter, pipe } from 'graphql-yoga';
+import { Repeater } from 'graphql-yoga';
 import type {
   Decision,
   DecisionAnswer,
@@ -807,20 +807,27 @@ export const decisionResolvers = {
       resolve: (payload: Decision) => payload,
     },
     myDecisionChanged: {
-      subscribe: async (_parent: unknown, _args: Record<string, never>, context) =>
-        pipe(
-          context.pubsub.subscribe('decisionChanged'),
-          filter(async (payload: Decision) => {
+      subscribe: (_parent: unknown, _args: Record<string, never>, context) =>
+        new Repeater<{ decision: Decision | null }>(async (push, stop) => {
+          const events = context.pubsub.subscribe('decisionChanged')[Symbol.asyncIterator]();
+          stop.then(() => events.return?.());
+
+          // PubSub registers lazily on next(). Start listening before telling the client to refetch.
+          const first = events.next();
+          await push({ decision: null });
+          for (let event = await first; !event.done; event = await events.next()) {
+            const decision = event.value;
             const membership = await context.prisma.workspaceMembership.findUnique({
               where: {
-                workspaceId_userId: { workspaceId: payload.workspaceId, userId: context.userId },
+                workspaceId_userId: { workspaceId: decision.workspaceId, userId: context.userId },
               },
               include: { workspace: { select: { deletedAt: true } } },
             });
-            return !!membership && membership.workspace.deletedAt === null;
-          }),
-        ),
-      resolve: (payload: Decision) => payload,
+            if (membership?.workspace.deletedAt === null) await push({ decision });
+          }
+          stop();
+        }),
+      resolve: (payload: { decision: Decision | null }) => payload,
     },
   } satisfies Pick<SubscriptionResolvers, 'decisionChanged' | 'myDecisionChanged'>,
   Decision: {

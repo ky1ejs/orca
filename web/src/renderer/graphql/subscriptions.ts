@@ -153,7 +153,9 @@ export const DecisionChangedDocument = /* GraphQL */ `
 export const MyDecisionChangedDocument = /* GraphQL */ `
   subscription MyDecisionChanged {
     myDecisionChanged {
-      ...DecisionDetail
+      decision {
+        ...DecisionDetail
+      }
     }
   }
 `;
