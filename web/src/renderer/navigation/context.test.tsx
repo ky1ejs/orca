@@ -356,6 +356,14 @@ describe('Navigation address', () => {
     expect(window.location.hash).toBe('#/orca/projects/p1');
   });
 
+  it('opens Home by default in the desktop app', () => {
+    window.history.replaceState(null, '', '/index.html');
+    renderIn('orca', { addressMode: 'hash' });
+
+    expect(screen.getByTestId('view')).toHaveTextContent('home');
+    expect(window.location.hash).toBe('#/orca/home');
+  });
+
   it('opens the page named after # in the desktop app', () => {
     window.history.replaceState(null, '', '/index.html#/orca/settings/members');
     renderIn('orca', { addressMode: 'hash' });
