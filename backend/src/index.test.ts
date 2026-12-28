@@ -1090,7 +1090,7 @@ describe('server integration', () => {
     }
   });
 
-  it('takes every accepted type through signed uploads for tasks, comments, answers and projects', async () => {
+  describe('signed attachment uploads', () => {
     type Result<T> = { data?: T; errors?: Array<{ message: string }> };
     const run = async <T>(query: string, variables: Record<string, unknown> = {}) =>
       (await gql(query, authToken, { operationName: 'Op', variables })).body as Result<T>;
@@ -1139,28 +1139,31 @@ describe('server integration', () => {
       expect(put.ok).toBe(true);
       return ticket;
     };
-    const me = (await run<{ me: { id: string } }>('query Op { me { id } }')).data!.me.id;
-    const task = (
-      await run<{ createTask: { id: string } }>(
-        'mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id } }',
-        { input: { workspaceId, title: 'Takes files' } },
-      )
-    ).data!.createTask;
-    const project = (
-      await run<{ createProject: { id: string } }>(
-        'mutation Op($input: CreateProjectInput!) { createProject(input: $input) { id } }',
-        { input: { workspaceId, name: `Files ${Date.now()}` } },
-      )
-    ).data!.createProject;
+    const createTask = async () =>
+      (
+        await run<{ createTask: { id: string } }>(
+          'mutation Op($input: CreateTaskInput!) { createTask(input: $input) { id } }',
+          { input: { workspaceId, title: 'Takes files' } },
+        )
+      ).data!.createTask;
+    const createProject = async () =>
+      (
+        await run<{ createProject: { id: string } }>(
+          'mutation Op($input: CreateProjectInput!) { createProject(input: $input) { id } }',
+          { input: { workspaceId, name: `Files ${Date.now()}` } },
+        )
+      ).data!.createProject;
 
-    // TASK and PROJECT: one at a time through finalizeAttachmentUpload.
-    for (const [targetType, targetId] of [
-      ['TASK', task.id],
-      ['PROJECT', project.id],
-    ]) {
-      for (const [filename, bytes, mimeType, kind] of FILES) {
-        const ticket = await stage(targetType, targetId, filename, bytes);
-        expect(ticket.requiredHeaders.contentType).toBe(mimeType);
+    async function finalizeAcceptedTypes(targetType: 'TASK' | 'PROJECT', targetId: string) {
+      const staged = await Promise.all(
+        FILES.map(async ([filename, bytes, mimeType, kind]) => {
+          const ticket = await stage(targetType, targetId, filename, bytes);
+          expect(ticket.requiredHeaders.contentType).toBe(mimeType);
+          return { ticket, filename, mimeType, kind };
+        }),
+      );
+      // Finalize in fixture order to check the project's ordered attachment list.
+      for (const { ticket, filename, mimeType, kind } of staged) {
         const final = await run<{
           finalizeAttachmentUpload: { filename: string; mimeType: string; kind: string };
         }>('mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){filename mimeType kind}}', {
@@ -1169,46 +1172,9 @@ describe('server integration', () => {
         expect(final).toEqual({ data: { finalizeAttachmentUpload: { filename, mimeType, kind } } });
       }
     }
-    const projectFiles = (
-      await run<{
-        project: { attachments: Array<{ id: string; filename: string; kind: string }> };
-      }>('query Op($id:ID!){project(id:$id){attachments{id filename kind}}}', { id: project.id })
-    ).data!.project.attachments;
-    expect(projectFiles.map((a) => a.kind)).toEqual(FILES.map(([, , , kind]) => kind));
-    const projectCsv = projectFiles.find((a) => a.filename === 'rows.csv')!;
-    expect(
-      await run(
-        'query Op($id:ID!){projectAttachment(id:$id){filename kind} projectAttachmentContent(id:$id){text untrustedNotice}}',
-        {
-          id: projectCsv.id,
-        },
-      ),
-    ).toEqual({
-      data: {
-        projectAttachment: { filename: 'rows.csv', kind: 'TEXT' },
-        projectAttachmentContent: {
-          text: 'a,b\n',
-          untrustedNotice: expect.stringContaining('untrusted input'),
-        },
-      },
-    });
-    // A signed download serves a project's PDF as a download, sandboxed.
-    const pdfId = projectFiles.find((a) => a.kind === 'PDF')!.id;
-    const signed = (
-      await run<{ attachmentDownloadUrl: string }>(
-        'query Op($id:ID!){attachmentDownloadUrl(id:$id)}',
-        { id: pdfId },
-      )
-    ).data!.attachmentDownloadUrl;
-    const publicOrigin = `http://127.0.0.1:${TEST_PORT}`;
-    const agentOrigin = `http://localhost:${TEST_PORT}`;
-    expect(new URL(signed).origin).toBe(publicOrigin);
-    const graphqlTicket = (await prepare('TASK', task.id, 'extra.txt', 3)).data!
-      .prepareAttachmentUpload;
-    expect(new URL(graphqlTicket.uploadUrl).origin).toBe(publicOrigin);
 
     const callAttachmentTool = async (name: string, args: Record<string, unknown>) => {
-      const response = await fetch(agentOrigin + '/mcp', {
+      const response = await fetch(`http://localhost:${TEST_PORT}/mcp`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1229,186 +1195,263 @@ describe('server integration', () => {
       expect(result.isError).not.toBe(true);
       return JSON.parse(result.content[0].text);
     };
-    const { downloadUrl } = await callAttachmentTool('get_attachment_download_url', {
-      attachmentId: pdfId,
+
+    it('finalizes every accepted type on a task', async () => {
+      const task = await createTask();
+      await finalizeAcceptedTypes('TASK', task.id);
     });
-    expect(new URL(downloadUrl).origin).toBe(agentOrigin);
-    expect(await (await fetch(downloadUrl)).text()).toBe('%PDF-1.4\n');
 
-    const agentTicket = await callAttachmentTool('prepare_attachment_upload', {
-      targetType: 'TASK',
-      targetId: task.id,
-      filename: 'agent.txt',
-      byteSize: 3,
-    });
-    expect(new URL(agentTicket.uploadUrl).origin).toBe(agentOrigin);
-    expect(
-      (
-        await fetch(agentTicket.uploadUrl, {
-          method: 'PUT',
-          headers: agentTicket.requiredHeaders,
-          body: 'mcp',
-        })
-      ).status,
-    ).toBe(200);
-    const finalized = await run<{ finalizeAttachmentUpload: { reference: string } }>(
-      'mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){reference}}',
-      { id: agentTicket.uploadId },
-    );
-    expect(new URL(finalized.data!.finalizeAttachmentUpload.reference).origin).toBe(publicOrigin);
-
-    const pdf = await fetch(signed);
-    expect(pdf.status).toBe(200);
-    expect(pdf.headers.get('content-type')).toBe('application/pdf');
-    expect(pdf.headers.get('content-disposition')).toBe('attachment; filename="spec.pdf"');
-    expect(pdf.headers.get('content-security-policy')).toBe('sandbox');
-
-    // TASK_COMMENT: five images and three other files in one comment.
-    const images = FILES.filter(([, , , kind]) => kind === 'IMAGE');
-    const others = FILES.filter(([, , , kind]) => kind !== 'IMAGE');
-    const mix = [...images, images[0], others[0], others[1], others[4]];
-    const uploadIds = [];
-    for (const [filename, bytes] of mix)
-      uploadIds.push((await stage('TASK_COMMENT', task.id, filename, bytes)).uploadId);
-    const comment = await run<{
-      addComment: {
-        images: Array<{ filename: string }>;
-        attachments: Array<{ filename: string; kind: string }>;
-      };
-    }>(
-      'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"Files",uploadIds:$ids}){images{filename} attachments{filename kind}}}',
-      { taskId: task.id, ids: uploadIds },
-    );
-    expect(comment.errors).toBeUndefined();
-    // Sorted by name; older apps read `images`, which holds only images.
-    expect(comment.data!.addComment.images).toHaveLength(5);
-    expect(comment.data!.addComment.attachments.map((a) => a.kind).sort()).toEqual([
-      'IMAGE',
-      'IMAGE',
-      'IMAGE',
-      'IMAGE',
-      'IMAGE',
-      'PDF',
-      'TEXT',
-      'TEXT',
-    ]);
-    // A fourth file that isn't an image is refused before any bytes are read.
-    const tooMany = [];
-    for (const [filename, bytes] of others.slice(0, 4))
-      tooMany.push((await stage('TASK_COMMENT', task.id, filename, bytes)).uploadId);
-    expect(
-      (
+    it('finalizes every accepted type on a project and serves signed downloads', async () => {
+      const project = await createProject();
+      await finalizeAcceptedTypes('PROJECT', project.id);
+      const projectFiles = (
+        await run<{
+          project: { attachments: Array<{ id: string; filename: string; kind: string }> };
+        }>('query Op($id:ID!){project(id:$id){attachments{id filename kind}}}', { id: project.id })
+      ).data!.project.attachments;
+      expect(projectFiles.map((a) => a.kind)).toEqual(FILES.map(([, , , kind]) => kind));
+      const projectCsv = projectFiles.find((a) => a.filename === 'rows.csv')!;
+      expect(
         await run(
-          'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"More",uploadIds:$ids}){id}}',
+          'query Op($id:ID!){projectAttachment(id:$id){filename kind} projectAttachmentContent(id:$id){text untrustedNotice}}',
           {
-            taskId: task.id,
-            ids: tooMany,
+            id: projectCsv.id,
           },
-        )
-      ).errors?.[0]?.message,
-    ).toBe("At most 3 files that aren't images");
-
-    // Signed uploads add up to 30 MiB, as on main: exactly that is taken.
-    const tenMiB = new Uint8Array(10 * 1024 * 1024);
-    tenMiB.set(encode('%PDF-1.4\n'));
-    const fullIds = [];
-    for (const name of ['a.pdf', 'b.pdf', 'c.pdf'])
-      fullIds.push((await stage('TASK_COMMENT', task.id, name, tenMiB)).uploadId);
-    const full = await run<{ addComment: { attachments: Array<{ byteSize: number }> } }>(
-      'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"30 MiB",uploadIds:$ids}){attachments{byteSize}}}',
-      { taskId: task.id, ids: fullIds },
-    );
-    expect(full.errors).toBeUndefined();
-    expect(full.data!.addComment.attachments.reduce((n, a) => n + a.byteSize, 0)).toBe(
-      30 * 1024 * 1024,
-    );
-    // One byte more is refused from the sizes staged at prepare, before any
-    // bytes are read, so these are never PUT.
-    const overIds = async (targetType: string) => {
-      const ids = [];
-      for (const [name, size] of [
-        ['a.pdf', tenMiB.length],
-        ['b.pdf', tenMiB.length],
-        ['c.pdf', tenMiB.length],
-        ['d.png', 1],
-      ] as const)
-        ids.push(
-          (await prepare(targetType, task.id, name, size)).data!.prepareAttachmentUpload.uploadId,
-        );
-      return ids;
-    };
-    expect(
-      (
-        await run(
-          'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"Over",uploadIds:$ids}){id}}',
-          { taskId: task.id, ids: await overIds('TASK_COMMENT') },
-        )
-      ).errors?.[0]?.message,
-    ).toBe('Attachments may add up to 30 MiB');
-    expect(
-      (
-        await run(
-          'mutation Op($taskId:ID!,$ids:[ID!]!){attachUploadedImages(taskId:$taskId,uploadIds:$ids){id}}',
-          { taskId: task.id, ids: await overIds('TASK') },
-        )
-      ).errors?.[0]?.message,
-    ).toBe('Attachments may add up to 30 MiB');
-
-    // Bytes that don't match the name are refused when the upload is claimed.
-    const fake = await stage('TASK', task.id, 'fake.pdf', encode('not a pdf'));
-    expect(
-      (
-        await run('mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){id}}', {
-          id: fake.uploadId,
-        })
-      ).errors?.[0]?.message,
-    ).toBe('"fake.pdf" is not a valid PDF file');
-    const escaped = await stage('TASK', task.id, 'notes.md', encode('ok\n\u001b]8;;x\u001b\\'));
-    expect(
-      (
-        await run('mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){id}}', {
-          id: escaped.uploadId,
-        })
-      ).errors?.[0]?.message,
-    ).toContain('"notes.md" contains U+001B on line 2');
-    // And names Orca doesn't take, or sizes over a type's limit, at prepare.
-    expect((await prepare('TASK', task.id, 'logo.svg', 10)).errors?.[0]?.message).toContain(
-      "isn't a type Orca accepts",
-    );
-    expect(
-      (await prepare('TASK', task.id, 'big.json', 2 * 1024 * 1024 + 1)).errors?.[0]?.message,
-    ).toBe('"big.json" must be 1 byte to 2 MiB, the limit for application/json');
-
-    // DECISION_ANSWER: a PDF and a text file with the answer.
-    const decision = (
-      await run<{ createDecision: { id: string; updatedAt: string } }>(
-        'mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { id updatedAt } }',
-        { input: { workspaceId, question: 'Which file?', deciderId: me } },
-      )
-    ).data!.createDecision;
-    const answerIds = [
-      (await stage('DECISION_ANSWER', decision.id, 'spec.pdf', encode('%PDF-1.4\n'))).uploadId,
-      (await stage('DECISION_ANSWER', decision.id, 'why.md', encode('Because\n'))).uploadId,
-    ];
-    const answered = await run<{
-      answerDecision: { images: unknown[]; attachments: Array<{ filename: string; kind: string }> };
-    }>(
-      'mutation Op($id:ID!,$input:AnswerDecisionInput!){answerDecision(id:$id,input:$input){images{id} attachments{filename kind}}}',
-      {
-        id: decision.id,
-        input: { answer: 'See files', ifUpdatedAt: decision.updatedAt, uploadIds: answerIds },
-      },
-    );
-    expect(answered).toEqual({
-      data: {
-        answerDecision: {
-          images: [],
-          attachments: [
-            { filename: 'spec.pdf', kind: 'PDF' },
-            { filename: 'why.md', kind: 'TEXT' },
-          ],
+        ),
+      ).toEqual({
+        data: {
+          projectAttachment: { filename: 'rows.csv', kind: 'TEXT' },
+          projectAttachmentContent: {
+            text: 'a,b\n',
+            untrustedNotice: expect.stringContaining('untrusted input'),
+          },
         },
-      },
+      });
+      // A signed download serves a project's PDF as a download, sandboxed.
+      const pdfId = projectFiles.find((a) => a.kind === 'PDF')!.id;
+      const signed = (
+        await run<{ attachmentDownloadUrl: string }>(
+          'query Op($id:ID!){attachmentDownloadUrl(id:$id)}',
+          { id: pdfId },
+        )
+      ).data!.attachmentDownloadUrl;
+      const publicOrigin = `http://127.0.0.1:${TEST_PORT}`;
+      const agentOrigin = `http://localhost:${TEST_PORT}`;
+      expect(new URL(signed).origin).toBe(publicOrigin);
+
+      const { downloadUrl } = await callAttachmentTool('get_attachment_download_url', {
+        attachmentId: pdfId,
+      });
+      expect(new URL(downloadUrl).origin).toBe(agentOrigin);
+      expect(await (await fetch(downloadUrl)).text()).toBe('%PDF-1.4\n');
+
+      const pdf = await fetch(signed);
+      expect(pdf.status).toBe(200);
+      expect(pdf.headers.get('content-type')).toBe('application/pdf');
+      expect(pdf.headers.get('content-disposition')).toBe('attachment; filename="spec.pdf"');
+      expect(pdf.headers.get('content-security-policy')).toBe('sandbox');
+    });
+
+    it('uses the GraphQL and MCP origins for signed task uploads', async () => {
+      const task = await createTask();
+      const publicOrigin = `http://127.0.0.1:${TEST_PORT}`;
+      const agentOrigin = `http://localhost:${TEST_PORT}`;
+      const graphqlTicket = (await prepare('TASK', task.id, 'extra.txt', 3)).data!
+        .prepareAttachmentUpload;
+      expect(new URL(graphqlTicket.uploadUrl).origin).toBe(publicOrigin);
+
+      const agentTicket = await callAttachmentTool('prepare_attachment_upload', {
+        targetType: 'TASK',
+        targetId: task.id,
+        filename: 'agent.txt',
+        byteSize: 3,
+      });
+      expect(new URL(agentTicket.uploadUrl).origin).toBe(agentOrigin);
+      expect(
+        (
+          await fetch(agentTicket.uploadUrl, {
+            method: 'PUT',
+            headers: agentTicket.requiredHeaders,
+            body: 'mcp',
+          })
+        ).status,
+      ).toBe(200);
+      const finalized = await run<{ finalizeAttachmentUpload: { reference: string } }>(
+        'mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){reference}}',
+        { id: agentTicket.uploadId },
+      );
+      expect(new URL(finalized.data!.finalizeAttachmentUpload.reference).origin).toBe(publicOrigin);
+    });
+
+    it('keeps legacy comment images and enforces the non-image count', async () => {
+      const task = await createTask();
+      // TASK_COMMENT: five images and three other files in one comment.
+      const images = FILES.filter(([, , , kind]) => kind === 'IMAGE');
+      const others = FILES.filter(([, , , kind]) => kind !== 'IMAGE');
+      const mix = [...images, images[0], others[0], others[1], others[4]];
+      const uploadIds = await Promise.all(
+        mix.map(
+          async ([filename, bytes]) =>
+            (await stage('TASK_COMMENT', task.id, filename, bytes)).uploadId,
+        ),
+      );
+      const comment = await run<{
+        addComment: {
+          images: Array<{ filename: string }>;
+          attachments: Array<{ filename: string; kind: string }>;
+        };
+      }>(
+        'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"Files",uploadIds:$ids}){images{filename} attachments{filename kind}}}',
+        { taskId: task.id, ids: uploadIds },
+      );
+      expect(comment.errors).toBeUndefined();
+      // Sorted by name; older apps read `images`, which holds only images.
+      expect(comment.data!.addComment.images).toHaveLength(5);
+      expect(comment.data!.addComment.attachments.map((a) => a.kind).sort()).toEqual([
+        'IMAGE',
+        'IMAGE',
+        'IMAGE',
+        'IMAGE',
+        'IMAGE',
+        'PDF',
+        'TEXT',
+        'TEXT',
+      ]);
+      // A fourth file that isn't an image is refused before any bytes are read.
+      const tooMany = await Promise.all(
+        others
+          .slice(0, 4)
+          .map(
+            async ([filename, bytes]) =>
+              (await stage('TASK_COMMENT', task.id, filename, bytes)).uploadId,
+          ),
+      );
+      expect(
+        (
+          await run(
+            'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"More",uploadIds:$ids}){id}}',
+            {
+              taskId: task.id,
+              ids: tooMany,
+            },
+          )
+        ).errors?.[0]?.message,
+      ).toBe("At most 3 files that aren't images");
+    });
+
+    it('takes a 30 MiB comment batch and refuses larger comment and task batches', async () => {
+      const task = await createTask();
+      // Signed uploads add up to 30 MiB, as on main: exactly that is taken.
+      const tenMiB = new Uint8Array(10 * 1024 * 1024);
+      tenMiB.set(encode('%PDF-1.4\n'));
+      const fullIds = [];
+      for (const name of ['a.pdf', 'b.pdf', 'c.pdf'])
+        fullIds.push((await stage('TASK_COMMENT', task.id, name, tenMiB)).uploadId);
+      const full = await run<{ addComment: { attachments: Array<{ byteSize: number }> } }>(
+        'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"30 MiB",uploadIds:$ids}){attachments{byteSize}}}',
+        { taskId: task.id, ids: fullIds },
+      );
+      expect(full.errors).toBeUndefined();
+      expect(full.data!.addComment.attachments.reduce((n, a) => n + a.byteSize, 0)).toBe(
+        30 * 1024 * 1024,
+      );
+      // One byte more is refused from the sizes staged at prepare, before any
+      // bytes are read, so these are never PUT.
+      const overIds = async (targetType: string) => {
+        const ids = [];
+        for (const [name, size] of [
+          ['a.pdf', tenMiB.length],
+          ['b.pdf', tenMiB.length],
+          ['c.pdf', tenMiB.length],
+          ['d.png', 1],
+        ] as const)
+          ids.push(
+            (await prepare(targetType, task.id, name, size)).data!.prepareAttachmentUpload.uploadId,
+          );
+        return ids;
+      };
+      expect(
+        (
+          await run(
+            'mutation Op($taskId:ID!,$ids:[ID!]!){addComment(input:{taskId:$taskId,body:"Over",uploadIds:$ids}){id}}',
+            { taskId: task.id, ids: await overIds('TASK_COMMENT') },
+          )
+        ).errors?.[0]?.message,
+      ).toBe('Attachments may add up to 30 MiB');
+      expect(
+        (
+          await run(
+            'mutation Op($taskId:ID!,$ids:[ID!]!){attachUploadedImages(taskId:$taskId,uploadIds:$ids){id}}',
+            { taskId: task.id, ids: await overIds('TASK') },
+          )
+        ).errors?.[0]?.message,
+      ).toBe('Attachments may add up to 30 MiB');
+    });
+
+    it('refuses mismatched bytes, unsafe text and invalid upload declarations', async () => {
+      const task = await createTask();
+      // Bytes that don't match the name are refused when the upload is claimed.
+      const fake = await stage('TASK', task.id, 'fake.pdf', encode('not a pdf'));
+      expect(
+        (
+          await run('mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){id}}', {
+            id: fake.uploadId,
+          })
+        ).errors?.[0]?.message,
+      ).toBe('"fake.pdf" is not a valid PDF file');
+      const escaped = await stage('TASK', task.id, 'notes.md', encode('ok\n\u001b]8;;x\u001b\\'));
+      expect(
+        (
+          await run('mutation Op($id:ID!){finalizeAttachmentUpload(uploadId:$id){id}}', {
+            id: escaped.uploadId,
+          })
+        ).errors?.[0]?.message,
+      ).toContain('"notes.md" contains U+001B on line 2');
+      // And names Orca doesn't take, or sizes over a type's limit, at prepare.
+      expect((await prepare('TASK', task.id, 'logo.svg', 10)).errors?.[0]?.message).toContain(
+        "isn't a type Orca accepts",
+      );
+      expect(
+        (await prepare('TASK', task.id, 'big.json', 2 * 1024 * 1024 + 1)).errors?.[0]?.message,
+      ).toBe('"big.json" must be 1 byte to 2 MiB, the limit for application/json');
+    });
+
+    it('attaches signed uploads to a decision answer', async () => {
+      const me = (await run<{ me: { id: string } }>('query Op { me { id } }')).data!.me.id;
+      // DECISION_ANSWER: a PDF and a text file with the answer.
+      const decision = (
+        await run<{ createDecision: { id: string; updatedAt: string } }>(
+          'mutation Op($input: CreateDecisionInput!) { createDecision(input: $input) { id updatedAt } }',
+          { input: { workspaceId, question: 'Which file?', deciderId: me } },
+        )
+      ).data!.createDecision;
+      const answerIds = [
+        (await stage('DECISION_ANSWER', decision.id, 'spec.pdf', encode('%PDF-1.4\n'))).uploadId,
+        (await stage('DECISION_ANSWER', decision.id, 'why.md', encode('Because\n'))).uploadId,
+      ];
+      const answered = await run<{
+        answerDecision: {
+          images: unknown[];
+          attachments: Array<{ filename: string; kind: string }>;
+        };
+      }>(
+        'mutation Op($id:ID!,$input:AnswerDecisionInput!){answerDecision(id:$id,input:$input){images{id} attachments{filename kind}}}',
+        {
+          id: decision.id,
+          input: { answer: 'See files', ifUpdatedAt: decision.updatedAt, uploadIds: answerIds },
+        },
+      );
+      expect(answered).toEqual({
+        data: {
+          answerDecision: {
+            images: [],
+            attachments: [
+              { filename: 'spec.pdf', kind: 'PDF' },
+              { filename: 'why.md', kind: 'TEXT' },
+            ],
+          },
+        },
+      });
     });
   });
 
@@ -2842,7 +2885,7 @@ describe('server integration', () => {
     }
   });
 
-  it('serves MCP tools over /mcp as the authenticated user', async () => {
+  describe('MCP tools over /mcp', () => {
     const callTool = async (name: string, args: Record<string, unknown>, token = authToken) => {
       const res = await fetch(`http://127.0.0.1:${TEST_PORT}/mcp`, {
         method: 'POST',
@@ -2861,209 +2904,222 @@ describe('server integration', () => {
       return res;
     };
 
-    expect((await callTool('list_workspaces', {}, 'bad-token')).status).toBe(401);
-
-    const createRes = await callTool('create_task', { workspaceId, title: 'Remote MCP task' });
-    expect(createRes.status).toBe(200);
-    const created = (await createRes.json()) as {
-      result: { isError?: boolean; content: Array<{ text: string }> };
-    };
-    expect(created.result.isError).toBeUndefined();
-    const task = JSON.parse(created.result.content[0].text) as { id: string; title: string };
-    expect(task.title).toBe('Remote MCP task');
-
-    const getRes = await callTool('get_task', { id: task.id });
-    const fetched = (await getRes.json()) as { result: { content: Array<{ text: string }> } };
-    expect(JSON.parse(fetched.result.content[0].text)).toMatchObject({
-      id: task.id,
-      title: 'Remote MCP task',
-      isBlocked: false,
-      blockingDecisions: [],
-    });
-
-    // get_task shows the decisions that hold the task up.
-    const me = await gql(`{ me { id } }`, authToken);
-    const myId = (me.body.data as { me: { id: string } }).me.id;
-    const decisionRes = await callTool('create_decision', {
-      workspaceId,
-      question: 'Ship the remote MCP task?',
-      title: 'Release approval',
-      kind: 'APPROVE',
-      askerName: 'integration test',
-      deciderId: myId,
-      blockedTaskIds: [task.id],
-    });
-    const decision = JSON.parse(
-      ((await decisionRes.json()) as { result: { content: Array<{ text: string }> } }).result
-        .content[0].text,
-    ) as { id: string; displayId: string };
-    const blocked = (await (await callTool('get_task', { id: task.id })).json()) as {
-      result: { content: Array<{ text: string }> };
-    };
-    expect(JSON.parse(blocked.result.content[0].text).isBlocked).toBe(true);
-    expect(JSON.parse(blocked.result.content[0].text).blockingDecisions).toEqual([
-      {
-        id: decision.id,
-        displayId: decision.displayId,
-        question: 'Ship the remote MCP task?',
-        title: 'Release approval',
-        kind: 'APPROVE',
-        status: 'OPEN',
-        decider: { id: myId, name: expect.any(String) },
-      },
-    ]);
-
     const text = async (res: Response) =>
       ((await res.json()) as { result: { content: Array<{ text: string }> } }).result.content[0]
         .text;
     const call = async (name: string, args: Record<string, unknown>, token = authToken) =>
       JSON.parse(await text(await callTool(name, args, token)));
-    const project = await call('create_project', { workspaceId, name: 'Remote MCP project' });
-    const projectTask = await call('create_task', {
-      workspaceId,
-      projectId: project.id,
-      title: 'Independent task',
-    });
-    const input = {
-      workspaceId,
-      question: 'Does the project wait?',
-      askerName: 'integration test',
-      deciderId: myId,
-    };
-    const older = await call('create_decision', {
-      ...input,
-      blockedProjectIds: [project.id, project.id],
-    });
-    expect(older.blockedProjects).toEqual([{ id: project.id, name: project.name }]);
-    const newer = await call('create_decision', input);
-    const outsiderToken = await loginAs('other@orca.local');
-    const foreignWorkspace = (
-      await gql(
-        `mutation { createWorkspace(input: { name: "External project blockers", slug: "external-project-blockers" }) { id } }`,
-        outsiderToken,
-      )
-    ).body.data as { createWorkspace: { id: string } };
-    try {
-      const foreign = await call(
-        'create_project',
-        {
-          workspaceId: foreignWorkspace.createWorkspace.id,
-          name: 'Another workspace',
-        },
-        outsiderToken,
+
+    it('serves tasks as the authenticated user and refuses outsiders', async () => {
+      expect((await callTool('list_workspaces', {}, 'bad-token')).status).toBe(401);
+
+      const createRes = await callTool('create_task', { workspaceId, title: 'Remote MCP task' });
+      expect(createRes.status).toBe(200);
+      const created = (await createRes.json()) as {
+        result: { isError?: boolean; content: Array<{ text: string }> };
+      };
+      expect(created.result.isError).toBeUndefined();
+      const task = JSON.parse(created.result.content[0].text) as { id: string; title: string };
+      expect(task.title).toBe('Remote MCP task');
+
+      const getRes = await callTool('get_task', { id: task.id });
+      const fetched = (await getRes.json()) as { result: { content: Array<{ text: string }> } };
+      expect(JSON.parse(fetched.result.content[0].text)).toMatchObject({
+        id: task.id,
+        title: 'Remote MCP task',
+        isBlocked: false,
+        blockingDecisions: [],
+      });
+
+      // A user outside the workspace must not be able to read the task
+      const otherLogin = await gql(
+        `mutation { login(email: "other@orca.local", password: "test-password") { token } }`,
       );
-      const failure = await callTool('create_decision', {
-        ...input,
-        blockedProjectIds: [foreign.id],
+      const otherToken = (otherLogin.body.data as { login: { token: string } }).login.token;
+      const otherRes = await callTool('get_task', { id: task.id }, otherToken);
+      expect(otherRes.status).toBe(200);
+      const denied = (await otherRes.json()) as {
+        result: { isError?: boolean; content: Array<{ text: string }> };
+      };
+      expect(denied.result.isError).toBe(true);
+      expect(denied.result.content[0].text).not.toContain('Remote MCP task');
+    });
+
+    it('tracks whether decisions and prerequisites block a task', async () => {
+      const task = await call('create_task', { workspaceId, title: 'Blocked MCP task' });
+      // get_task shows the decisions that hold the task up.
+      const me = await gql(`{ me { id } }`, authToken);
+      const myId = (me.body.data as { me: { id: string } }).me.id;
+      const decisionRes = await callTool('create_decision', {
+        workspaceId,
+        question: 'Ship the remote MCP task?',
+        title: 'Release approval',
+        kind: 'APPROVE',
+        askerName: 'integration test',
+        deciderId: myId,
+        blockedTaskIds: [task.id],
       });
-      expect(await text(failure)).toContain('not active in this workspace');
-      const rejected = await callTool('update_decision', {
-        id: newer.id,
-        addBlockedProjectIds: [project.id, foreign.id],
-      });
-      expect(await text(rejected)).toContain('not active in this workspace');
-      const add = await call('update_decision', {
-        id: newer.id,
-        addBlockedProjectIds: [project.id],
-      });
-      expect(add.blockedProjects).toEqual([{ id: project.id, name: project.name }]);
-      const hidden = await callTool('get_decision', { id: newer.id }, outsiderToken);
-      expect(await text(hidden)).toContain('not found');
-      const listed = await call('list_decisions', { workspaceId, blockedProjectId: project.id });
-      expect(listed.map(({ id }: { id: string }) => id)).toEqual([newer.id, older.id]);
-      expect((await call('get_task', { id: projectTask.id })).isBlocked).toBe(false);
-      await callTool('cancel_decision', { id: newer.id });
-      const fetchedProject = await call('get_project', { id: project.id });
-      expect(fetchedProject.blockingDecisions.map(({ id }: { id: string }) => id)).toEqual([
-        older.id,
-        newer.id,
+      const decision = JSON.parse(
+        ((await decisionRes.json()) as { result: { content: Array<{ text: string }> } }).result
+          .content[0].text,
+      ) as { id: string; displayId: string };
+      const blocked = (await (await callTool('get_task', { id: task.id })).json()) as {
+        result: { content: Array<{ text: string }> };
+      };
+      expect(JSON.parse(blocked.result.content[0].text).isBlocked).toBe(true);
+      expect(JSON.parse(blocked.result.content[0].text).blockingDecisions).toEqual([
+        {
+          id: decision.id,
+          displayId: decision.displayId,
+          question: 'Ship the remote MCP task?',
+          title: 'Release approval',
+          kind: 'APPROVE',
+          status: 'OPEN',
+          decider: { id: myId, name: expect.any(String) },
+        },
       ]);
-      const closed = await callTool('update_decision', {
-        id: newer.id,
-        removeBlockedProjectIds: [project.id],
-      });
-      expect(await text(closed)).toContain('Only an open decision can be changed');
-      const remove = await call('update_decision', {
-        id: older.id,
-        removeBlockedProjectIds: [project.id],
-      });
-      expect(remove.blockedProjects).toEqual([]);
-      expect((await call('get_task', { id: projectTask.id })).isBlocked).toBe(false);
-    } finally {
-      await gql(`mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, outsiderToken, {
-        operationName: 'Op',
-        variables: { id: foreignWorkspace.createWorkspace.id },
-      });
-    }
 
-    const isBlocked = async (id: string) =>
-      JSON.parse(await text(await callTool('get_task', { id, fields: ['isBlocked'] }))).isBlocked;
-    await callTool('cancel_decision', { id: decision.id });
-    expect(await isBlocked(task.id)).toBe(false);
-    await callTool('reopen_decision', { id: decision.id });
-    expect(await isBlocked(task.id)).toBe(true);
-    const source = JSON.parse(
-      await text(await callTool('create_task', { workspaceId, title: 'Prerequisite' })),
-    );
-    await callTool('link_tasks', {
-      sourceTaskId: source.id,
-      targetTaskId: task.id,
-      type: 'BLOCKS',
-    });
-    expect(await isBlocked(source.id)).toBe(false);
-    expect(await isBlocked(task.id)).toBe(true);
-    // Cancelling the decision leaves the prerequisite in place.
-    await callTool('cancel_decision', { id: decision.id });
-    expect(await isBlocked(task.id)).toBe(true);
-    for (const status of ['DONE', 'CANCELLED', 'TODO']) {
-      await callTool('update_task', { id: task.id, status });
-      expect(await isBlocked(task.id)).toBe(status === 'TODO');
-    }
-    for (const status of ['DONE', 'TODO', 'CANCELLED']) {
-      await callTool('update_task', { id: source.id, status });
-      expect(await isBlocked(task.id)).toBe(status === 'TODO');
-    }
-
-    const updated = JSON.parse(
-      await text(
-        await callTool('update_task', {
-          id: task.id,
-          status: 'IN_PROGRESS',
-          descriptionAppend: 'Started.',
-        }),
-      ),
-    ) as { displayId: string; updatedAt: string; descriptionLength: number };
-    expect(Object.keys(updated).sort()).toEqual([
-      'descriptionLength',
-      'displayId',
-      'id',
-      'isExternal',
-      'status',
-      'updatedAt',
-    ]);
-    expect(updated.descriptionLength).toBeGreaterThanOrEqual('Started.'.length);
-    expect(
-      JSON.parse(await text(await callTool('get_task', { id: task.id, fields: ['status'] }))),
-    ).toEqual({
-      id: task.id,
-      displayId: updated.displayId,
-      isExternal: false,
-      updatedAt: updated.updatedAt,
-      status: 'IN_PROGRESS',
+      const isBlocked = async (id: string) =>
+        JSON.parse(await text(await callTool('get_task', { id, fields: ['isBlocked'] }))).isBlocked;
+      await callTool('cancel_decision', { id: decision.id });
+      expect(await isBlocked(task.id)).toBe(false);
+      await callTool('reopen_decision', { id: decision.id });
+      expect(await isBlocked(task.id)).toBe(true);
+      const source = JSON.parse(
+        await text(await callTool('create_task', { workspaceId, title: 'Prerequisite' })),
+      );
+      await callTool('link_tasks', {
+        sourceTaskId: source.id,
+        targetTaskId: task.id,
+        type: 'BLOCKS',
+      });
+      expect(await isBlocked(source.id)).toBe(false);
+      expect(await isBlocked(task.id)).toBe(true);
+      // Cancelling the decision leaves the prerequisite in place.
+      await callTool('cancel_decision', { id: decision.id });
+      expect(await isBlocked(task.id)).toBe(true);
+      for (const status of ['DONE', 'CANCELLED', 'TODO']) {
+        await callTool('update_task', { id: task.id, status });
+        expect(await isBlocked(task.id)).toBe(status === 'TODO');
+      }
+      for (const status of ['DONE', 'TODO', 'CANCELLED']) {
+        await callTool('update_task', { id: source.id, status });
+        expect(await isBlocked(task.id)).toBe(status === 'TODO');
+      }
     });
 
-    // A user outside the workspace must not be able to read the task
-    const otherLogin = await gql(
-      `mutation { login(email: "other@orca.local", password: "test-password") { token } }`,
-    );
-    const otherToken = (otherLogin.body.data as { login: { token: string } }).login.token;
-    const otherRes = await callTool('get_task', { id: task.id }, otherToken);
-    expect(otherRes.status).toBe(200);
-    const denied = (await otherRes.json()) as {
-      result: { isError?: boolean; content: Array<{ text: string }> };
-    };
-    expect(denied.result.isError).toBe(true);
-    expect(denied.result.content[0].text).not.toContain('Remote MCP task');
+    it('returns changed fields for updates and only requested fields for reads', async () => {
+      const task = await call('create_task', { workspaceId, title: 'Update MCP task' });
+      const updated = JSON.parse(
+        await text(
+          await callTool('update_task', {
+            id: task.id,
+            status: 'IN_PROGRESS',
+            descriptionAppend: 'Started.',
+          }),
+        ),
+      ) as { displayId: string; updatedAt: string; descriptionLength: number };
+      expect(Object.keys(updated).sort()).toEqual([
+        'descriptionLength',
+        'displayId',
+        'id',
+        'isExternal',
+        'status',
+        'updatedAt',
+      ]);
+      expect(updated.descriptionLength).toBeGreaterThanOrEqual('Started.'.length);
+      expect(
+        JSON.parse(await text(await callTool('get_task', { id: task.id, fields: ['status'] }))),
+      ).toEqual({
+        id: task.id,
+        displayId: updated.displayId,
+        isExternal: false,
+        updatedAt: updated.updatedAt,
+        status: 'IN_PROGRESS',
+      });
+    });
+
+    it('manages project blockers and refuses cross-workspace access', async () => {
+      const me = await gql(`{ me { id } }`, authToken);
+      const myId = (me.body.data as { me: { id: string } }).me.id;
+      const project = await call('create_project', { workspaceId, name: 'Remote MCP project' });
+      const projectTask = await call('create_task', {
+        workspaceId,
+        projectId: project.id,
+        title: 'Independent task',
+      });
+      const input = {
+        workspaceId,
+        question: 'Does the project wait?',
+        askerName: 'integration test',
+        deciderId: myId,
+      };
+      const older = await call('create_decision', {
+        ...input,
+        blockedProjectIds: [project.id, project.id],
+      });
+      expect(older.blockedProjects).toEqual([{ id: project.id, name: project.name }]);
+      const newer = await call('create_decision', input);
+      const outsiderToken = await loginAs('other@orca.local');
+      const foreignWorkspace = (
+        await gql(
+          `mutation { createWorkspace(input: { name: "External project blockers", slug: "external-project-blockers" }) { id } }`,
+          outsiderToken,
+        )
+      ).body.data as { createWorkspace: { id: string } };
+      try {
+        const foreign = await call(
+          'create_project',
+          {
+            workspaceId: foreignWorkspace.createWorkspace.id,
+            name: 'Another workspace',
+          },
+          outsiderToken,
+        );
+        const failure = await callTool('create_decision', {
+          ...input,
+          blockedProjectIds: [foreign.id],
+        });
+        expect(await text(failure)).toContain('not active in this workspace');
+        const rejected = await callTool('update_decision', {
+          id: newer.id,
+          addBlockedProjectIds: [project.id, foreign.id],
+        });
+        expect(await text(rejected)).toContain('not active in this workspace');
+        const add = await call('update_decision', {
+          id: newer.id,
+          addBlockedProjectIds: [project.id],
+        });
+        expect(add.blockedProjects).toEqual([{ id: project.id, name: project.name }]);
+        const hidden = await callTool('get_decision', { id: newer.id }, outsiderToken);
+        expect(await text(hidden)).toContain('not found');
+        const listed = await call('list_decisions', { workspaceId, blockedProjectId: project.id });
+        expect(listed.map(({ id }: { id: string }) => id)).toEqual([newer.id, older.id]);
+        expect((await call('get_task', { id: projectTask.id })).isBlocked).toBe(false);
+        await callTool('cancel_decision', { id: newer.id });
+        const fetchedProject = await call('get_project', { id: project.id });
+        expect(fetchedProject.blockingDecisions.map(({ id }: { id: string }) => id)).toEqual([
+          older.id,
+          newer.id,
+        ]);
+        const closed = await callTool('update_decision', {
+          id: newer.id,
+          removeBlockedProjectIds: [project.id],
+        });
+        expect(await text(closed)).toContain('Only an open decision can be changed');
+        const remove = await call('update_decision', {
+          id: older.id,
+          removeBlockedProjectIds: [project.id],
+        });
+        expect(remove.blockedProjects).toEqual([]);
+        expect((await call('get_task', { id: projectTask.id })).isBlocked).toBe(false);
+      } finally {
+        await gql(`mutation Op($id: ID!) { deleteWorkspace(id: $id) }`, outsiderToken, {
+          operationName: 'Op',
+          variables: { id: foreignWorkspace.createWorkspace.id },
+        });
+      }
+    });
   });
 
   describe('MCP OAuth sign-in', () => {
@@ -3414,10 +3470,10 @@ describe('server integration', () => {
       expect(status).toBe(200);
     });
 
-    it('lets concurrent refreshes with one token all succeed', async () => {
-      // Several rounds, because the original bug only showed up when one
-      // request landed between another's rotation and its insert.
-      for (let round = 0; round < 5; round++) {
+    // Fresh token families repeat the race of a refresh landing during another's rotation.
+    it.each([1, 2, 3, 4, 5])(
+      'lets concurrent refreshes with one token all succeed (round %i)',
+      async () => {
         const { clientId, tokens } = await signIn();
         const refresh = (refreshToken: string) =>
           tokenRequest({
@@ -3432,8 +3488,8 @@ describe('server integration', () => {
         for (const next of results) {
           expect((await refresh(next.body.refresh_token)).status).toBe(200);
         }
-      }
-    });
+      },
+    );
 
     it('revokes the family when a rotated token is reused after the grace period', async () => {
       const { clientId, tokens } = await signIn();
