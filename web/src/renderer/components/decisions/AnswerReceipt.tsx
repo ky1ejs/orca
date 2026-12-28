@@ -13,9 +13,11 @@ export type DecisionAnswerReceipt = {
 export function AnswerReceipt({
   receipt,
   reopened,
+  onUndoError,
 }: {
   receipt: DecisionAnswerReceipt;
   reopened: () => void;
+  onUndoError?: () => void;
 }) {
   const { undoDecision, fetching } = useUndoDecision();
   const [acknowledged, setAcknowledged] = useState(false);
@@ -36,11 +38,13 @@ export function AnswerReceipt({
         setAcknowledged(true);
       } else if (result.error) {
         setError(graphQLErrorMessage(result.error));
+        onUndoError?.();
       } else if (result.data?.reopenDecision) {
         reopened();
       }
     } catch {
       setError('Couldn’t undo the answer. Try again.');
+      onUndoError?.();
     }
   }
 

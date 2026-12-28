@@ -180,6 +180,7 @@ describe('TaskStatusBand', () => {
     }));
     useDecision.mockImplementation((id: string) => ({
       data: { decision: { status: DecisionStatus.Answered, answeredAt: versions[id] } },
+      refetch: vi.fn(),
     }));
     const { update } = await renderBand(task);
     fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
@@ -213,6 +214,27 @@ describe('TaskStatusBand', () => {
       answeredAt: versions[first.id],
       allowAcknowledged: false,
     });
+  });
+
+  it('refreshes the decision after a stale Undo and hides the old receipt', async () => {
+    const task = { ...baseTask(), isBlocked: true, blockingDecisions: [decision('me')] };
+    const answeredAt = '2026-01-02T00:00:00Z';
+    const refetch = vi.fn();
+    answerDecision.mockResolvedValue({ data: { answerDecision: { answeredAt } } });
+    undoDecision.mockResolvedValue({
+      error: { graphQLErrors: [], message: 'This answer has already changed' },
+    });
+    useDecision.mockReturnValue({
+      data: { decision: { status: DecisionStatus.Answered, answeredAt } },
+      refetch,
+    });
+    const { update } = await renderBand(task);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(refetch).toHaveBeenCalledWith({ requestPolicy: 'network-only' }));
+    useDecision.mockReturnValue({ data: { decision: { status: DecisionStatus.Open } }, refetch });
+    update(task);
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
   it.each([5, 100, null])('opens the decision before answering for impact %s', async (impact) => {

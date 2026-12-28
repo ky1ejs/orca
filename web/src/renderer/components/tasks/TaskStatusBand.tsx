@@ -106,12 +106,18 @@ function TaskAnswerReceipt({
   receipt: DecisionAnswerReceipt;
   reopened: () => void;
 }) {
-  const { data } = useDecision(receipt.id);
+  const { data, refetch } = useDecision(receipt.id);
   const current = data?.decision;
   if (current?.status !== DecisionStatus.Answered || current.answeredAt !== receipt.answeredAt) {
     return null;
   }
-  return <AnswerReceipt receipt={receipt} reopened={reopened} />;
+  return (
+    <AnswerReceipt
+      receipt={receipt}
+      reopened={reopened}
+      onUndoError={() => refetch({ requestPolicy: 'network-only' })}
+    />
+  );
 }
 
 export function TaskStatusBand(props: TaskStatusBandProps) {
