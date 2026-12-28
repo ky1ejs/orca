@@ -11,7 +11,7 @@ import {
 } from '../../graphql/__generated__/generated.js';
 
 const answerDecision = vi.fn();
-const reopenDecision = vi.fn();
+const undoDecision = vi.fn();
 const useDecision = vi.fn();
 const useTaskHeaderControls = vi.fn();
 const useTaskLaunching = vi.fn();
@@ -22,7 +22,7 @@ let platformKind: 'electron' | 'browser' = 'electron';
 vi.mock('../../hooks/useGraphQL.js', () => ({
   useDecision,
   useAnswerDecision: () => ({ answerDecision }),
-  useReopenDecision: () => ({ reopenDecision }),
+  useUndoDecision: () => ({ undoDecision }),
 }));
 vi.mock('../../navigation/context.js', () => ({ useNavigation: () => ({ navigate }) }));
 vi.mock('../../platform/usePlatform.js', () => ({ usePlatform: () => ({ kind: platformKind }) }));
@@ -82,14 +82,18 @@ function decision(deciderId: string): Task['blockingDecisions'][number] {
   };
 }
 
-async function renderBand(task = baseTask(), directory: string | null = '/repo') {
+async function renderBand(
+  task = baseTask(),
+  directory: string | null = '/repo',
+  directoryLoading = false,
+) {
   const { TaskStatusBand } = await import('./TaskStatusBand.js');
   const band = (value: Task) => (
     <TaskStatusBand
       task={value}
       meId="me"
       projectDirectory={directory}
-      directoryLoading={false}
+      directoryLoading={directoryLoading}
       onMutate={vi.fn()}
     />
   );
@@ -101,7 +105,7 @@ afterEach(cleanup);
 
 beforeEach(() => {
   answerDecision.mockReset().mockResolvedValue({});
-  reopenDecision.mockReset().mockResolvedValue({});
+  undoDecision.mockReset().mockResolvedValue({});
   navigate.mockReset();
   useDecision.mockReset();
   useTaskHeaderControls.mockReset().mockReturnValue({ taskId: 'task-1' });
@@ -117,7 +121,7 @@ describe('TaskStatusBand', () => {
     task.blockingDecisions = [decision('me')];
     const answeredAt = '2026-01-02T00:00:00Z';
     answerDecision.mockResolvedValue({ data: { answerDecision: { answeredAt } } });
-    reopenDecision.mockResolvedValue({});
+    undoDecision.mockResolvedValue({});
     useDecision.mockReturnValue({
       data: { decision: { status: DecisionStatus.Answered, answeredAt } },
     });
@@ -145,7 +149,12 @@ describe('TaskStatusBand', () => {
     });
     update(refreshed);
     fireEvent.click(screen.getByRole('button', { name: 'Undo answer' }));
-    await waitFor(() => expect(reopenDecision).toHaveBeenCalledWith('decision-1'));
+    await waitFor(() =>
+      expect(undoDecision).toHaveBeenCalledWith('decision-1', {
+        answeredAt,
+        allowAcknowledged: false,
+      }),
+    );
   });
 
   it('links to someone else’s decision when it blocks the task', async () => {
@@ -206,6 +215,11 @@ describe('TaskStatusBand', () => {
 
     expect(screen.getByText(/Pull request review pending · CI running/)).toBeInTheDocument();
     expect(screen.getByText(/Quiet for/)).toBeInTheDocument();
+    update({ ...task, pullRequests: task.pullRequests.map((pr) => ({ ...pr, status: 'MERGED' })) });
+    expect(screen.getByText(/Pull request merged/)).toBeInTheDocument();
+    update({ ...task, pullRequests: task.pullRequests.map((pr) => ({ ...pr, status: 'CLOSED' })) });
+    expect(screen.getByText(/Pull request closed/)).toBeInTheDocument();
+
     for (const [checkStatus, label] of [
       [CheckStatus.Cancelled, 'CI cancelled'],
       [CheckStatus.Neutral, 'CI neutral'],
@@ -267,6 +281,42 @@ describe('TaskStatusBand', () => {
     update(task);
     expect(screen.getByText('Agent active')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
+  });
+
+  it('disables launch while the selected project directory is loading', async () => {
+    const invoke = vi.fn();
+    useTaskStartAction.mockReturnValue({ current: { taskId: 'task-1', invoke } });
+    await renderBand(baseTask(), '/previous-folder', true);
+    const start = screen.getByRole('button', { name: 'Start agent' });
+    expect(start).toBeDisabled();
+    fireEvent.click(start);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('confirms undo of an acknowledged answer without relaxing its timestamp guard', async () => {
+    const task = { ...baseTask(), isBlocked: true, blockingDecisions: [decision('me')] };
+    const answeredAt = '2026-01-02T00:00:00Z';
+    answerDecision.mockResolvedValue({ data: { answerDecision: { answeredAt } } });
+    useDecision.mockReturnValue({
+      data: { decision: { status: DecisionStatus.Answered, answeredAt } },
+    });
+    undoDecision
+      .mockResolvedValueOnce({
+        error: { graphQLErrors: [{ extensions: { code: 'ANSWER_ACKNOWLEDGED' } }] },
+      })
+      .mockResolvedValue({});
+    await renderBand(task);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo answer' }));
+    const confirm = await screen.findByRole('button', { name: 'Undo acknowledged answer' });
+    expect(undoDecision).toHaveBeenCalledTimes(1);
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(undoDecision).toHaveBeenLastCalledWith('decision-1', {
+        answeredAt,
+        allowAcknowledged: true,
+      }),
+    );
   });
 
   it.each([TaskStatus.Done, TaskStatus.Cancelled])(

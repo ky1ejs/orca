@@ -430,6 +430,14 @@ export const ReopenDecisionDocument = /* GraphQL */ `
   }
 `;
 
+export const UndoDecisionDocument = /* GraphQL */ `
+  mutation UndoDecision($id: ID!, $undo: UndoDecisionInput!) {
+    reopenDecision(id: $id, undo: $undo) {
+      ...DecisionDetail
+    }
+  }
+`;
+
 export const AcknowledgeDecisionDocument = /* GraphQL */ `
   mutation AcknowledgeDecision($id: ID!) {
     acknowledgeDecision(id: $id) {

@@ -952,7 +952,7 @@ type Mutation {
   "Withdraws an open decision that no longer needs an answer."
   cancelDecision(id: ID!): Decision!
   "Opens an answered or cancelled decision again. Its answer moves to `earlierAnswers`, so it stays visible, and its acknowledgement is cleared."
-  reopenDecision(id: ID!): Decision!
+  reopenDecision(id: ID!, undo: UndoDecisionInput): Decision!
   "Marks an answered decision's answer as read. Only the member who filed it can, as its asker. Doing it again changes nothing."
   acknowledgeDecision(id: ID!): Decision!
   "Adds a comment to a task, project or decision in a workspace you belong to."
@@ -1165,6 +1165,13 @@ input UpdateDecisionInput {
   removeBlockedTaskIds: [ID!]
   addBlockedProjectIds: [ID!]
   removeBlockedProjectIds: [ID!]
+}
+
+input UndoDecisionInput {
+  "The exact answer to undo. Only its decider may undo it."
+  answeredAt: DateTime!
+  "Set only after telling the decider the asker already acknowledged this answer."
+  allowAcknowledged: Boolean = false
 }
 
 input AnswerDecisionInput {

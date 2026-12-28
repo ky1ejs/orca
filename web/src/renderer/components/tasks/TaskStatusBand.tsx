@@ -7,7 +7,7 @@ import {
   type TaskQuery,
 } from '../../graphql/__generated__/generated.js';
 import { stillBlocks } from '../../graphql/decision-cache.js';
-import { useAnswerDecision, useDecision, useReopenDecision } from '../../hooks/useGraphQL.js';
+import { useAnswerDecision, useDecision, useUndoDecision } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { usePlatform } from '../../platform/usePlatform.js';
 import {
@@ -47,8 +47,18 @@ function quietFor(task: Task, now = Date.now()): string | null {
 }
 
 function pullRequestWait(task: Task): string {
-  const open = (task.pullRequests ?? []).filter((pr) => pr.status === 'OPEN');
-  if (!open.length) return 'Waiting for a pull request';
+  const linked = task.pullRequests ?? [];
+  const open = linked.filter((pr) => pr.status === 'OPEN');
+  if (!open.length) {
+    if (!linked.length) return 'Waiting for a pull request';
+    const merged = linked.filter((pr) => pr.status === 'MERGED').length;
+    if (linked.length === 1) return merged ? 'Pull request merged' : 'Pull request closed';
+    const closed = linked.length - merged;
+    return [
+      'Pull requests',
+      [merged && `${merged} merged`, closed && `${closed} closed`].filter(Boolean).join(' · '),
+    ].join(' · ');
+  }
   const review = open.some((pr) => pr.reviewStatus === ReviewStatus.ChangesRequested)
     ? 'changes requested'
     : open.some((pr) => pr.reviewStatus === ReviewStatus.None)
@@ -94,30 +104,47 @@ function UndoAnswer({
   answeredAt: string;
   onUndo: () => void;
 }) {
-  const { data } = useDecision(id);
-  const { reopenDecision } = useReopenDecision();
+  const { data, refetch } = useDecision(id);
+  const { undoDecision } = useUndoDecision();
   const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState(false);
+  const [confirmAcknowledged, setConfirmAcknowledged] = useState(false);
   const current = data?.decision;
   if (current?.status !== DecisionStatus.Answered || current.answeredAt !== answeredAt) return null;
 
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <p role="status" className="text-body-sm text-fg-muted">
-        Recommended answer recorded.
+        {confirmAcknowledged
+          ? 'The asker has already acknowledged this answer.'
+          : 'Recommended answer recorded.'}
       </p>
       <Button
         variant="quiet"
         disabled={undoing}
         onClick={async () => {
           setUndoing(true);
-          const result = await reopenDecision(id);
+          const result = await undoDecision(id, {
+            answeredAt,
+            allowAcknowledged: confirmAcknowledged,
+          });
           setUndoing(false);
-          if (result.error) setError(true);
-          else onUndo();
+          if (!result.error) {
+            onUndo();
+          } else if (
+            result.error.graphQLErrors.some(
+              (error) => error.extensions.code === 'ANSWER_ACKNOWLEDGED',
+            )
+          ) {
+            setConfirmAcknowledged(true);
+            setError(false);
+          } else {
+            setError(true);
+            refetch({ requestPolicy: 'network-only' });
+          }
         }}
       >
-        {undoing ? 'Undoing…' : 'Undo answer'}
+        {undoing ? 'Undoing…' : confirmAcknowledged ? 'Undo acknowledged answer' : 'Undo answer'}
       </Button>
       {error && (
         <p role="alert" className="text-body-sm text-error">
@@ -295,7 +322,7 @@ function CurrentTaskStatus({
               }
             : {
                 label: matchingControls?.errorSession ? 'Restart agent' : 'Start agent',
-                disabled: !matchingControls,
+                disabled: directoryLoading || !matchingControls,
                 onClick: startAgent,
               };
 

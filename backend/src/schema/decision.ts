@@ -814,6 +814,22 @@ export const decisionResolvers = {
       );
       if (existing.status === 'OPEN') throw invalidInput('This decision is already open');
       const { answeredAt } = existing;
+      const { undo } = args;
+      if (undo) {
+        if (existing.deciderId !== context.userId) {
+          throw new GraphQLError('Only the decider can undo this answer', {
+            extensions: { code: 'FORBIDDEN' },
+          });
+        }
+        if (existing.status !== 'ANSWERED' || answeredAt?.getTime() !== undo.answeredAt.getTime()) {
+          throw invalidInput('This answer has already changed');
+        }
+        if (existing.acknowledgedAt && !undo.allowAcknowledged) {
+          throw new GraphQLError('The asker has already acknowledged this answer.', {
+            extensions: { code: 'ANSWER_ACKNOWLEDGED' },
+          });
+        }
+      }
       const decision = await updateIfStatus(
         context,
         existing,
@@ -830,7 +846,13 @@ export const decisionResolvers = {
         {
           // Guarded on the answer too, so a reopen that read an older answer
           // can't move it to the history and clear a newer one.
-          guard: { answeredAt },
+          guard: undo
+            ? {
+                answeredAt,
+                deciderId: context.userId,
+                ...(undo.allowAcknowledged ? {} : { acknowledgedAt: null }),
+              }
+            : { answeredAt },
           // The old answer stays on the decision as an earlier answer, and in the activity.
           alongside: answeredAt
             ? (tx) =>
