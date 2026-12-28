@@ -1,15 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleTaskLinkPage } from './task-link-page.js';
 
 function get(path: string, method = 'GET') {
   return handleTaskLinkPage(new Request(`https://orca.test${path}`, { method }), path);
 }
 
-describe('handleTaskLinkPage', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
+// vitest loads backend/.env, which may set the web app's address.
+beforeEach(() => {
+  vi.stubEnv('ORCA_APP_URL', '');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
+describe('handleTaskLinkPage', () => {
   it('offers the desktop app for a display ID', async () => {
     const res = get('/tasks/pillar-12');
     expect(res.status).toBe(200);
@@ -19,14 +23,14 @@ describe('handleTaskLinkPage', () => {
     expect(html).not.toContain('Open in the web app');
   });
 
-  it('offers the web app when WEB_APP_URL is set', async () => {
-    vi.stubEnv('WEB_APP_URL', 'https://orca.example.com/some/path');
+  it('offers the web app when ORCA_APP_URL is set', async () => {
+    vi.stubEnv('ORCA_APP_URL', 'https://orca.example.com/some/path');
     const html = await get('/tasks/PILLAR-12').text();
     expect(html).toContain('href="https://orca.example.com/?task=PILLAR-12"');
   });
 
-  it('ignores a WEB_APP_URL that is not http(s)', async () => {
-    vi.stubEnv('WEB_APP_URL', 'javascript:alert(1)');
+  it('ignores an ORCA_APP_URL that is not http(s)', async () => {
+    vi.stubEnv('ORCA_APP_URL', 'javascript:alert(1)');
     const html = await get('/tasks/PILLAR-12').text();
     expect(html).not.toContain('Open in the web app');
   });
@@ -80,7 +84,7 @@ async function runPage({
   storageThrows = false,
   hidden = false,
 }: RunOptions = {}) {
-  if (web) vi.stubEnv('WEB_APP_URL', 'https://orca.example.com');
+  if (web) vi.stubEnv('ORCA_APP_URL', 'https://orca.example.com');
   const html = await get('/tasks/PILLAR-12').text();
   const script = /<script>([\s\S]*)<\/script>/.exec(html)?.[1];
   if (!script) throw new Error('no script on the page');
@@ -145,10 +149,6 @@ async function runPage({
 }
 
 describe('task link page script', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('shows both buttons and the remember tick on a first visit, with no redirect', async () => {
     const { elements, location } = await runPage();
     expect(location.href).toBe('https://orca.test/tasks/PILLAR-12');
@@ -243,6 +243,15 @@ describe('task link page script', () => {
     expect(page.elements.remember!.checked).toBe(false);
     expect(page.elements.saved!.hidden).toBe(true);
     expect(page.elements['remember-row']!.hidden).toBe(false);
+  });
+
+  it('lets a reader with a saved app choice change to the web app', async () => {
+    const page = await runPage({ saved: 'app' });
+    page.elements['choose-again']!.click();
+    page.elements.remember!.checked = true;
+    page.elements['open-web']!.click();
+    expect(page.store.get('orca.taskLinkTarget')).toBe('web');
+    expect(page.elements['saved-target']!.textContent).toBe('the web app');
   });
 
   it('ignores a saved web choice when the page has no web app link', async () => {
