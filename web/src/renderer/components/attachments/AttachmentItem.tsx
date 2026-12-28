@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { ImageIcon } from 'lucide-react';
 import { attachmentReference } from '../../graphql/client.js';
 import { FileRow } from '../ui/FileRow.js';
@@ -18,11 +18,15 @@ export function AttachmentItem({
   onOpen,
   onRemove,
   compact = false,
+  localPreview,
+  onPreviewLoaded,
 }: {
   attachment: File;
   onOpen: (event: MouseEvent<HTMLButtonElement>) => void;
   onRemove?: () => Promise<void>;
   compact?: boolean;
+  localPreview?: string;
+  onPreviewLoaded?: () => void;
 }) {
   const [observerNode, setObserverNode] = useState<HTMLLIElement | null>(null);
   const near = useNearViewport(observerNode);
@@ -30,6 +34,20 @@ export function AttachmentItem({
   const { url, blob, failed, retry } = useAttachmentImage(
     image && near ? attachment.id : undefined,
   );
+  const [decodedUrl, setDecodedUrl] = useState<string>();
+  useEffect(() => {
+    if (!localPreview || !url || url === decodedUrl) return;
+    const image = new Image();
+    image.onload = () => setDecodedUrl(url);
+    image.src = url;
+    return () => {
+      image.onload = null;
+    };
+  }, [localPreview, url, decodedUrl]);
+  useEffect(() => {
+    if (localPreview && url && url === decodedUrl) onPreviewLoaded?.();
+  }, [localPreview, url, decodedUrl, onPreviewLoaded]);
+  const previewUrl = localPreview && decodedUrl !== url ? localPreview : (url ?? localPreview);
   const [confirming, setConfirming] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -95,15 +113,19 @@ export function AttachmentItem({
   return (
     <li
       ref={setObserverNode}
-      className={image && !compact ? 'min-w-0' : 'min-w-0 border-t border-edge py-2'}
+      className={
+        image && !compact
+          ? `min-w-0 ${localPreview ? 'attachment-preview-ready' : ''}`
+          : 'min-w-0 border-t border-edge py-2'
+      }
       data-testid={`attachment-${attachment.id}`}
     >
       {image && !compact ? (
         <FileTile
           {...actions}
-          src={url}
+          src={previewUrl}
           onOpen={onOpen}
-          onPreviewRetry={failed ? retry : undefined}
+          onPreviewRetry={failed && !localPreview ? retry : undefined}
         />
       ) : (
         <FileRow

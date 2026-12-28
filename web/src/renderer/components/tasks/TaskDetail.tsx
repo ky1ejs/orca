@@ -373,16 +373,16 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
                       onMutate={handleMutate}
                     />
                   </div>
-                  <AttachmentSection
-                    key={task.id}
-                    target="TASK"
-                    id={task.id}
-                    name={task.title}
-                    attachments={task.attachments}
-                    refresh={handleMutate}
-                  />
                 </>
               )}
+              <AttachmentSection
+                key={task.id}
+                target="TASK"
+                id={task.id}
+                name={task.title}
+                attachments={task.attachments}
+                refresh={handleMutate}
+              />
             </TaskDetailSidebar>
           </div>
           {tab === 'details' && <div ref={activitySection.phoneSlot} className="empty:hidden" />}

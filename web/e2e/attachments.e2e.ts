@@ -241,6 +241,8 @@ test('drops into a comment draft and cancels navigation on unrelated pages', asy
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer();
     data.items.add(new File(['hello'], 'comment.log'));
+    data.items.add(new File(['x'], 'bad.exe'));
+    data.items.add(new File(['x'], 'bad.docx'));
     return data;
   });
   const comment = page.getByRole('textbox', { name: 'New comment' });
@@ -248,6 +250,8 @@ test('drops into a comment draft and cancels navigation on unrelated pages', asy
   await expect(page.getByText('To your comment')).toBeVisible();
   await comment.dispatchEvent('drop', { dataTransfer: transfer });
   await expect(page.getByRole('button', { name: 'Remove comment.log' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'bad.exe' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'bad.docx' })).toBeVisible();
   expect(staged).toEqual([]);
 
   await page.goto(PAGE + '?variant=other');
@@ -265,6 +269,21 @@ test('drops into a comment draft and cancels navigation on unrelated pages', asy
     }),
   ).toBe(false);
   expect(staged).toEqual([]);
+});
+
+test('shows the first drop slot above a long gallery on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await serveImages(page);
+  await page.goto(PAGE + '?variant=many');
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['a'], 'new.txt'));
+    return data;
+  });
+  await page.getByRole('heading', { name: 'Project screenshots' }).dispatchEvent('dragenter', {
+    dataTransfer: transfer,
+  });
+  await expect(page.locator('.attachment-drop-slot').first()).toBeInViewport();
 });
 
 test('holds original image requests until near the viewport and remembers collapse on reload', async ({

@@ -27,6 +27,7 @@ type UploadEntry = {
   delay: number;
   error?: { reason: string; retryable: boolean };
   attachment?: File;
+  preview?: string;
 };
 
 export function AttachmentSection({
@@ -48,6 +49,15 @@ export function AttachmentSection({
   const expand = useRef<{ expand: () => void }>(null);
   const attachButton = useRef<HTMLButtonElement>(null);
   const pendingNumber = useRef(0);
+  const ownedPreviews = useRef(new Set<string>());
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const urls = ownedPreviews.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
   const [upload] = useState(createAttachmentUploader);
   const [pending, setPending] = useState<UploadEntry[]>([]);
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
@@ -68,7 +78,7 @@ export function AttachmentSection({
   );
   const stored = attachments.filter(({ id }) => !removed.has(id) && !uploadIds.has(id));
   const uploaded = pending.flatMap((entry) => (entry.attachment ? [entry.attachment] : []));
-  const current = [...stored, ...uploaded];
+  const current = [...uploaded, ...stored];
   const images = stored.filter(isImage);
   const files = stored.filter((file) => !isImage(file));
   const pendingImages = pending.filter(({ file }) => attachmentTypeOf(file)?.kind === 'IMAGE');
@@ -81,8 +91,22 @@ export function AttachmentSection({
     setPending((entries) => entries.filter((entry) => entry.key !== key));
   }
 
+  function releasePreview(url: string | undefined) {
+    if (url && ownedPreviews.current.delete(url)) URL.revokeObjectURL(url);
+  }
+
+  function releaseStoredPreview(id: string, url: string | undefined) {
+    if (!url) return;
+    releasePreview(url);
+    setPreviews((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
+
   async function send(entry: UploadEntry) {
-    const { file } = entry;
+    const { file, preview } = entry;
     try {
       const idOfFile = await upload(target, id, file);
       const type = attachmentTypeOf(file);
@@ -102,6 +126,7 @@ export function AttachmentSection({
       setPending((entries) =>
         entries.map((item) => (item.key === entry.key ? { ...item, attachment } : item)),
       );
+      if (preview) setPreviews((current) => ({ ...current, [idOfFile]: preview }));
       setAttachedCount((count) => count + 1);
       refresh();
     } catch (error) {
@@ -121,7 +146,14 @@ export function AttachmentSection({
     const entries = files.map((file, index): UploadEntry => {
       const reason = checkAttachmentSelection([...selection, file]);
       if (!reason) selection.push(file);
+      const type = attachmentTypeOf(file);
+      let preview: string | undefined;
+      if (type?.kind === 'IMAGE' && file.size > 0 && file.size <= type.maxBytes) {
+        preview = URL.createObjectURL(file.slice(0, file.size, type.mimeType));
+        ownedPreviews.current.add(preview);
+      }
       return {
+        preview,
         key: pendingNumber.current++,
         file,
         delay: index * 60,
@@ -138,6 +170,7 @@ export function AttachmentSection({
     const result = await removeAttachment(file.id);
     if (!result.deleteAttachment) throw new Error('File removal failed.');
     setRemoved((ids) => new Set(ids).add(file.id));
+    releaseStoredPreview(file.id, previews[file.id]);
     setPending((entries) => entries.filter((entry) => entry.attachment?.id !== file.id));
     attachButton.current?.focus();
     refresh();
@@ -148,6 +181,8 @@ export function AttachmentSection({
       <AttachmentItem
         key={attachment.id}
         attachment={attachment}
+        localPreview={previews[attachment.id]}
+        onPreviewLoaded={() => releaseStoredPreview(attachment.id, previews[attachment.id])}
         onOpen={(event) => open(attachment.id, event)}
         onRemove={() => remove(attachment)}
       />
@@ -169,6 +204,7 @@ export function AttachmentSection({
         }}
         onDismiss={() => {
           finish(entry.key);
+          releasePreview(entry.preview);
           attachButton.current?.focus();
         }}
       />
@@ -223,13 +259,13 @@ export function AttachmentSection({
       >
         {Boolean(images.length || pendingImages.length || slotCount) && (
           <ul className={gridClass}>
-            {images.map(renderStored)}
-            {pendingImages.map(renderUpload)}
             {Array.from({ length: slotCount }, (_, index) => (
               <li aria-hidden="true" key={index}>
                 <DropSlot breathing />
               </li>
             ))}
+            {pendingImages.map(renderUpload)}
+            {images.map(renderStored)}
           </ul>
         )}
         {Boolean(files.length || pendingFiles.length) && (
@@ -257,16 +293,8 @@ function PendingUpload({
   onRetry: () => void;
   onDismiss: () => void;
 }) {
-  const [preview, setPreview] = useState<string>();
-  const { file, delay, error } = entry;
-  const type = attachmentTypeOf(file);
-  const image = type?.kind === 'IMAGE' && file.size <= type.maxBytes;
-  useEffect(() => {
-    if (!image) return;
-    const url = URL.createObjectURL(file.slice(0, file.size, type.mimeType));
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file, image, type]);
+  const { file, delay, error, preview } = entry;
+  const image = attachmentTypeOf(file)?.kind === 'IMAGE';
   return (
     <li
       className={`attachment-land min-w-0 ${image ? '' : 'border-t border-edge py-2'}`}

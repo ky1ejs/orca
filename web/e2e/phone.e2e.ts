@@ -462,80 +462,122 @@ test('settings opened from their address show the workspace', async ({ page }) =
   await expect(page.locator('main input').first()).toHaveValue('Acme');
 });
 
-test('drops an attachment on the project page and shows progress on a phone', async ({
-  page,
-}, testInfo) => {
-  await openCheckout(page);
-  const image = await page.screenshot();
-  const staged = `${PHONE_BACKEND_ORIGIN}/test-upload`;
-  const requests: string[] = [];
-  let finishPut!: () => void;
-  const pendingPut = new Promise<void>((resolve) => {
-    finishPut = resolve;
-  });
-  const headers = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'authorization, content-type',
-    'Access-Control-Allow-Methods': 'POST, PUT, OPTIONS',
-  };
-  await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    const body = route.request().postDataJSON();
-    if (body.query?.includes('prepareAttachmentUpload')) {
-      requests.push(body.variables.targetType);
-      return route.fulfill({
-        headers,
-        json: {
-          data: {
-            prepareAttachmentUpload: {
-              uploadId: 'test-upload',
-              uploadUrl: staged,
-              requiredHeaders: { contentType: 'image/png' },
+for (const target of ['PROJECT', 'TASK'] as const) {
+  test(`drops an attachment on the ${target === 'PROJECT' ? 'project page' : 'task Graph tab'} and keeps its preview`, async ({
+    page,
+  }, testInfo) => {
+    if (target === 'PROJECT') await openCheckout(page);
+    else {
+      await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1/graph`);
+      await expect(page.getByTestId('task-graph')).toBeVisible();
+    }
+    const image = await page.screenshot();
+    const staged = `${PHONE_BACKEND_ORIGIN}/test-upload`;
+    const requests: string[] = [];
+    let finishPut!: () => void;
+    const pendingPut = new Promise<void>((resolve) => {
+      finishPut = resolve;
+    });
+    let finishGet!: () => void;
+    const pendingGet = new Promise<void>((resolve) => {
+      finishGet = resolve;
+    });
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'authorization, content-type',
+      'Access-Control-Allow-Methods': 'POST, PUT, OPTIONS',
+    };
+    await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const body = route.request().postDataJSON();
+      if (body.query?.includes('prepareAttachmentUpload')) {
+        requests.push(body.variables.targetType);
+        return route.fulfill({
+          headers,
+          json: {
+            data: {
+              prepareAttachmentUpload: {
+                uploadId: 'test-upload',
+                uploadUrl: staged,
+                requiredHeaders: { contentType: 'image/png' },
+              },
             },
           },
-        },
-      });
-    }
-    if (body.query?.includes('finalizeAttachmentUpload')) {
-      requests.push(body.variables.uploadId);
-      return route.fulfill({
-        headers,
-        json: { data: { finalizeAttachmentUpload: { id: 'test-image' } } },
-      });
-    }
-    return route.fallback();
-  });
-  await page.route(staged, async (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    await pendingPut;
-    await route.fulfill({ status: 200, headers });
-  });
-  await page.route(`${PHONE_BACKEND_ORIGIN}/attachments/test-image`, (route) =>
-    route.fulfill({ headers, contentType: 'image/png', body: image }),
-  );
-  try {
-    const transfer = await page.evaluateHandle((base64) => {
-      const data = new DataTransfer();
-      const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-      data.items.add(new File([bytes], 'checkout-design.png', { type: 'image/png' }));
-      return data;
-    }, image.toString('base64'));
-    const project = page.getByRole('heading', { name: 'Checkout', exact: true });
-    await project.dispatchEvent('dragenter', { dataTransfer: transfer });
-    await expect(page.getByText('Drop to attach 1 file')).toBeVisible();
-    await project.dispatchEvent('drop', { dataTransfer: transfer });
-    const progress = page.getByRole('progressbar', { name: 'Uploading checkout-design.png' });
-    await expect(progress).toBeVisible();
-    await progress.scrollIntoViewIfNeeded();
-    await expectNoSidewaysScroll(page);
-    await testInfo.attach('Project attachment upload', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
+        });
+      }
+      if (body.query?.includes('finalizeAttachmentUpload')) {
+        requests.push(body.variables.uploadId);
+        return route.fulfill({
+          headers,
+          json: { data: { finalizeAttachmentUpload: { id: 'test-image' } } },
+        });
+      }
+      return route.fallback();
     });
-  } finally {
-    finishPut();
-  }
-  const uploaded = page.getByTestId('attachment-test-image');
-  await expect(uploaded.getByRole('img', { name: 'checkout-design.png' })).toBeVisible();
-  expect(requests).toEqual(['PROJECT', 'test-upload']);
+    await page.route(staged, async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      await pendingPut;
+      await route.fulfill({ status: 200, headers });
+    });
+    await page.route(`${PHONE_BACKEND_ORIGIN}/attachments/test-image`, async (route) => {
+      await pendingGet;
+      await route.fulfill({ headers, contentType: 'image/png', body: image });
+    });
+    try {
+      const transfer = await page.evaluateHandle((base64) => {
+        const data = new DataTransfer();
+        const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+        data.items.add(new File([bytes], 'checkout-design.png', { type: 'image/png' }));
+        return data;
+      }, image.toString('base64'));
+      const destination =
+        target === 'PROJECT'
+          ? page.getByRole('heading', { name: 'Checkout', exact: true })
+          : page.getByTestId('task-graph');
+      await destination.dispatchEvent('dragenter', { dataTransfer: transfer });
+      await expect(page.getByText('Drop to attach 1 file')).toBeVisible();
+      await destination.dispatchEvent('drop', { dataTransfer: transfer });
+      const progress = page.getByRole('progressbar', { name: 'Uploading checkout-design.png' });
+      await expect(progress).toBeVisible();
+      await progress.scrollIntoViewIfNeeded();
+      await expectNoSidewaysScroll(page);
+      await testInfo.attach(`${target} attachment upload`, {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+      const local = await page
+        .getByRole('img', { name: 'checkout-design.png' })
+        .getAttribute('src');
+      expect(local).toMatch(/^blob:/);
+      finishPut();
+      const preview = page
+        .getByTestId('attachment-test-image')
+        .getByRole('img', { name: 'checkout-design.png' });
+      await expect(preview).toHaveAttribute('src', local!);
+      await expect(preview).toBeVisible();
+      expect(requests).toEqual([target, 'test-upload']);
+      finishGet();
+      await expect(preview).not.toHaveAttribute('src', local!);
+    } finally {
+      finishPut();
+      finishGet();
+    }
+  });
+}
+
+test('keeps valid files in an answer when another dropped file is rejected', async ({ page }) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
+  const answer = page.getByRole('textbox', { name: 'Your answer' });
+  await expect(answer).toBeVisible();
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['accepted'], 'notes.txt'));
+    data.items.add(new File(['rejected'], 'notes.exe'));
+    return data;
+  });
+  await answer.dispatchEvent('dragenter', { dataTransfer: transfer });
+  await expect(page.getByText('To your answer')).toBeVisible();
+  await answer.dispatchEvent('drop', { dataTransfer: transfer });
+  await expect(page.getByRole('button', { name: 'Remove notes.txt' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'notes.exe' })).toBeVisible();
 });

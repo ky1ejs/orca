@@ -136,6 +136,10 @@ html:has(.fathom-dialog[open], .z-modal-backdrop) {
     animation: attachment-slot-breathe 1.6s var(--ease-default) infinite alternate;
   }
 
+  .attachment-preview-ready img {
+    animation: attachment-preview-ready 150ms var(--ease-default);
+  }
+
   .attachment-land {
     animation: attachment-land 300ms var(--ease-bounce) var(--attachment-delay) both;
   }
@@ -171,5 +175,14 @@ html:has(.fathom-dialog[open], .z-modal-backdrop) {
   }
   to {
     transform: translateX(185%);
+  }
+}
+
+@keyframes attachment-preview-ready {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
   }
 }

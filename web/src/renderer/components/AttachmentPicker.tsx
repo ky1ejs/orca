@@ -2,28 +2,36 @@ import { useState } from 'react';
 import { ATTACHMENT_ACCEPT, checkAttachmentSelection } from '../attachments/attachment-types.js';
 
 /**
- * Files chosen for one upload. A choice the server would refuse, by type,
- * size, count or total, is refused here and leaves the selection as it was.
+ * Files for one comment or answer. Keep the accepted files and report
+ * rejected files individually, whether they were picked or dropped.
  */
 export function useAttachmentPicker() {
-  const [files, setSelected] = useState<File[]>([]);
-  const [error, setError] = useState('');
-  const select = (added: File[]) => {
-    const next = [...files, ...added];
-    const problem = checkAttachmentSelection(next);
-    setError(problem ?? '');
-    if (!problem) setSelected(next);
-  };
+  const [selection, setSelection] = useState<{ files: File[]; errors: string[] }>({
+    files: [],
+    errors: [],
+  });
+
+  function select(added: File[]) {
+    setSelection(({ files }) => {
+      const next = [...files];
+      const errors: string[] = [];
+      for (const file of added) {
+        const problem = checkAttachmentSelection([...next, file]);
+        if (problem)
+          errors.push(problem.startsWith(file.name) ? problem : `${file.name}: ${problem}`);
+        else next.push(file);
+      }
+      return { files: next, errors };
+    });
+  }
 
   function remove(index: number) {
-    setSelected((current) => current.filter((_, i) => i !== index));
-    setError('');
+    setSelection(({ files, errors }) => ({ files: files.filter((_, i) => i !== index), errors }));
   }
   function clear() {
-    setSelected([]);
-    setError('');
+    setSelection({ files: [], errors: [] });
   }
-  return { files, error, select, remove, clear };
+  return { ...selection, select, remove, clear };
 }
 
 export function AttachmentPicker({
@@ -61,11 +69,11 @@ export function AttachmentPicker({
           {file.name} ×
         </button>
       ))}
-      {picker.error && (
-        <p role="alert" className="text-error">
-          {picker.error}
+      {picker.errors.map((error, index) => (
+        <p key={index} role="alert" className="text-error">
+          {error}
         </p>
-      )}
+      ))}
     </div>
   );
 }
