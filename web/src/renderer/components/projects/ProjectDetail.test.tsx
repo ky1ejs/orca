@@ -22,6 +22,7 @@ function renderProject(
     checks?: { text: string; met: boolean }[];
     goalError?: CombinedError;
     viewer?: string;
+    impact?: number | null;
   } = {},
 ) {
   const project = {
@@ -50,8 +51,7 @@ function renderProject(
     options: [{ key: 'A', title: 'Yes, proceed' }],
     status: 'OPEN',
     updatedAt: project.updatedAt,
-    blockedTasks: [project.tasks[0]],
-    blockedProjects: [],
+    activeBlockedTaskCount: options.impact === undefined ? 4 : options.impact,
   };
   const direct = {
     ...base,
@@ -59,7 +59,6 @@ function renderProject(
     displayId: 'ORCA-D1',
     question: 'Approve the project?',
     decider: { id: 'me' },
-    blockedProjects: [{ id: 'p1', tasks: project.tasks }],
   };
   const taskDecision = {
     ...base,
@@ -67,7 +66,6 @@ function renderProject(
     displayId: 'ORCA-D2',
     question: 'Approve the task?',
     decider: { id: 'someone-else' },
-    blockedTasks: [project.tasks[0], project.tasks[3]],
   };
   const goal = {
     id: 'p1',
@@ -167,6 +165,14 @@ describe('ProjectDetail goal', () => {
       id: 'direct',
       input: { chosenOption: 'A', ifUpdatedAt: '2026-12-27T12:00:00Z' },
     });
+  });
+
+  it.each([5, 100, null])('opens the decision before answering for impact %s', async (impact) => {
+    const mutate = renderProject(null, undefined, { checks, impact });
+    const decisions = within(screen.getByRole('list', { name: 'Decisions waiting on you' }));
+    await userEvent.click(decisions.getByRole('button', { name: 'Yes, proceed' }));
+    expect(decisions.getByRole('button', { name: 'Review before answering' })).toBeVisible();
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it('offers task blockers to their own decider and hides another member’s decision action', () => {

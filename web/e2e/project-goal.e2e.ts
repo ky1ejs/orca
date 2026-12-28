@@ -59,7 +59,10 @@ async function fakeGoal(page: Page) {
     return result;
   });
   await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
-    if (route.request().postDataJSON()?.operationName !== 'ProjectGoal') return route.fallback();
+    const request = route.request().postDataJSON();
+    if (request?.operationName !== 'ProjectGoal') return route.fallback();
+    expect(request.query).toContain('activeBlockedTaskCount');
+    expect(request.query).not.toMatch(/\bblocked(?:Tasks|Projects)\b/);
     const blocker = {
       __typename: 'Decision',
       id: 'goal-decision',
@@ -73,8 +76,7 @@ async function fakeGoal(page: Page) {
       options: [{ __typename: 'DecisionOption', key: 'A', title: 'Yes, start the pilot' }],
       decider: { __typename: 'User', id: viewerId },
       updatedAt: fixtureDate,
-      blockedTasks: [{ ...tasks[1], archivedAt: null }],
-      blockedProjects: [{ __typename: 'Project', id: projectId, tasks }],
+      activeBlockedTaskCount: 5,
     };
     return route.fulfill({
       json: {
@@ -177,6 +179,49 @@ for (const width of [1440, 375]) {
       await expect(done.getByRole('listitem')).toHaveCount(7);
       await main.getByRole('button', { name: 'Add task', exact: true }).click();
       await expect(main.getByPlaceholder('Task title')).toBeVisible();
+      expect(missing).toEqual([]);
+    });
+
+    test(`opens the task's high-impact decision at ${width}px in ${theme} mode`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 1000 });
+      await page.emulateMedia({ colorScheme: theme });
+      const missing = await useFakeBackend(page, (operation, result) => {
+        if (operation === 'Task') {
+          const { task } = (
+            result as {
+              data: { task: { blockingDecisions: { activeBlockedTaskCount: number }[] } };
+            }
+          ).data;
+          for (const decision of task.blockingDecisions) decision.activeBlockedTaskCount = 5;
+        }
+        return result;
+      });
+      // The phone recording loads this decision from its display ID URL.
+      await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
+        const request = route.request().postDataJSON();
+        if (request?.operationName !== 'Decision') return route.fallback();
+        expect(request.variables).toEqual({ id: 'cmxlmfqza002k7dx117h9jr9r' });
+        return route.fallback({ postData: { ...request, variables: { id: 'ACME-D1' } } });
+      });
+      await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
+      const open = page.locator('main').getByRole('button', { name: 'Open decision', exact: true });
+      await expect(open).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Keep until cleared' })).toHaveCount(0);
+      const screenshot = await page.screenshot({ animations: 'disabled' });
+      await testInfo.attach(`task-${width}-${theme}.png`, {
+        body: screenshot,
+        contentType: 'image/png',
+      });
+      if (process.env.ORCA_GOAL_CAPTURES) {
+        await page.screenshot({
+          path: `${process.env.ORCA_GOAL_CAPTURES}/task-${width}-${theme}.png`,
+        });
+      }
+      await open.click();
+      await expect(page).toHaveURL(/\/acme\/decisions\/ACME-D1$/);
+      await expect(page.locator('main').getByText('Keep until cleared').first()).toBeVisible();
       expect(missing).toEqual([]);
     });
   }

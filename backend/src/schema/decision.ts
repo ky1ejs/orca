@@ -1031,6 +1031,8 @@ export const decisionResolvers = {
       }
       return [...fields];
     },
+    activeBlockedTaskCount: (parent, _args, context) =>
+      context.loaders.activeBlockedTaskCountByDecisionId.load(parent.id),
     blockedTasks: (parent, _args, context) =>
       context.prisma.decision
         .findUniqueOrThrow({ where: { id: parent.id } })

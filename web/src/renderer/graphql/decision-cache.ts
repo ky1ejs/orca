@@ -10,6 +10,11 @@ export const decisionKeys: KeyingConfig = {
   MyDecisionChange: () => null,
 };
 
+/** Quick answers require a known impact below the open-first threshold. */
+export function decisionRequiresOpening(activeBlockedTaskCount: number | null | undefined) {
+  return activeBlockedTaskCount == null || activeBlockedTaskCount >= 5;
+}
+
 interface ChangedDecision {
   id?: string;
   blockedTasks: readonly { id: string }[];

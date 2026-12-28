@@ -8,6 +8,7 @@ import type {
   TaskStatus,
 } from '../__generated__/graphql.js';
 import { requireWorkspaceAccess } from '../auth/workspace.js';
+import { activeDecisionTargets } from './decision-impact.js';
 import { invalidInput } from './errors.js';
 import { signHomeVisit, verifyHomeVisit } from './home-visit.js';
 
@@ -53,22 +54,7 @@ async function needsYou(
       JOIN (${workspaces}) w ON w.id = d."workspaceId"
       WHERE d."deciderId" = ${userId} AND d.status = 'OPEN'
     ),
-    -- UNION removes overlaps between direct and project links for each decision.
-    targets AS (
-      SELECT d.id AS decision_id, t.id AS task_id
-      FROM decisions d
-      JOIN "_DecisionBlockedTasks" link ON link."A" = d.id
-      JOIN "Task" t ON t.id = link."B" AND t."workspaceId" = d."workspaceId"
-      WHERE t."archivedAt" IS NULL AND t.status NOT IN ('DONE', 'CANCELLED')
-      UNION
-      SELECT d.id, t.id
-      FROM decisions d
-      JOIN "_DecisionBlockedProjects" link ON link."A" = d.id
-      JOIN "Project" p ON p.id = link."B" AND p."workspaceId" = d."workspaceId"
-      JOIN "Task" t ON t."projectId" = p.id AND t."workspaceId" = d."workspaceId"
-      WHERE p."archivedAt" IS NULL
-        AND t."archivedAt" IS NULL AND t.status NOT IN ('DONE', 'CANCELLED')
-    ),
+    targets AS (${activeDecisionTargets}),
     impacts AS (
       SELECT decision_id, count(*)::int AS blocked
       FROM targets GROUP BY decision_id

@@ -1,5 +1,7 @@
 import DataLoader from 'dataloader';
-import type { PrismaClient } from './__generated__/prisma/client.js';
+import { Prisma, type PrismaClient } from './__generated__/prisma/client.js';
+
+import { activeDecisionTargets } from './schema/decision-impact.js';
 
 function byId<T extends { id: string }>(
   fetch: (ids: readonly string[]) => Promise<T[]>,
@@ -95,6 +97,22 @@ export function createLoaders(prisma: PrismaClient) {
         const byProject = new Map(rows.map((row) => [row.id, row.blockingDecisions]));
         return ids.map((id) => byProject.get(id) ?? []);
       },
+      { cache: false, maxBatchSize: 500 },
+    ),
+
+    activeBlockedTaskCountByDecisionId: new DataLoader(
+      async (ids: readonly string[]) => {
+        const counts = await prisma.$queryRaw<{ id: string; count: number }[]>`
+          WITH decisions AS (
+            SELECT id, "workspaceId" FROM "Decision" WHERE id IN (${Prisma.join([...new Set(ids)])})
+          ),
+          targets AS (${activeDecisionTargets})
+          SELECT decision_id AS id, count(*)::int AS count FROM targets GROUP BY decision_id
+        `;
+        const byId = new Map(counts.map(({ id, count }) => [id, count]));
+        return ids.map((id) => byId.get(id) ?? 0);
+      },
+      // Subscriptions reuse loaders across events.
       { cache: false, maxBatchSize: 500 },
     ),
 

@@ -78,6 +78,7 @@ function decision(deciderId: string): Task['blockingDecisions'][number] {
     recommendedOption: 'A',
     recommendationReason: null,
     decider: { id: deciderId, name: 'Kyle', __typename: 'User' },
+    activeBlockedTaskCount: 4,
     blockedTasks: [{ id: 'task-1', __typename: 'Task' }],
     __typename: 'Decision',
   };
@@ -164,6 +165,22 @@ describe('TaskStatusBand', () => {
         allowAcknowledged: false,
       }),
     );
+  });
+
+  it.each([5, 100, null])('opens the decision before answering for impact %s', async (impact) => {
+    const task = baseTask();
+    task.isBlocked = true;
+    task.blockingDecisions = [{ ...decision('me'), activeBlockedTaskCount: impact }];
+    await renderBand(task);
+
+    expect(screen.queryByRole('button', { name: 'Yes, ship it' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open decision' }));
+    expect(navigate).toHaveBeenCalledWith({
+      view: 'decision',
+      id: 'decision-1',
+      displayId: 'ORCA-D1',
+    });
+    expect(answerDecision).not.toHaveBeenCalled();
   });
 
   it('links to someone else’s decision when it blocks the task', async () => {

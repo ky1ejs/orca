@@ -1060,6 +1060,7 @@
               "__typename": "User"
             },
             "displayId": "ACME-D1",
+            "activeBlockedTaskCount": 1,
             "blockedTasks": [
               {
                 "id": "cmxlmfqu500107dx1d29z7ue7",

@@ -1087,6 +1087,8 @@ type Decision {
   earlierAnswers: [DecisionAnswer!]!
   "The fields the asker edited since the decision was last reopened."
   askerChangedFieldsSinceReopen: [String!]!
+  "Distinct active tasks linked directly or through a non-archived project. Unavailable if the count cannot be read."
+  activeBlockedTaskCount: Int
   blockedTasks: [Task!]!
   blockedProjects: [Project!]!
   activity(first: Int = 20, after: String): AuditEventConnection!

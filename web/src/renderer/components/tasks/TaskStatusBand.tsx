@@ -6,7 +6,7 @@ import {
   TaskStatus,
   type TaskQuery,
 } from '../../graphql/__generated__/generated.js';
-import { stillBlocks } from '../../graphql/decision-cache.js';
+import { decisionRequiresOpening, stillBlocks } from '../../graphql/decision-cache.js';
 import { useAnswerDecision, useDecision, useUndoDecision } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { usePlatform } from '../../platform/usePlatform.js';
@@ -205,8 +205,10 @@ function CurrentTaskStatus({
     const recommendation = (ownDecision.options ?? []).find(
       (option) => option.key === ownDecision.recommendedOption,
     );
+    const openFirst = decisionRequiresOpening(ownDecision.activeBlockedTaskCount);
+    const open = () => linkToDecision(ownDecision, navigate);
     const answerRecommended = async () => {
-      if (!recommendation) return;
+      if (!recommendation || openFirst) return;
       setAnswerError(null);
       const result = await answerDecision(ownDecision.id, {
         chosenOption: recommendation.key,
@@ -227,14 +229,13 @@ function CurrentTaskStatus({
           tone="waiting"
           label="Waiting on you"
           primaryAction={
-            recommendation
-              ? { label: recommendation.title, onClick: () => void answerRecommended() }
-              : undefined
+            openFirst
+              ? { label: 'Open decision', onClick: open }
+              : recommendation
+                ? { label: recommendation.title, onClick: () => void answerRecommended() }
+                : undefined
           }
-          quietAction={{
-            label: 'Other options',
-            onClick: () => linkToDecision(ownDecision, navigate),
-          }}
+          quietAction={openFirst ? undefined : { label: 'Other options', onClick: open }}
         >
           {ownDecision.title || ownDecision.question}
         </StateBand>

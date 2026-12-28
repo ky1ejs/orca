@@ -8,6 +8,7 @@ import {
   type ProjectGoalQuery,
   type ProjectQuery,
 } from '../../graphql/__generated__/generated.js';
+import { decisionRequiresOpening } from '../../graphql/decision-cache.js';
 import { useAnswerDecision } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
@@ -26,7 +27,6 @@ type TaskDetails = GoalDetails['tasks'][number];
 type PullRequest = TaskDetails['pullRequests'][number];
 const STAGES = ['Writing', 'In review', 'Merged'] as const;
 const DONE_PAGE_SIZE = 5;
-const OPEN_FIRST_COUNT = 5;
 
 function inFlight(task: Task) {
   return task.status === TaskStatus.InProgress || task.status === TaskStatus.InReview;
@@ -40,11 +40,8 @@ function isYours(decision: ProjectGoalDecisionFragment, meId: string | undefined
   return decision.status === DecisionStatus.Open && decision.decider.id === meId;
 }
 
-function taskDecisions(task: Task, details: TaskDetails | undefined) {
-  return (details?.blockingDecisions ?? []).filter(
-    ({ blockedTasks, status }) =>
-      status === DecisionStatus.Open && blockedTasks.some(({ id }) => id === task.id),
-  );
+function taskDecisions(details: TaskDetails | undefined) {
+  return (details?.blockingDecisions ?? []).filter(({ status }) => status === DecisionStatus.Open);
 }
 
 function representativePR(details: TaskDetails | undefined): PullRequest | undefined {
@@ -74,11 +71,8 @@ function ProjectBlocker({ decision }: { decision: ProjectGoalDecisionFragment })
   const { answerDecision, fetching } = useAnswerDecision();
   const [error, setError] = useState<string>();
   const recommendation = decision.options.find(({ key }) => key === decision.recommendedOption);
-  const affected = new Set([
-    ...decision.blockedTasks.filter(active).map(({ id }) => id),
-    ...decision.blockedProjects.flatMap(({ tasks }) => tasks.filter(active).map(({ id }) => id)),
-  ]);
-  const openFirst = affected.size >= OPEN_FIRST_COUNT;
+  const affected = decision.activeBlockedTaskCount;
+  const openFirst = decisionRequiresOpening(affected);
   const open = () => navigate({ view: 'decision', id: decision.id, displayId: decision.displayId });
 
   async function answer(key: string) {
@@ -120,8 +114,8 @@ function ProjectBlocker({ decision }: { decision: ProjectGoalDecisionFragment })
           decision.background ||
           (decision.title && decision.title !== decision.question
             ? decision.question
-            : affected.size > 0
-              ? `${affected.size} ${affected.size === 1 ? 'task waits' : 'tasks wait'} for your answer`
+            : affected != null && affected > 0
+              ? `${affected} ${affected === 1 ? 'task waits' : 'tasks wait'} for your answer`
               : 'The project waits for your answer')}
       </StateBand>
       {error && (
@@ -151,10 +145,7 @@ export function ProjectGoal({
   const taskDetails = new Map(details.tasks.map((task) => [task.id, task]));
   const decisions = new Map(
     details.blockingDecisions
-      .filter(
-        (decision) =>
-          isYours(decision, meId) && decision.blockedProjects.some(({ id }) => id === project.id),
-      )
+      .filter((decision) => isYours(decision, meId))
       .map((decision) => [decision.id, decision]),
   );
   const waiting = new Set<string>();
@@ -170,7 +161,7 @@ export function ProjectGoal({
     .sort((a, b) => finishedAt(b) - finishedAt(a) || a.id.localeCompare(b.id));
 
   for (const task of [...flight, ...upcoming]) {
-    for (const decision of taskDecisions(task, taskDetails.get(task.id))) {
+    for (const decision of taskDecisions(taskDetails.get(task.id))) {
       if (isYours(decision, meId)) {
         decisions.set(decision.id, decision);
         waiting.add(task.id);
@@ -318,7 +309,7 @@ export function ProjectGoal({
                         active(relatedTask),
                     )
                     .map(({ relatedTask }) => relatedTask.displayId),
-                  ...taskDecisions(task, detail).map(({ displayId }) => displayId),
+                  ...taskDecisions(detail).map(({ displayId }) => displayId),
                 ];
                 return (
                   <li key={task.id} className="border-b border-edge-subtle py-2">
