@@ -9,10 +9,17 @@ An agent loop used Orca as its tracker for a nine-hour run ([#321](https://githu
 
 ## Decision
 
-- **Comments.** A `Comment` belongs to exactly one task, project or decision (a database check enforces it), with a body, an optional one-line plain-text `headline` of up to 120 characters, the account that wrote it and an optional `authorLabel` (such as `[loop]` or an agent's ID). Comments are append-only: no edit or delete. `addComment` adds one; each subject's `comments(first, since)` lists them newest first. Adding one publishes the subject's change event but leaves its `updatedAt` alone, so a guarded update isn't refused because someone commented. The task, project and decision pages list them oldest first with a box to add one. MCP tools: `add_comment`, `list_comments`.
+- **Comments.** A `Comment` belongs to exactly one task, project or decision (a database check enforces it), with a body, an optional one-line plain-text `headline` of up to 120 characters, the account that wrote it and an optional `authorLabel` (such as `[loop]` or an agent's ID). Comments are append-only: no edit or delete. `addComment` adds one; each subject's `comments(first, since)` lists them newest first. Adding one publishes the subject's change event but leaves its `updatedAt` alone, so a guarded update isn't refused because someone commented. Project and decision pages list them oldest first with a box to add one. Task comments follow the display rule below. MCP tools: `add_comment`, `list_comments`.
 - **Appends.** `descriptionAppend` on `updateTask` and `updateProject` adds text to the end of the description in one SQL statement, starting a new line when the description doesn't end with one, so concurrent appends all land.
 - **Guarded updates.** `ifUpdatedAt` on the same mutations locks the row (`SELECT … FOR UPDATE`) and refuses the update with a `CONFLICT` error, carrying the current `updatedAt`, when the item changed since it was read.
 - **Task metadata.** A task has a `metadata` JSON object of string values (a database check keeps it an object), set key by key through `updateTask(metadata: [{key, value}])`, where a null value removes a key. Up to 50 keys of up to 100 characters, values up to 2,000. `list_tasks` filters on a key, or a key and value.
+
+### Task activity (ORCA-239)
+
+ORCA-239 supersedes the display order for task comments. The task page puts the
+composer above one newest-first Activity list containing comments, audit
+events and linked pull requests. Agent comments with headlines open
+individually, and “Show all comments” reveals unheaded agent updates.
 
 ## Reason
 

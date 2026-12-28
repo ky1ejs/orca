@@ -99,11 +99,21 @@ describe('task activity timeline', () => {
       'https://example.com/spec',
     );
     expect(screen.queryByRole('link', { name: 'the build log' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /Build agent: Tests passed/ }));
+    const milestone = screen.getByRole('button', { name: 'Build agent: Tests passed' });
+    expect(milestone).toHaveAttribute('aria-expanded', 'false');
+    milestone.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(milestone).toHaveFocus();
+    expect(milestone).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Posted by Kyle')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'the build log' })).toHaveAttribute(
       'href',
       'https://example.com/build',
     );
+    await userEvent.keyboard('{Enter}');
+    expect(milestone).toHaveFocus();
+    expect(milestone).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'the build log' })).toBeNull();
   });
 
   it('can show the only unheaded agent comment when a milestone is present', async () => {
@@ -111,7 +121,12 @@ describe('task activity timeline', () => {
       <ActivityTimeline
         edges={[]}
         comments={[
-          comment({ id: 'milestone', authorLabel: 'Build agent', headline: 'Tests passed' }),
+          comment({
+            id: 'milestone',
+            authorLabel: 'Build agent',
+            headline: 'Tests passed',
+            body: 'Milestone details',
+          }),
           comment({ id: 'update', authorLabel: 'Build agent', body: 'Detailed progress update' }),
         ]}
         hasNextPage={false}
@@ -122,6 +137,11 @@ describe('task activity timeline', () => {
     expect(screen.queryByText('Detailed progress update')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Show all comments' }));
     expect(screen.getByText('Detailed progress update')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Build agent: Tests passed' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByText('Milestone details')).toBeNull();
   });
 
   it('offers another page when all currently loaded audit events are metadata changes', async () => {

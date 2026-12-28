@@ -1,5 +1,5 @@
 import { Trash, FilePlus } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { iconSize } from '../../tokens/icon-size.js';
 import {
   AuditAction,
@@ -162,6 +162,7 @@ export function ActivityTimeline({
     : comments.find((comment) => comment.authorLabel && !comment.headline)?.id;
   const [showAllComments, setShowAllComments] = useState(false);
   const [expandedComments, setExpandedComments] = useState<Set<string>>(() => new Set());
+  const commentDetailsPrefix = useId();
   const visibleComments = showAllComments
     ? comments
     : comments.filter(
@@ -258,36 +259,75 @@ export function ActivityTimeline({
                     {entry.kind === 'comment' &&
                       (() => {
                         const comment = entry.comment;
-                        const isAgent = Boolean(comment.authorLabel);
                         const isExpanded = expandedComments.has(comment.id);
                         const authorName =
                           comment.authorLabel ?? comment.author?.name ?? 'Deleted user';
-                        if (isAgent && comment.headline && !showAllComments && !isExpanded) {
+                        const postingAccount =
+                          comment.author?.name !== authorName ? comment.author?.name : undefined;
+                        const details = (
+                          <>
+                            <div className="mt-1 wrap-break-word">
+                              <MarkdownRenderer content={comment.body} />
+                            </div>
+                            {!!comment.attachments?.length && (
+                              <MessageAttachments attachments={comment.attachments} />
+                            )}
+                          </>
+                        );
+                        if (comment.authorLabel && comment.headline) {
+                          const detailsId = `${commentDetailsPrefix}-${comment.id}`;
                           return (
-                            <Button
-                              variant="quiet"
-                              size="sm"
-                              className="w-full grid-cols-[minmax(0,1fr)] justify-items-stretch! px-0! text-left"
-                              aria-label={`${authorName}: ${comment.headline}`}
-                              aria-expanded="false"
-                              onClick={() =>
-                                setExpandedComments((current) => new Set(current).add(comment.id))
-                              }
-                            >
-                              <span className="shrink-0 max-w-28 truncate font-medium">
-                                {authorName}
-                              </span>
-                              <span className="min-w-0 flex-1 truncate">{comment.headline}</span>
-                              <span className="shrink-0 text-label-sm text-fg-faint">
-                                {formatRelativeTime(comment.createdAt)}
-                              </span>
-                            </Button>
+                            <>
+                              <Button
+                                variant="quiet"
+                                size="sm"
+                                className={`w-full grid-cols-[minmax(0,1fr)] justify-items-stretch! px-0! text-left ${isExpanded ? 'h-auto! min-h-8 py-1' : ''}`}
+                                aria-label={`${authorName}: ${comment.headline}`}
+                                aria-expanded={isExpanded}
+                                aria-controls={detailsId}
+                                onClick={() =>
+                                  setExpandedComments((current) => {
+                                    const next = new Set(current);
+                                    if (next.has(comment.id)) next.delete(comment.id);
+                                    else next.add(comment.id);
+                                    return next;
+                                  })
+                                }
+                              >
+                                <span className="shrink-0 max-w-28 truncate font-medium">
+                                  {authorName}
+                                </span>
+                                <span
+                                  className={`min-w-0 flex-1 ${isExpanded ? 'wrap-break-word' : 'truncate'}`}
+                                >
+                                  {comment.headline}
+                                </span>
+                                <span className="shrink-0 text-label-sm text-fg-faint">
+                                  {formatRelativeTime(comment.createdAt)}
+                                </span>
+                              </Button>
+                              <div id={detailsId} hidden={!isExpanded}>
+                                {isExpanded && (
+                                  <>
+                                    {postingAccount && (
+                                      <p className="text-label-sm text-fg-muted">
+                                        Posted by {postingAccount}
+                                      </p>
+                                    )}
+                                    {details}
+                                  </>
+                                )}
+                              </div>
+                            </>
                           );
                         }
                         return (
                           <div>
                             <p className="text-body-sm text-fg break-words">
                               <span className="font-medium">{authorName}</span>{' '}
+                              {postingAccount && (
+                                <span className="text-fg-muted">via {postingAccount} · </span>
+                              )}
                               <span className="text-fg-muted">
                                 {formatRelativeTime(comment.createdAt)}
                               </span>
@@ -295,12 +335,7 @@ export function ActivityTimeline({
                             {comment.headline && (
                               <p className="text-body-sm font-medium mt-1">{comment.headline}</p>
                             )}
-                            <div className="mt-1 wrap-break-word">
-                              <MarkdownRenderer content={comment.body} />
-                            </div>
-                            {!!comment.attachments?.length && (
-                              <MessageAttachments attachments={comment.attachments} />
-                            )}
+                            {details}
                           </div>
                         );
                       })()}

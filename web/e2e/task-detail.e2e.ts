@@ -412,7 +412,10 @@ for (const theme of ['light', 'dark'] as const) {
       body: await page.screenshot({ fullPage: true }),
       contentType: 'image/png',
     });
-    await headline.click();
+    await headline.focus();
+    await headline.press('Enter');
+    await expect(headline).toBeFocused();
+    await expect(headline).toHaveAttribute('aria-expanded', 'true');
     await expect(
       page.getByText('Build finished cleanly with the new unified activity list.'),
     ).toBeVisible();
