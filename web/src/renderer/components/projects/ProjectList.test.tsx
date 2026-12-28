@@ -120,7 +120,7 @@ function setup(result: { data?: unknown; error?: CombinedError } = overview) {
   const executeQuery = vi.fn(({ query }) =>
     concat([
       fromValue(
-        query.loc.source.body.includes('query Workspaces')
+        query.definitions[0].name?.value === 'Workspaces'
           ? { data: { workspaces: [PERSONAL, TEAM] } }
           : result,
       ),

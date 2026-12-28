@@ -2,7 +2,20 @@ import { expect, test } from './fixtures.js';
 import { PHONE_ORIGIN } from './origin.js';
 import { useFakeBackend } from './phone/fake-backend.js';
 
+const recent = new Date().toISOString();
+const old = '2000-01-01T00:00:00Z';
+
 function withProjects(operation: string, answer: unknown): unknown {
+  if (operation === 'Workspace') {
+    const { workspace } = (
+      answer as {
+        data: { workspace: { projects: { name: string; updatedAt: string }[] } };
+      }
+    ).data;
+    const checkout = workspace.projects.find(({ name }) => name === 'Checkout');
+    if (checkout) checkout.updatedAt = recent;
+  }
+
   if (operation === 'Workspaces') {
     const data = (answer as { data: { workspaces: object[] } }).data;
     data.workspaces.push({
@@ -18,10 +31,18 @@ function withProjects(operation: string, answer: unknown): unknown {
 
   if (operation !== 'ProjectsOverview') return answer;
   const { data } = answer as {
-    data: { me: { id: string }; workspaces: { slug: string; projects: object[] }[] };
+    data: {
+      me: { id: string };
+      workspaces: {
+        __typename: string;
+        id: string;
+        name: string;
+        slug: string;
+        initiatives: object[];
+        projects: { name: string; updatedAt: string; doneWhen: object[] }[];
+      }[];
+    };
   };
-  const old = '2000-01-01T00:00:00Z';
-  const recent = new Date().toISOString();
   const decision = {
     __typename: 'Decision',
     id: 'approval',
@@ -50,13 +71,12 @@ function withProjects(operation: string, answer: unknown): unknown {
       ...overrides,
     };
   }
-  data.workspaces
-    .find(({ slug }) => slug === 'acme')
-    ?.projects.unshift(
-      outcome('release', 'Release the new checkout', 'IN_PROGRESS', { updatedAt: recent }),
-      outcome('sync', 'Recover sync after a crash', 'TODO'),
-      outcome('delivery', 'Deliver saved carts', 'IN_REVIEW'),
-    );
+  for (const project of data.workspaces.find(({ slug }) => slug === 'acme')?.projects ?? []) {
+    if (project.name !== 'Design system') {
+      project.doneWhen = [{ __typename: 'ProjectCheck', met: false }];
+    }
+    if (project.name === 'Checkout') project.updatedAt = recent;
+  }
   data.workspaces.push({
     __typename: 'Workspace',
     id: 'projects-secondary',
@@ -69,7 +89,7 @@ function withProjects(operation: string, answer: unknown): unknown {
       }),
       outcome('history', 'Move the release tooling', 'DONE', { completedAt: old }),
     ],
-  } as (typeof data.workspaces)[number]);
+  });
   return answer;
 }
 
@@ -90,23 +110,25 @@ for (const width of [1440, 375]) {
       await expect(working.getByText(/No change for \d+ days/)).toBeVisible();
       await expect(working.getByRole('progressbar')).toHaveCount(3);
       await expect(
-        main.getByRole('region', { name: 'Lists' }).getByText('Support inbox'),
+        main.getByRole('region', { name: 'Lists' }).getByText('Design system'),
       ).toBeVisible();
       await expect(
-        main.getByRole('region', { name: 'Not started' }).getByText('Recover sync after a crash'),
+        main.getByRole('region', { name: 'Not started' }).getByText('Support inbox'),
       ).toBeVisible();
       await expect(
         main.getByRole('region', { name: 'Initiatives' }).getByText('Reliability'),
       ).toBeVisible();
       expect(await main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-      await page.screenshot({
-        path: testInfo.outputPath(`projects-${width}-${theme}.png`),
-        fullPage: true,
+      const screenshot = testInfo.outputPath(`projects-${width}-${theme}.png`);
+      await page.screenshot({ path: screenshot, fullPage: true });
+      await testInfo.attach(`Projects at ${width}px in ${theme}`, {
+        path: screenshot,
+        contentType: 'image/png',
       });
 
       await main.getByRole('button', { name: 'Workspace filter' }).click();
       await page.getByRole('option', { name: 'Studio' }).click();
-      await expect(main.getByText('Release the new checkout')).toBeHidden();
+      await expect(main.getByText('Checkout', { exact: true })).toBeHidden();
       await expect(main.getByText('Review the Studio release')).toBeVisible();
       await expect(main.getByText('Move the release tooling')).toBeHidden();
       await main

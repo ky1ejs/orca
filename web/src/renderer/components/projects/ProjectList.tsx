@@ -3,7 +3,7 @@ import { useQuery } from 'urql';
 import { useCreateProject } from '../../hooks/useGraphQL.js';
 import { useNavigation } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
-import { ProjectsOverviewQueryDocument } from '../../graphql/queries.js';
+import { ProjectsOverviewDocument } from '../../graphql/__generated__/generated.js';
 import { ProjectListSkeleton } from '../layout/Skeleton.js';
 import { Button } from '../ui/Button.js';
 import { Dialog } from '../ui/Dialog.js';
@@ -17,7 +17,7 @@ export function ProjectList() {
   const { currentWorkspace, workspaces, switchWorkspace } = useWorkspace();
   const { navigate } = useNavigation();
   const [{ data, fetching, error }, reexecute] = useQuery({
-    query: ProjectsOverviewQueryDocument,
+    query: ProjectsOverviewDocument,
     requestPolicy: 'cache-and-network',
   });
   const [workspaceId, setWorkspaceId] = useState('');
@@ -47,7 +47,7 @@ export function ProjectList() {
   );
   const { working, notStarted, lists, done } = groupProjects(
     visibleWorkspaces,
-    data?.me?.id ?? '',
+    data?.me.id ?? '',
     Date.now(),
   );
   const initiatives = visibleWorkspaces.flatMap((workspace) =>
