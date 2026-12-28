@@ -92,7 +92,7 @@ export function TaskStatusBand({
 
   if (answered) {
     return (
-      <div className="mt-4">
+      <div className="mt-4" data-testid="task-status-band">
         <StateBand
           tone="neutral"
           label="Answered"
@@ -133,7 +133,7 @@ export function TaskStatusBand({
   );
   const ownDecision = openDecisions.find((decision) => decision.decider.id === meId);
   if (ownDecision) {
-    const recommendation = ownDecision.options.find(
+    const recommendation = (ownDecision.options ?? []).find(
       (option) => option.key === ownDecision.recommendedOption,
     );
     const answerRecommended = async () => {
@@ -212,7 +212,7 @@ export function TaskStatusBand({
   if (task.status === TaskStatus.InProgress || task.status === TaskStatus.InReview) {
     const quiet = quietFor(task);
     return (
-      <div className="mt-4">
+      <div className="mt-4" data-testid="task-status-band">
         <StateBand
           tone="neutral"
           label={task.status === TaskStatus.InReview ? 'In review' : 'Moving'}

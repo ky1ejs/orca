@@ -920,6 +920,7 @@
         "archivedAt": null,
         "createdAt": "2026-12-13T09:08:23.069Z",
         "updatedAt": "2026-12-13T09:08:23.069Z",
+        "pullRequestsChangedAt": null,
         "__typename": "Task",
         "parent": null,
         "attachments": [],
@@ -995,6 +996,19 @@
             "kind": null,
             "status": "OPEN",
             "__typename": "Decision",
+            "options": [
+              {
+                "key": "A",
+                "title": "Expire after 30 days",
+                "__typename": "DecisionOption"
+              },
+              {
+                "key": "B",
+                "title": "Keep until customer clears them",
+                "__typename": "DecisionOption"
+              }
+            ],
+            "recommendedOption": "B",
             "decider": {
               "id": "cmxlmfqq600007dx1z5pd5xj7",
               "name": "Sam Rivera",
