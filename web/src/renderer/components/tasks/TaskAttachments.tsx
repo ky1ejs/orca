@@ -5,7 +5,7 @@ import { fetchAttachment } from '../../graphql/client.js';
 import { AttachmentKind } from '../../graphql/__generated__/generated.js';
 import { getPlatform } from '../../platform/usePlatform.js';
 import { iconSize } from '../../tokens/icon-size.js';
-import { TaskSectionHeading } from './TaskSectionHeading.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 
 interface TaskAttachmentItem {
   id: string;
@@ -337,7 +337,7 @@ export function TaskAttachments({ attachments }: { attachments: TaskAttachmentIt
 
   return (
     <section aria-labelledby={headingId}>
-      <TaskSectionHeading id={headingId} title="Attachments" count={attachments.length} />
+      <SectionHeading id={headingId} title="Attachments" count={attachments.length} />
       {previews.length > 0 && (
         <ul className="flex flex-wrap gap-3">
           {previews.map((attachment) => {

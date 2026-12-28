@@ -6,7 +6,7 @@ import { CIStatusBadge } from './CIStatusBadge.js';
 import { PullRequestBadge } from './PullRequestBadge.js';
 import { PullRequestIcon } from './PullRequestIcon.js';
 import { ReviewIndicator } from './ReviewIndicator.js';
-import { TaskSectionHeading } from './TaskSectionHeading.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 import { useUnlinkPullRequest } from '../../hooks/useGraphQL.js';
 import { useLinkPrForm } from '../../hooks/useLinkPrForm.js';
 
@@ -39,7 +39,7 @@ export const PullRequestList = memo(function PullRequestList({
 
   return (
     <section>
-      <TaskSectionHeading
+      <SectionHeading
         title="Pull Requests"
         count={pullRequests.length}
         action={

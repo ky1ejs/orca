@@ -54,9 +54,8 @@ html {
   }
 }
 
-/* While a dialog or the menu drawer is open, the page behind it stays still:
- * every one of them shows over a z-modal-backdrop. */
-html:has(.z-modal-backdrop) {
+/* Keep the page still behind both native Fathom dialogs and overlays. */
+html:has(.fathom-dialog[open], .z-modal-backdrop) {
   overflow: hidden;
 }
 

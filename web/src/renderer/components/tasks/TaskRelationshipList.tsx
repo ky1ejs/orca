@@ -7,7 +7,7 @@ import {
   TaskRelationshipDisplayType,
   TaskRelationshipType,
 } from '../../graphql/__generated__/generated.js';
-import { TaskSectionHeading } from './TaskSectionHeading.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskLinkRow } from './TaskLinkRow.js';
 import { useCreateTaskRelationship, useRemoveTaskRelationship } from '../../hooks/useGraphQL.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
@@ -131,7 +131,7 @@ export const TaskRelationshipList = memo(function TaskRelationshipList({
 
   return (
     <section>
-      <TaskSectionHeading
+      <SectionHeading
         title="Relationships"
         count={relationships.length}
         action={

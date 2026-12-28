@@ -11,7 +11,7 @@ import { IntegrationsSettings } from './IntegrationsSettings.js';
 import { DaemonSettings } from './DaemonSettings.js';
 import { ApiKeysSettings } from './ApiKeysSettings.js';
 import { usePlatform } from '../../platform/usePlatform.js';
-import { ConfirmDeleteButton } from '../shared/ConfirmDeleteButton.js';
+import { ConfirmInPlace } from '../ui/ConfirmInPlace.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 
 type Tab = SettingsTab;
@@ -198,13 +198,12 @@ function GeneralSettings() {
 
       <div className="mt-12 pt-6 border-t border-edge">
         <h3 className="text-label-md font-medium text-error mb-2">Danger Zone</h3>
-        <ConfirmDeleteButton
+        <ConfirmInPlace
           question="Delete this workspace? This can't be undone."
           onConfirm={handleDelete}
-          className="px-4 py-2 text-label-md text-error border border-error/30 hover:bg-error/10 rounded transition-colors"
         >
           Delete Workspace
-        </ConfirmDeleteButton>
+        </ConfirmInPlace>
       </div>
     </div>
   );

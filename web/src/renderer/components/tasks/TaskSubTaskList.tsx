@@ -3,7 +3,7 @@ import { useClient } from 'urql';
 import { Plus, ListTree, LoaderCircle } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
 import type { TaskQuery } from '../../graphql/__generated__/generated.js';
-import { TaskSectionHeading } from './TaskSectionHeading.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskLinkRow } from './TaskLinkRow.js';
 import { useCreateTask, useUpdateTask } from '../../hooks/useGraphQL.js';
 import { isTerminalStatus } from '../../utils/task-status.js';
@@ -109,7 +109,7 @@ export const TaskSubTaskList = memo(function TaskSubTaskList({
 
   return (
     <section data-testid="sub-task-list">
-      <TaskSectionHeading
+      <SectionHeading
         title="Sub-tasks"
         count={subTasks.length}
         action={

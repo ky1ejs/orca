@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pencil, Trash } from 'lucide-react';
 import { iconSize } from '../../tokens/icon-size.js';
-import { ConfirmDeleteButton } from '../shared/ConfirmDeleteButton.js';
+import { ConfirmInPlace } from '../ui/ConfirmInPlace.js';
 
 interface DetailHeaderProps {
   title: string;
@@ -40,14 +40,9 @@ export function DetailHeader({
             <Pencil className={`${iconSize.sm} mr-1`} />
             Edit
           </button>
-          <ConfirmDeleteButton
-            question={deleteQuestion}
-            onConfirm={onDelete}
-            className="px-3 py-1.5 bg-error-muted hover:bg-error-strong text-error text-label-md rounded-md transition-colors inline-flex items-center"
-          >
-            <Trash className={`${iconSize.sm} mr-1`} />
+          <ConfirmInPlace icon={<Trash />} question={deleteQuestion} onConfirm={onDelete}>
             Delete
-          </ConfirmDeleteButton>
+          </ConfirmInPlace>
         </div>
       </div>
       {children}

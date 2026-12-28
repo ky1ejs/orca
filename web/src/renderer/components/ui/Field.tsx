@@ -3,7 +3,7 @@ import { useId } from 'react';
 import type { ComponentPropsWithoutRef } from 'react';
 import { Menu } from './Menu.js';
 
-type FieldProps = {
+export type FieldProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -30,8 +30,9 @@ export function Field({
   disabled,
   saving,
   error,
+  inlineLabel,
   ...props
-}: FieldProps) {
+}: FieldProps & { inlineLabel?: boolean }) {
   const id = useId();
   const statusId = `${id}-status`;
   const controlProps = {
@@ -44,8 +45,17 @@ export function Field({
   const controlClass = `focus-ring h-10 w-full min-w-0 rounded-md border bg-surface-raised px-3 text-body transition-colors duration-fast placeholder:text-fg-muted enabled:hover:bg-surface-hover disabled:opacity-50 touch:min-h-11 ${error ? 'border-error' : 'border-edge-control'}`;
 
   return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block text-label-md text-fg-secondary">
+    <div
+      className={inlineLabel ? 'grid min-w-0 grid-cols-[84px_minmax(0,1fr)] gap-x-3' : 'min-w-0'}
+    >
+      <label
+        htmlFor={id}
+        className={
+          inlineLabel
+            ? 'flex min-h-10 items-center break-words text-label-md text-fg-muted touch:min-h-11'
+            : 'mb-1 block text-label-md text-fg-secondary'
+        }
+      >
         {label}
       </label>
       {props.type === 'select' ? (
@@ -89,7 +99,7 @@ export function Field({
       {(error || saving) && (
         <p
           id={statusId}
-          className={`mt-1 text-label-sm ${error ? 'text-error' : 'text-fg-muted'}`}
+          className={`col-start-2 mt-1 text-label-sm ${error ? 'text-error' : 'text-fg-muted'}`}
           role="status"
         >
           {error || 'Saving…'}

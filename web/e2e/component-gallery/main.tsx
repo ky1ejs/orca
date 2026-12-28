@@ -1,11 +1,12 @@
 import { Download, Ellipsis, Paperclip, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Button } from '../../src/renderer/components/ui/Button.js';
 import { Field } from '../../src/renderer/components/ui/Field.js';
 import { IconButton } from '../../src/renderer/components/ui/IconButton.js';
 import { Menu } from '../../src/renderer/components/ui/Menu.js';
 import '../../src/renderer/index.css';
+import { Examples, Row } from './Examples.js';
 
 const assignees = [
   { value: '', label: 'Nobody' },
@@ -18,15 +19,6 @@ if (new URLSearchParams(location.search).has('long-select')) {
       value: `person-${index}`,
       label: `Person ${index + 1}`,
     })),
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-3 border-t border-edge-subtle py-5 lg:grid-cols-[8rem_minmax(0,1fr)]">
-      <h3 className="font-mono text-code text-fg-muted">{label}</h3>
-      <div className="min-w-0">{children}</div>
-    </div>
   );
 }
 
@@ -114,6 +106,7 @@ function ThemePanel({ theme }: { theme: 'Dark' | 'Light' }) {
           />
         </div>
       </Row>
+      <Examples theme={theme} />
     </section>
   );
 }

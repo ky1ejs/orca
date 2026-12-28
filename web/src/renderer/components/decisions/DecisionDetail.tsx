@@ -25,7 +25,7 @@ import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
 import { CollapsibleContent } from '../shared/CollapsibleContent.js';
-import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 import { TaskLinkRow } from '../tasks/TaskLinkRow.js';
 import { CommentsSection } from '../comments/CommentsSection.js';
 import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
@@ -167,7 +167,7 @@ export function DecisionDetailContent({
       <div className="space-y-8">
         {decision.background && (
           <section>
-            <TaskSectionHeading title="Background" />
+            <SectionHeading title="Background" />
             <CollapsibleContent key={decision.id} toggleClassName="mt-1">
               <MarkdownRenderer content={decision.background} />
             </CollapsibleContent>
@@ -176,7 +176,7 @@ export function DecisionDetailContent({
 
         {decision.options.length > 0 && (
           <section>
-            <TaskSectionHeading title="Options" count={decision.options.length} />
+            <SectionHeading title="Options" count={decision.options.length} />
             <div
               role={canChoose ? 'radiogroup' : 'list'}
               aria-label="Options"
@@ -258,7 +258,7 @@ export function DecisionDetailContent({
 
         {decision.earlierAnswers.length > 0 && (
           <section data-testid="decision-earlier-answers">
-            <TaskSectionHeading title="Earlier answers" count={decision.earlierAnswers.length} />
+            <SectionHeading title="Earlier answers" count={decision.earlierAnswers.length} />
             <div className="space-y-2">
               {decision.earlierAnswers.map((earlier) => (
                 <div
@@ -278,7 +278,7 @@ export function DecisionDetailContent({
 
         {blockedCount > 0 && (
           <section>
-            <TaskSectionHeading title="Waiting on this" count={blockedCount} />
+            <SectionHeading title="Waiting on this" count={blockedCount} />
             <div className="space-y-1.5">
               {blockedProjects.map((project) => (
                 <button
@@ -415,7 +415,7 @@ function OpenDecisionActions({
 
   return (
     <section>
-      <TaskSectionHeading title="Your answer" />
+      <SectionHeading title="Your answer" />
       <textarea
         value={answer}
         onChange={(e) => setAnswer(e.target.value)}
@@ -460,7 +460,7 @@ function ClosedDecision({
   const answered = decision.status === DecisionStatus.Answered;
   return (
     <section data-testid="decision-outcome">
-      <TaskSectionHeading
+      <SectionHeading
         title={answered ? 'Decision' : 'Cancelled'}
         action={
           <button type="button" onClick={onReopen} disabled={busy} className={SECONDARY_BUTTON}>

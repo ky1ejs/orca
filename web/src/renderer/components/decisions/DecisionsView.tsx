@@ -9,7 +9,7 @@ import { useNavigation } from '../../navigation/context.js';
 import { useWorkspace } from '../../workspace/context.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { EmptyState } from '../layout/EmptyState.js';
-import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 import { DecisionAsker, DecisionStatusBadge } from './DecisionStatusBadge.js';
 
 /** How many answered decisions the page shows. */
@@ -109,7 +109,7 @@ function DecisionSection({
 }) {
   return (
     <section data-testid={testId}>
-      <TaskSectionHeading title={title} count={decisions.length} />
+      <SectionHeading title={title} count={decisions.length} />
       {decisions.length === 0 ? (
         <p className="text-body-sm text-fg-faint">{empty}</p>
       ) : (
