@@ -155,6 +155,32 @@ test('bottom tabs and account controls reach their destinations', async ({ page 
   await expect.poll(() => page.evaluate(() => localStorage.getItem('orca.authToken'))).toBeNull();
 });
 
+test('pending invitation actions have 44px targets in phone notifications', async ({ page }) => {
+  test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses a synthetic invitation');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const invitation = {
+    __typename: 'WorkspaceInvitation',
+    id: 'phone-invitation',
+    email: 'sam@example.com',
+    role: 'MEMBER',
+    workspace: { __typename: 'Workspace', id: 'studio', name: 'Studio', slug: 'studio' },
+    invitedBy: { __typename: 'User', id: 'inviter', name: 'Taylor' },
+    createdAt: '2026-12-10T00:00:00Z',
+    expiresAt: '2099-01-01T00:00:00Z',
+  };
+  missingFixtures = await useFakeBackend(page, (operation, answer) =>
+    operation === 'PendingInvitations' ? { data: { pendingInvitations: [invitation] } } : answer,
+  );
+  await page.goto(`${PHONE_ORIGIN}/acme/home`);
+  await page.getByRole('button', { name: 'Notifications' }).tap();
+  await expect(page.getByText('Invited by Taylor as MEMBER')).toBeVisible();
+  for (const name of ['Accept', 'Decline']) {
+    const action = page.getByRole('button', { name, exact: true });
+    await expect(action).toBeEnabled();
+    await expectTapHeight(action);
+  }
+});
+
 async function expectTapHeight(control: Locator, minimum = 44) {
   await expect(control).toBeVisible();
   // A modal’s entrance animation temporarily scales its visible controls.
