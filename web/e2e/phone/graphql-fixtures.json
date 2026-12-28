@@ -995,6 +995,7 @@
             "id": "cmxlmfqza002k7dx117h9jr9r",
             "question": "Should saved carts expire after 30 days or be kept until the customer clears them?",
             "title": "Should saved carts expire after 30 days or be kept until the customer clears them?",
+            "updatedAt": "2026-12-13T09:08:23.254Z",
             "kind": null,
             "status": "OPEN",
             "__typename": "Decision",

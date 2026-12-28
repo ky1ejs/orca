@@ -419,6 +419,7 @@ export const TaskQueryDocument = /* GraphQL */ `
         displayId
         question
         ...DecisionMetadata
+        updatedAt
         status
         options {
           key

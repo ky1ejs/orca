@@ -208,9 +208,13 @@ function CurrentTaskStatus({
     const answerRecommended = async () => {
       if (!recommendation) return;
       setAnswerError(null);
-      const result = await answerDecision(ownDecision.id, { chosenOption: recommendation.key });
+      const result = await answerDecision(ownDecision.id, {
+        chosenOption: recommendation.key,
+        ifUpdatedAt: ownDecision.updatedAt,
+      });
       if (result?.error) {
-        setAnswerError('Could not record this answer. Try again.');
+        setAnswerError('Could not record this answer. Review the options and try again.');
+        onMutate();
         return;
       }
       const answeredAt = result.data?.answerDecision.answeredAt;

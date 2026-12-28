@@ -65,6 +65,7 @@ const baseTask = (): Task =>
 function decision(deciderId: string): Task['blockingDecisions'][number] {
   return {
     id: 'decision-1',
+    updatedAt: '2026-01-01T00:00:00.000Z',
     displayId: 'ORCA-D1',
     question: 'Ship the change?',
     title: 'Ship the change?',
@@ -88,17 +89,18 @@ async function renderBand(
   directoryLoading = false,
 ) {
   const { TaskStatusBand } = await import('./TaskStatusBand.js');
+  const onMutate = vi.fn();
   const band = (value: Task) => (
     <TaskStatusBand
       task={value}
       meId="me"
       projectDirectory={directory}
       directoryLoading={directoryLoading}
-      onMutate={vi.fn()}
+      onMutate={onMutate}
     />
   );
   const rendered = render(band(task));
-  return { ...rendered, update: (next: Task) => rendered.rerender(band(next)) };
+  return { ...rendered, onMutate, update: (next: Task) => rendered.rerender(band(next)) };
 }
 
 afterEach(cleanup);
@@ -125,12 +127,19 @@ describe('TaskStatusBand', () => {
     useDecision.mockReturnValue({
       data: { decision: { status: DecisionStatus.Answered, answeredAt } },
     });
-    const { update } = await renderBand(task);
+    const { update, onMutate } = await renderBand(task);
 
     expect(screen.getByText('Waiting on you')).toBeInTheDocument();
+    answerDecision.mockResolvedValueOnce({ error: { message: 'The decision changed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Review the options');
+    expect(onMutate).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Yes, ship it' }));
     await waitFor(() =>
-      expect(answerDecision).toHaveBeenCalledWith('decision-1', { chosenOption: 'A' }),
+      expect(answerDecision).toHaveBeenCalledWith('decision-1', {
+        chosenOption: 'A',
+        ifUpdatedAt: task.blockingDecisions[0].updatedAt,
+      }),
     );
     await screen.findByRole('button', { name: 'Undo answer' });
     const refreshed = {
@@ -215,6 +224,11 @@ describe('TaskStatusBand', () => {
 
     expect(screen.getByText(/Pull request review pending · CI running/)).toBeInTheDocument();
     expect(screen.getByText(/Quiet for/)).toBeInTheDocument();
+    update({
+      ...task,
+      pullRequests: task.pullRequests.map((pr) => ({ ...pr, updatedAt: new Date().toISOString() })),
+    });
+    expect(screen.queryByText(/Quiet for/)).not.toBeInTheDocument();
     update({ ...task, pullRequests: task.pullRequests.map((pr) => ({ ...pr, status: 'MERGED' })) });
     expect(screen.getByText(/Pull request merged/)).toBeInTheDocument();
     update({ ...task, pullRequests: task.pullRequests.map((pr) => ({ ...pr, status: 'CLOSED' })) });
