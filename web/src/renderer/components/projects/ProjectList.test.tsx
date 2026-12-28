@@ -167,6 +167,22 @@ describe('ProjectList', () => {
     expect(screen.queryByText('Private project')).not.toBeInTheDocument();
   });
 
+  it('treats a recently cancelled task as activity without including it in progress', () => {
+    const outcomeProject = project('recent-cancellation', 'Recent cancellation', {
+      doneWhen: outcome,
+      tasks: [task('IN_PROGRESS'), task('CANCELLED', { updatedAt: recent })],
+    });
+    setup(() => ({
+      data: {
+        me: { id: 'me' },
+        workspaces: [{ ...PERSONAL, initiatives: [], projects: [outcomeProject] }],
+      },
+    }));
+    const row = screen.getByRole('button', { name: /Recent cancellation/ });
+    expect(row).toHaveTextContent('0 of 1 done');
+    expect(row).toHaveTextContent('Moving');
+  });
+
   it('filters all groups to one workspace and folds done projects away', () => {
     setup();
     expect(screen.queryByText('Finished project')).not.toBeInTheDocument();

@@ -36,7 +36,7 @@ export function groupProjects(workspaces: Workspace[], userId: string, now: numb
           )
           .map((decision) => decision.id),
       ).size;
-      const lastChange = tasks.reduce(
+      const lastChange = project.tasks.reduce(
         (latest, task) =>
           Math.max(
             latest,
