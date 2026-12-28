@@ -229,7 +229,7 @@ function OtherDecisions({ workspaceId }: { workspaceId: string }) {
 
   return (
     <details className="mt-4 text-body-sm text-fg-secondary">
-      <summary className="cursor-pointer py-2">Other decisions</summary>
+      <summary className="cursor-pointer py-2 touch:min-h-11">Other decisions</summary>
       <div className="space-y-4">
         <DecisionSection
           title="Waiting on others"
@@ -319,7 +319,7 @@ function DecisionRow({
       type="button"
       onClick={open}
       data-testid="decision-row"
-      className="group w-full text-left flex items-start gap-3 px-3 py-2.5 bg-surface-raised border border-edge-subtle rounded-md transition-colors hover:bg-surface-hover/40 hover:border-edge"
+      className="group w-full text-left flex items-start gap-3 px-3 py-2.5 bg-surface-raised border border-edge-subtle rounded-md transition-colors touch:min-h-11 hover:bg-surface-hover/40 hover:border-edge"
     >
       <span className="text-fg-muted font-mono text-code flex-shrink-0 pt-0.5">
         {decision.displayId}

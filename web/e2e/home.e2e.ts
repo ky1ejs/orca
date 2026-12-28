@@ -581,7 +581,7 @@ for (const width of [1440, 375]) {
 
 for (const width of [1440, 375]) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`sidebar navigation at ${width}px in ${theme}`, async ({ page }, testInfo) => {
+    test(`workspace navigation at ${width}px in ${theme}`, async ({ page }, testInfo) => {
       const { state, missing } = await fakeHome(page);
       const personalApproval = decision(9, 'Choose a personal milestone', 1);
       state.approvals.push({
@@ -596,16 +596,14 @@ for (const width of [1440, 375]) {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(`${PHONE_ORIGIN}/acme/home`);
       await expect(page.getByRole('heading', { name: '9 things need you' })).toBeVisible();
-      if (width === 375) await page.getByRole('button', { name: 'Open menu' }).click();
-      const sidebar = page.getByTestId('sidebar');
-      await expect(sidebar.getByRole('button', { name: 'Home' })).toHaveAccessibleDescription(
-        '9 need you across all workspaces',
-      );
-      await expect(sidebar.getByRole('region', { name: 'Initiatives' })).toBeVisible();
-      await expect(sidebar.getByRole('button', { name: 'Expand', exact: true })).toHaveCount(0);
-      await page.screenshot({ path: testInfo.outputPath('sidebar.png'), animations: 'disabled' });
-
       if (width === 1440) {
+        const sidebar = page.getByTestId('sidebar');
+        await expect(sidebar.getByRole('button', { name: 'Home' })).toHaveAccessibleDescription(
+          '9 need you across all workspaces',
+        );
+        await expect(sidebar.getByRole('region', { name: 'Initiatives' })).toBeVisible();
+        await expect(sidebar.getByRole('button', { name: 'Expand', exact: true })).toHaveCount(0);
+        await page.screenshot({ path: testInfo.outputPath('sidebar.png'), animations: 'disabled' });
         await sidebar.getByRole('button', { name: 'Collapse sidebar' }).click();
         const rail = page.getByTestId('sidebar-collapsed');
         await expect(rail.getByRole('status', { name: 'API: Connected' })).toBeVisible();
@@ -619,8 +617,17 @@ for (const width of [1440, 375]) {
         });
         await rail.getByRole('button', { name: 'Search' }).click();
       } else {
-        await sidebar.getByRole('button', { name: 'Search' }).click();
-        await expect(sidebar).toBeHidden();
+        await expect(page.getByTestId('sidebar')).toHaveCount(0);
+        const tabs = page.getByRole('navigation', { name: 'Phone navigation' });
+        await expect(tabs.getByRole('button', { name: 'Home' })).toHaveAttribute(
+          'aria-current',
+          'page',
+        );
+        await page.screenshot({
+          path: testInfo.outputPath('phone-tabs.png'),
+          animations: 'disabled',
+        });
+        await tabs.getByRole('button', { name: 'Search' }).click();
       }
 
       await expect(page.getByPlaceholder('Search tasks, projects, actions...')).toBeFocused();

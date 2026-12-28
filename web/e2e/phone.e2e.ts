@@ -120,7 +120,7 @@ test('bottom tabs and account controls reach their destinations', async ({ page 
   const tabs = page.getByRole('navigation', { name: 'Phone navigation' });
   await expect(tabs.getByRole('button')).toHaveCount(3);
   await expect(page.getByTestId('sidebar-drawer')).toHaveCount(0);
-  for (const tab of await tabs.getByRole('button').all()) await expectTapHeight(tab);
+  for (const tab of await tabs.getByRole('button').all()) await expectTapHeight(tab, 48);
   const bottom = (await tabs.boundingBox())!;
   expect(bottom.y + bottom.height).toBeCloseTo(PHONE.height, 0);
 
@@ -287,10 +287,10 @@ test('search opens from its tab and quick create from the header', async ({ page
   await page.goto(`${PHONE_ORIGIN}/acme/my-tasks`);
 
   await page.getByRole('button', { name: 'Search' }).click();
-  await expect(page.getByPlaceholder('Search tasks, projects, actions...')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: /ACME-1 ?Save the cart between visits/ }),
-  ).toContainText('Blocked');
+  await expectTapHeight(page.getByPlaceholder('Search tasks, projects, actions...'));
+  const result = page.getByRole('button', { name: /ACME-1 ?Save the cart between visits/ });
+  await expectTapHeight(result);
+  await expect(result).toContainText('Blocked');
   await expectNoSidewaysScroll(page);
   await page.keyboard.press('Escape');
 

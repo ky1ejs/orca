@@ -160,7 +160,7 @@ export function CommandPalette({
         onKeyDown={handleKeyDown}
       >
         {/* Search input */}
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-edge-subtle">
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-edge-subtle touch:py-1">
           <Search className={`${iconSize.sm} text-fg-faint shrink-0`} />
           <input
             ref={inputRef}
@@ -168,7 +168,7 @@ export function CommandPalette({
             placeholder="Search tasks, projects, actions..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="flex-1 bg-transparent text-fg placeholder-fg-faint text-body-sm outline-none"
+            className="flex-1 bg-transparent text-fg placeholder-fg-faint text-body-sm outline-none touch:min-h-11"
             autoFocus
           />
         </div>
@@ -241,7 +241,7 @@ function ResultItem({
     <button
       type="button"
       data-selected={isSelected}
-      className={`w-full flex items-center gap-2 px-4 py-2 touch:py-3 text-left text-body-sm transition-colors ${
+      className={`w-full flex items-center gap-2 px-4 py-2 touch:min-h-11 touch:py-3 text-left text-body-sm transition-colors ${
         isSelected ? 'bg-surface-hover text-fg' : 'text-fg hover:bg-surface-hover'
       }`}
       onClick={onClick}

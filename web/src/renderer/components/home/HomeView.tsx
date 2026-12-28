@@ -528,7 +528,7 @@ function DecisionRow({
       className={
         compact
           ? 'shrink-0 max-md:min-h-11'
-          : `h-auto min-h-10 py-2 wrap-anywhere max-md:min-h-12 ${featured ? 'max-md:w-full' : ''}`
+          : `h-auto min-h-10 py-2 wrap-anywhere max-md:min-h-12! ${featured ? 'max-md:w-full' : ''}`
       }
       onClick={() => void answer()}
     >
