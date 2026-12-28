@@ -2945,6 +2945,19 @@ describe('server integration', () => {
       expect(denied.result.content[0].text).not.toContain('Remote MCP task');
     });
 
+    const isBlocked = async (id: string) =>
+      JSON.parse(await text(await callTool('get_task', { id, fields: ['isBlocked'] }))).isBlocked;
+
+    async function linkPrerequisite(taskId: string) {
+      const source = await call('create_task', { workspaceId, title: 'Prerequisite' });
+      await callTool('link_tasks', {
+        sourceTaskId: source.id,
+        targetTaskId: taskId,
+        type: 'BLOCKS',
+      });
+      return source;
+    }
+
     it('tracks whether decisions and prerequisites block a task', async () => {
       const task = await call('create_task', { workspaceId, title: 'Blocked MCP task' });
       // get_task shows the decisions that hold the task up.
@@ -2979,31 +2992,28 @@ describe('server integration', () => {
         },
       ]);
 
-      const isBlocked = async (id: string) =>
-        JSON.parse(await text(await callTool('get_task', { id, fields: ['isBlocked'] }))).isBlocked;
       await callTool('cancel_decision', { id: decision.id });
       expect(await isBlocked(task.id)).toBe(false);
       await callTool('reopen_decision', { id: decision.id });
       expect(await isBlocked(task.id)).toBe(true);
-      const source = JSON.parse(
-        await text(await callTool('create_task', { workspaceId, title: 'Prerequisite' })),
-      );
-      await callTool('link_tasks', {
-        sourceTaskId: source.id,
-        targetTaskId: task.id,
-        type: 'BLOCKS',
-      });
+      const source = await linkPrerequisite(task.id);
       expect(await isBlocked(source.id)).toBe(false);
       expect(await isBlocked(task.id)).toBe(true);
       // Cancelling the decision leaves the prerequisite in place.
       await callTool('cancel_decision', { id: decision.id });
       expect(await isBlocked(task.id)).toBe(true);
-      for (const status of ['DONE', 'CANCELLED', 'TODO']) {
-        await callTool('update_task', { id: task.id, status });
-        expect(await isBlocked(task.id)).toBe(status === 'TODO');
-      }
-      for (const status of ['DONE', 'TODO', 'CANCELLED']) {
-        await callTool('update_task', { id: source.id, status });
+    });
+
+    it.each([
+      ['blocked task', ['DONE', 'CANCELLED', 'TODO']],
+      ['prerequisite', ['DONE', 'TODO', 'CANCELLED']],
+    ])('updates blocking when the %s changes status', async (updatedTask, statuses) => {
+      const task = await call('create_task', { workspaceId, title: 'Blocked MCP task' });
+      const source = await linkPrerequisite(task.id);
+      expect(await isBlocked(task.id)).toBe(true);
+      const id = updatedTask === 'blocked task' ? task.id : source.id;
+      for (const status of statuses) {
+        await callTool('update_task', { id, status });
         expect(await isBlocked(task.id)).toBe(status === 'TODO');
       }
     });
