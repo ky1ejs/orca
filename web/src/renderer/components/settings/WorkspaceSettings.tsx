@@ -11,6 +11,9 @@ import { IntegrationsSettings } from './IntegrationsSettings.js';
 import { DaemonSettings } from './DaemonSettings.js';
 import { ApiKeysSettings } from './ApiKeysSettings.js';
 import { usePlatform } from '../../platform/usePlatform.js';
+import { Button } from '../ui/Button.js';
+import { Field } from '../ui/Field.js';
+import { CreateWorkspaceModal } from '../workspace/CreateWorkspaceModal.js';
 import { ConfirmInPlace } from '../ui/ConfirmInPlace.js';
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 
@@ -22,7 +25,8 @@ function scrollIntoViewIfNeeded(el: HTMLElement | null) {
 }
 
 export function WorkspaceSettings() {
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, workspaces, switchWorkspace } = useWorkspace();
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const { current, navigate } = useNavigation();
   const isDesktop = usePlatform().kind === 'electron';
 
@@ -51,6 +55,19 @@ export function WorkspaceSettings() {
   return (
     <div className="max-w-2xl mx-auto p-4 md:p-8">
       <h1 className="text-heading-md font-semibold text-fg mb-6">Workspace Settings</h1>
+      <div className="mb-6 flex flex-wrap items-end gap-3">
+        <Field
+          type="select"
+          label="Workspace"
+          value={currentWorkspace.slug}
+          options={workspaces.map(({ slug, name }) => ({ value: slug, label: name }))}
+          onChange={(slug) => switchWorkspace(slug)}
+        />
+        <Button size="lg" variant="secondary" onClick={() => setCreatingWorkspace(true)}>
+          Create Workspace
+        </Button>
+      </div>
+      {creatingWorkspace && <CreateWorkspaceModal onClose={() => setCreatingWorkspace(false)} />}
 
       {/* On a phone the tabs scroll sideways, edge to edge. */}
       <div className="flex gap-4 border-b border-edge mb-6 overflow-x-auto scrollbar-none -mx-4 px-4 md:mx-0 md:px-0">

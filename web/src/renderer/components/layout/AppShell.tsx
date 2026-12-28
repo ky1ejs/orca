@@ -235,7 +235,15 @@ export function AppShell({ onLogout }: AppShellProps) {
   }, [showTerminal]);
 
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
-  const [showQuickCreate, setShowQuickCreate] = useState(false);
+  const [quickCreate, setQuickCreate] = useState<{ workspaceId?: string } | null>(null);
+  const openQuickCreate = useCallback(
+    (workspaceId?: string) => setQuickCreate({ workspaceId }),
+    [],
+  );
+  const openSearch = useCallback(() => {
+    setDrawerOpen(false);
+    setShowCommandPalette(true);
+  }, []);
   const [homeReceipts, setHomeReceipts] = useState<HomeReceipt[]>([]);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
@@ -260,10 +268,10 @@ export function AppShell({ onLogout }: AppShellProps) {
   const phoneHeaderActions = useMemo<PhoneHeaderActions>(
     () => ({
       onOpenMenu: () => setDrawerOpen(true),
-      onSearch: () => setShowCommandPalette(true),
-      onNewTask: () => setShowQuickCreate(true),
+      onSearch: openSearch,
+      onNewTask: () => openQuickCreate(),
     }),
-    [],
+    [openSearch, openQuickCreate],
   );
 
   // Picking a page in the drawer closes it.
@@ -321,31 +329,10 @@ export function AppShell({ onLogout }: AppShellProps) {
         key: 'n',
         metaKey: true,
         shiftKey: true,
-        label: 'New Project',
-        description: 'Create a new project',
+        label: 'Projects',
+        description: 'Open Projects',
         action: () => {
           navigate({ view: 'projects' });
-        },
-      },
-      {
-        key: 'n',
-        metaKey: true,
-        label: 'New Task',
-        description: 'New task in current project',
-        action: () => {
-          if (current.view === 'project' && current.id) {
-            // Already on project view, the ProjectDetail will handle it
-            navigate({ view: 'project', id: current.id, projectName: current.projectName });
-          }
-        },
-      },
-      {
-        key: 't',
-        metaKey: true,
-        label: 'New Terminal',
-        description: 'New standalone terminal',
-        action: () => {
-          // Standalone terminal — not implemented yet
         },
       },
       {
@@ -392,7 +379,7 @@ export function AppShell({ onLogout }: AppShellProps) {
         label: 'Quick Create Task',
         description: 'Create a task from anywhere',
         action: () => {
-          setShowQuickCreate(true);
+          openQuickCreate();
         },
       },
       {
@@ -401,7 +388,7 @@ export function AppShell({ onLogout }: AppShellProps) {
         label: 'Command Palette',
         description: 'Open command palette',
         action: () => {
-          setShowCommandPalette(true);
+          openSearch();
         },
       },
       {
@@ -437,7 +424,7 @@ export function AppShell({ onLogout }: AppShellProps) {
         label: 'Command Palette',
         description: 'Open command palette',
         action: () => {
-          setShowCommandPalette(true);
+          openSearch();
         },
       },
       {
@@ -458,7 +445,16 @@ export function AppShell({ onLogout }: AppShellProps) {
         },
       },
     ],
-    [current, navigate, activeSessionId, handleCloseSession, goBack, goForward],
+    [
+      current,
+      navigate,
+      activeSessionId,
+      handleCloseSession,
+      goBack,
+      goForward,
+      openSearch,
+      openQuickCreate,
+    ],
   );
 
   useKeyboardShortcuts({ shortcuts });
@@ -483,7 +479,7 @@ export function AppShell({ onLogout }: AppShellProps) {
         <CommandPalette
           isOpen={showCommandPalette}
           onClose={() => setShowCommandPalette(false)}
-          onShowQuickCreate={() => setShowQuickCreate(true)}
+          onShowQuickCreate={() => openQuickCreate()}
           onShowShortcutHelp={() => setShowShortcutHelp(true)}
         />
       </div>
@@ -520,6 +516,7 @@ export function AppShell({ onLogout }: AppShellProps) {
             narrowScreen ? () => setDrawerOpen(false) : () => setSidebarCollapsed((prev) => !prev)
           }
           onLogout={onLogout}
+          onSearch={openSearch}
           inDrawer={narrowScreen}
         />
       </div>
@@ -546,7 +543,7 @@ export function AppShell({ onLogout }: AppShellProps) {
               refreshSessions={refresh}
               home={
                 <HomeView
-                  onNewTask={() => setShowQuickCreate(true)}
+                  onNewTask={openQuickCreate}
                   receipts={homeReceipts}
                   onAnswer={(receipt) => setHomeReceipts((items) => [...items, receipt])}
                   onUndo={(receipt) =>
@@ -586,15 +583,16 @@ export function AppShell({ onLogout }: AppShellProps) {
         isOpen={showShortcutHelp}
         onClose={() => setShowShortcutHelp(false)}
       />
-      <QuickCreateTask
-        isOpen={showQuickCreate}
-        onClose={() => setShowQuickCreate(false)}
-        projects={projects}
-      />
+      {quickCreate && (
+        <QuickCreateTask
+          initialWorkspaceId={quickCreate.workspaceId}
+          onClose={() => setQuickCreate(null)}
+        />
+      )}
       <CommandPalette
         isOpen={showCommandPalette}
         onClose={() => setShowCommandPalette(false)}
-        onShowQuickCreate={() => setShowQuickCreate(true)}
+        onShowQuickCreate={() => openQuickCreate()}
         onShowShortcutHelp={() => setShowShortcutHelp(true)}
       />
     </div>

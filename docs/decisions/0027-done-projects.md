@@ -4,6 +4,9 @@
 - **Status:** accepted
 - **Updated by:** [0029](0029-project-goals.md)
 
+
+ORCA-244 removes the sidebar project tree. Project lists still group completed projects, and the active terminal switcher still includes sessions on completed projects.
+
 ## Context
 
 Every project showed in the sidebar for good. The only way to get a finished one out was to delete it (`archivedAt`), which hides it everywhere and can't be undone through the API, so finished projects crowded out the ones in play.

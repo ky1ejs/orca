@@ -6,7 +6,11 @@ import '@testing-library/jest-dom/vitest';
 let currentWorkspace = { id: 'ws1', name: 'Cut', slug: 'cut', role: 'OWNER' };
 
 vi.mock('../../workspace/context.js', () => ({
-  useWorkspace: () => ({ currentWorkspace, switchWorkspace: vi.fn() }),
+  useWorkspace: () => ({
+    currentWorkspace,
+    workspaces: [currentWorkspace],
+    switchWorkspace: vi.fn(),
+  }),
 }));
 vi.mock('../../hooks/useGraphQL.js', () => ({
   useUpdateWorkspace: () => ({ updateWorkspace: vi.fn(), fetching: false }),

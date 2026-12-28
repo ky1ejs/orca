@@ -1,133 +1,146 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useQuery } from 'urql';
 import { useCreateTask } from '../../hooks/useGraphQL.js';
+import { QuickCreateProjectsDocument } from '../../graphql/__generated__/generated.js';
 import { useWorkspace } from '../../workspace/context.js';
+import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { useNavigation } from '../../navigation/context.js';
-
-interface ProjectSummary {
-  id: string;
-  name: string;
-  tasks: Array<{ id: string }>;
-}
+import { Button } from '../ui/Button.js';
+import { Dialog } from '../ui/Dialog.js';
+import { Field } from '../ui/Field.js';
 
 interface QuickCreateTaskProps {
-  isOpen: boolean;
+  initialWorkspaceId?: string;
   onClose: () => void;
-  projects: ProjectSummary[];
 }
 
-export function QuickCreateTask({ isOpen, onClose, projects }: QuickCreateTaskProps) {
+export function QuickCreateTask({ initialWorkspaceId, onClose }: QuickCreateTaskProps) {
   const { createTask } = useCreateTask();
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, workspaces, switchWorkspace } = useWorkspace();
+  const { workspace } = useWorkspaceData();
   const { current, navigate } = useNavigation();
   const [title, setTitle] = useState('');
-  const [projectId, setProjectId] = useState<string>('');
+  const [workspaceId, setWorkspaceId] = useState(initialWorkspaceId ?? currentWorkspace?.id ?? '');
+  const [projectId, setProjectId] = useState(() => {
+    if (!currentWorkspace || (initialWorkspaceId && initialWorkspaceId !== currentWorkspace.id))
+      return '';
+    if (current.view === 'project') return current.id ?? '';
+    if (current.view !== 'task') return '';
+    return (
+      current.projectId ??
+      workspace?.projects.find((project) => project.tasks.some((task) => task.id === current.id))
+        ?.id ??
+      ''
+    );
+  });
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const wasOpen = useRef(false);
+  const destination = workspaces.find((item) => item.id === workspaceId);
+  const scope = workspace?.id === destination?.id ? workspace : undefined;
+  const [projectResult, refetchProjects] = useQuery({
+    query: QuickCreateProjectsDocument,
+    variables: { slug: destination?.slug ?? '' },
+    pause: !destination || !!scope,
+    requestPolicy: 'cache-and-network',
+  });
+  const projects =
+    scope?.projects ??
+    (projectResult.data?.workspace?.id === destination?.id
+      ? projectResult.data?.workspace?.projects
+      : undefined);
+  const projectIsValid = !projectId || !!projects?.some((project) => project.id === projectId);
+  const canSubmit = !!destination && !!title.trim() && projectIsValid && !submitting;
 
-  // Initialize state once when the modal opens
-  useEffect(() => {
-    if (isOpen && !wasOpen.current) {
-      if (current.view === 'project' && current.id) {
-        setProjectId(current.id);
-      } else if (current.view === 'task' && current.id) {
-        const match = projects.find((p) => p.tasks.some((t) => t.id === current.id));
-        setProjectId(match?.id ?? '');
-      } else {
-        setProjectId('');
-      }
-      setTitle('');
-      setError(null);
-      setTimeout(() => inputRef.current?.focus(), 0);
-    }
-    wasOpen.current = isOpen;
-  }, [isOpen, current, projects]);
-
-  if (!isOpen || !currentWorkspace) return null;
-
-  const handleSubmit = async () => {
-    if (!title.trim() || submitting) return;
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!canSubmit || !destination) return;
     setError(null);
     setSubmitting(true);
     try {
       const result = await createTask({
         title: title.trim(),
-        workspaceId: currentWorkspace.id,
+        workspaceId: destination.id,
         projectId: projectId || null,
       });
-      if (result.error) {
-        setError(result.error.message);
-        setSubmitting(false);
+      const taskId = result.data?.createTask?.id;
+      if (result.error || !taskId) {
+        setError(result.error?.message ?? 'Could not create the task.');
         return;
       }
-      const taskId = result.data?.createTask?.id;
+      switchWorkspace(destination.slug);
+      navigate({ view: 'task', id: taskId, projectId: projectId || undefined });
       onClose();
-      setSubmitting(false);
-      if (taskId) {
-        navigate({ view: 'task', id: taskId });
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to create task');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not create the task.');
+    } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !submitting) {
-      e.preventDefault();
-      handleSubmit();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
-    }
-  };
+  }
 
   return (
-    <div
-      className="fixed inset-0 bg-surface-overlay flex items-start justify-center px-3 pt-[calc(1rem+env(safe-area-inset-top))] md:px-0 md:pt-[20vh] z-modal-backdrop animate-fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <Dialog
+      open
+      title="New task"
+      onDismiss={() => {
+        if (!submitting) onClose();
       }}
     >
-      <div className="bg-surface-raised border border-edge rounded-lg shadow-modal w-full max-w-lg p-4 animate-scale-in">
-        <input
-          ref={inputRef}
-          type="text"
+      <form className="grid gap-3" onSubmit={handleSubmit}>
+        <Field
+          label="Task title"
           placeholder="Task title"
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onKeyDown={handleKeyDown}
+          onChange={setTitle}
           disabled={submitting}
-          className="w-full px-3 py-2 bg-surface-inset border border-edge-control rounded-md text-fg placeholder-fg-faint text-body-sm focus-ring"
-          autoFocus
+          inputProps={{ autoFocus: true, required: true }}
         />
-        <div className="mt-3 flex items-center gap-3">
-          <select
-            value={projectId}
-            onChange={(e) => setProjectId(e.target.value)}
-            className="flex-1 min-w-0 px-3 py-2 bg-surface-inset border border-edge-control rounded-md text-fg text-body-sm focus-ring"
-          >
-            <option value="">No project (Inbox)</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={handleSubmit}
-            disabled={!title.trim() || submitting}
-            className="px-4 py-2 bg-accent hover:bg-accent-hover disabled:bg-surface-active disabled:text-fg-faint text-on-accent text-label-md rounded-md transition-colors"
-          >
+        <Field
+          type="select"
+          label="Workspace"
+          placeholder="Select a workspace"
+          value={destination?.id ?? ''}
+          options={workspaces.map(({ id, name }) => ({ value: id, label: name }))}
+          disabled={submitting || workspaces.length === 0}
+          onChange={(id) => {
+            if (id !== workspaceId) {
+              setWorkspaceId(id);
+              setProjectId('');
+            }
+          }}
+        />
+        <Field
+          type="select"
+          label="Project"
+          value={projectIsValid ? projectId : ''}
+          options={[
+            { value: '', label: 'No project (Inbox)' },
+            ...(projects ?? []).map(({ id, name }) => ({ value: id, label: name })),
+          ]}
+          disabled={submitting || !destination}
+          onChange={setProjectId}
+        />
+        {!scope && projectResult.error && (
+          <p role="alert" className="text-error text-label-sm">
+            Could not load projects.{' '}
+            <Button
+              variant="quiet"
+              onClick={() => refetchProjects({ requestPolicy: 'network-only' })}
+            >
+              Retry
+            </Button>
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-error text-label-sm">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end">
+          <Button type="submit" disabled={!canSubmit} busy={submitting} busyLabel="Creating…">
             Create
-          </button>
+          </Button>
         </div>
-        {error && <p className="text-error text-label-sm mt-2">{error}</p>}
-        <p className="text-fg-faint text-label-sm mt-2 touch:hidden">
-          Press Enter to create, Escape to close
-        </p>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }

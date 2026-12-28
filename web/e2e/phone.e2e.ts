@@ -136,13 +136,8 @@ test('the menu reaches every kind of page', async ({ page }) => {
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(
     'Relaunch the website',
   );
-  await pick('Support inbox', /\/acme\/projects\/[^/]+$/);
-
-  // An initiative's projects are folded away under it.
-  await menuButton.click();
-  await drawer.getByRole('button', { name: 'Expand', exact: true }).first().click();
-  await drawer.getByRole('button', { name: /^Checkout/ }).click();
-  await expect(page).toHaveURL(/\/acme\/projects\/[^/]+$/);
+  await pick('Projects', /\/acme\/projects$/);
+  await openCheckout(page);
 
   const cart = page.getByRole('row').filter({ hasText: 'Save the cart between visits' });
   await expect(cart.getByText('Blocked', { exact: true })).toBeVisible();
@@ -173,6 +168,56 @@ test('search and quick create open from the header', async ({ page }) => {
   expect(fontSize).toBeGreaterThanOrEqual(16);
 });
 
+test('quick create scopes projects and submits to the selected workspace', async ({ page }) => {
+  test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses synthetic create responses');
+  const inputs: unknown[] = [];
+  const personalId = 'cmxlmfqqa00027dx1gl3wpddf';
+  await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
+    const { operationName, variables } = route.request().postDataJSON();
+    if (operationName === 'QuickCreateProjects') {
+      expect(variables).toEqual({ slug: 'sam-rivera' });
+      return route.fulfill({
+        json: {
+          data: {
+            workspace: {
+              __typename: 'Workspace',
+              id: personalId,
+              projects: [
+                { __typename: 'Project', id: 'personal-project', name: 'Personal project' },
+              ],
+            },
+          },
+        },
+      });
+    }
+    if (operationName === 'CreateTask') {
+      inputs.push(variables.input);
+      return route.fulfill({ json: { errors: [{ message: 'Workspace access has changed.' }] } });
+    }
+    return route.fallback();
+  });
+  await page.goto(`${PHONE_ORIGIN}/acme/my-tasks`);
+  await page.getByRole('button', { name: 'New task' }).click();
+  await page.getByPlaceholder('Task title').fill('Follow up');
+  await page.getByRole('button', { name: 'Project', exact: true }).click();
+  await page.getByRole('option', { name: 'Checkout', exact: true }).click();
+  await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+  await page.getByRole('option', { name: 'Personal', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Project', exact: true })).toContainText(
+    'No project',
+  );
+  await page.getByRole('button', { name: 'Project', exact: true }).click();
+  await expect(page.getByRole('option', { name: 'Checkout', exact: true })).toHaveCount(0);
+  await page.getByRole('option', { name: 'Personal project', exact: true }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Workspace access has changed.');
+  expect(inputs).toEqual([
+    { title: 'Follow up', workspaceId: personalId, projectId: 'personal-project' },
+  ]);
+  await expect(page.getByPlaceholder('Task title')).toHaveValue('Follow up');
+  await expect(page).toHaveURL(/\/acme\/my-tasks$/);
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test(`quick create uses a keyboard-only focus ring in ${theme} mode`, async ({
     page,
@@ -181,8 +226,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto(`${PHONE_ORIGIN}/acme/my-tasks`);
     await page.getByRole('button', { name: 'New task' }).click();
     const title = page.getByPlaceholder('Task title');
-    const project = page.getByRole('combobox');
-    await project.focus();
+    const workspace = page.getByRole('button', { name: 'Workspace', exact: true });
+    await workspace.focus();
     await title.click();
     await expect(title).toBeFocused();
     await expect(title).toHaveCSS('outline-style', 'none');
@@ -196,7 +241,7 @@ for (const theme of ['light', 'dark'] as const) {
     });
 
     await page.keyboard.press('Tab');
-    await expect(project).toBeFocused();
+    await expect(workspace).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await expect(title).toBeFocused();
     await expect(title).toHaveCSS('outline-style', 'solid');
@@ -339,13 +384,13 @@ test('a wide window keeps the sidebar and header in place as the page scrolls', 
   expect(breadcrumb.y).toBeLessThan(10);
 });
 
-/** Opens the Checkout project from the menu: its address holds a recorded ID. */
+/** Opens Checkout from its initiative. */
 async function openCheckout(page: Page) {
   await page.goto(`${PHONE_ORIGIN}/acme`);
   await page.getByRole('button', { name: 'Open menu' }).click();
   const drawer = page.getByTestId('sidebar-drawer');
-  await drawer.getByRole('button', { name: 'Expand', exact: true }).first().click();
-  await drawer.getByRole('button', { name: /^Checkout/ }).click();
+  await drawer.getByRole('button', { name: 'Relaunch the website' }).click();
+  await page.getByRole('button', { name: /^Checkout/ }).click();
   await expect(page.getByRole('grid', { name: 'Tasks' })).toBeVisible();
 }
 

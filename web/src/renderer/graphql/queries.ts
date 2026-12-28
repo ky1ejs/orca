@@ -998,6 +998,28 @@ export const ProjectGoalQueryDocument = /* GraphQL */ `
   }
 `;
 
+export const HomeNeedCountQueryDocument = /* GraphQL */ `
+  query HomeNeedCount {
+    home(limit: 1) {
+      needsYou {
+        totalCount
+      }
+    }
+  }
+`;
+
+export const QuickCreateProjectsQueryDocument = /* GraphQL */ `
+  query QuickCreateProjects($slug: String!) {
+    workspace(slug: $slug) {
+      id
+      projects {
+        id
+        name
+      }
+    }
+  }
+`;
+
 export const HomeOverviewDocument = /* GraphQL */ `
   query HomeOverview($workspaceId: ID, $limit: Int!) {
     home(workspaceId: $workspaceId, limit: $limit) {

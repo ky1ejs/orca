@@ -53,12 +53,12 @@ export function HomeView({
   onAnswer,
   onUndo,
 }: {
-  onNewTask: () => void;
+  onNewTask: (workspaceId?: string) => void;
   receipts: HomeReceipt[];
   onAnswer: (receipt: HomeReceipt) => void;
   onUndo: (receipt: HomeReceipt) => void;
 }) {
-  const { workspaces, switchWorkspace } = useWorkspace();
+  const { workspaces } = useWorkspace();
   const [filter, setFilter] = useState(EVERYWHERE);
   const [completions, setCompletions] = useState<Completion[]>([]);
   const acknowledged = useRef(false);
@@ -280,11 +280,7 @@ export function HomeView({
             variant="secondary"
             size="lg"
             className="max-md:hidden"
-            onClick={() => {
-              const workspace = workspaces.find(({ id }) => id === workspaceId);
-              if (workspace) switchWorkspace(workspace.slug);
-              onNewTask();
-            }}
+            onClick={() => onNewTask(workspaceId)}
           >
             New task
           </Button>

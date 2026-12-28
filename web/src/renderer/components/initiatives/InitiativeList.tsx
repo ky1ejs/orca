@@ -8,27 +8,45 @@ import { useWorkspaceData } from '../../workspace/workspace-data-context.js';
 import { ProjectListSkeleton } from '../layout/Skeleton.js';
 import { ProjectCards } from '../projects/ProjectCards.js';
 import { splitDoneProjects } from '../../utils/done-projects.js';
+import { Field } from '../ui/Field.js';
 import { markdownPreview } from '../../utils/markdownPreview.js';
 
 export function InitiativeList() {
-  const { currentWorkspace } = useWorkspace();
+  const { currentWorkspace, workspaces, switchWorkspace } = useWorkspace();
   const { initiatives, projects: allProjects, fetching, error } = useWorkspaceData();
   const { createInitiative } = useCreateInitiative();
   const { navigate } = useNavigation();
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [createWorkspaceId, setCreateWorkspaceId] = useState('');
+  const destination = workspaces.find(({ id }) => id === createWorkspaceId);
+  const [createError, setCreateError] = useState<string>();
+  const [creating, setCreating] = useState(false);
 
   const handleCreate = async () => {
-    if (!name.trim() || !currentWorkspace) return;
-    await createInitiative({
-      name: name.trim(),
-      description: description.trim() || undefined,
-      workspaceId: currentWorkspace.id,
-    });
-    setName('');
-    setDescription('');
-    setShowCreate(false);
+    if (!name.trim() || !destination || creating) return;
+    setCreateError(undefined);
+    setCreating(true);
+    try {
+      const result = await createInitiative({
+        name: name.trim(),
+        description: description.trim() || undefined,
+        workspaceId: destination.id,
+      });
+      if (result.error || !result.data?.createInitiative) {
+        setCreateError(result.error?.message ?? 'Could not create the initiative.');
+        return;
+      }
+      switchWorkspace(destination.slug);
+      setName('');
+      setDescription('');
+      setShowCreate(false);
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : 'Could not create the initiative.');
+    } finally {
+      setCreating(false);
+    }
   };
 
   if (fetching && initiatives.length === 0 && allProjects.length === 0) {
@@ -50,7 +68,12 @@ export function InitiativeList() {
       <div className="flex items-center justify-between gap-3 mb-6">
         <h1 className="min-w-0 text-heading-lg font-bold text-fg">Initiatives & Projects</h1>
         <button
-          onClick={() => setShowCreate(!showCreate)}
+          onClick={() => {
+            setCreateWorkspaceId(currentWorkspace?.id ?? '');
+            setCreateError(undefined);
+            setShowCreate(!showCreate);
+          }}
+          disabled={creating}
           className="flex-shrink-0 whitespace-nowrap px-3 py-1.5 bg-accent hover:bg-accent-hover text-on-accent text-label-md rounded-md transition-colors inline-flex items-center"
         >
           {showCreate ? (
@@ -85,9 +108,22 @@ export function InitiativeList() {
               className="w-full px-3 py-2 bg-surface-inset border border-edge rounded-md text-fg placeholder-fg-faint text-body-sm focus-ring resize-none"
               rows={3}
             />
+            <Field
+              type="select"
+              label="Workspace"
+              value={destination?.id ?? ''}
+              onChange={setCreateWorkspaceId}
+              options={workspaces.map(({ id, name }) => ({ value: id, label: name }))}
+              disabled={creating}
+            />
+            {createError && (
+              <p role="alert" className="text-error">
+                {createError}
+              </p>
+            )}
             <button
               onClick={handleCreate}
-              disabled={!name.trim()}
+              disabled={!name.trim() || !destination || creating}
               className="px-3 py-1.5 bg-accent hover:bg-accent-hover disabled:bg-surface-inset disabled:text-fg-faint text-on-accent text-label-md rounded-md transition-colors"
             >
               Create Initiative
