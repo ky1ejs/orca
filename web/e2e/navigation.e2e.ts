@@ -10,7 +10,8 @@ test('each page has an address that back, forward and reload follow', async ({
   page,
 }, testInfo) => {
   await page.goto(`${E2E_ORIGIN}/orca`);
-  await expect(pageText(page)).toHaveText(/^initiatives/);
+  await expect(pageText(page)).toHaveText(/^home\s*$/);
+  expect(await pathname(page)).toBe('/orca');
 
   await page.getByRole('button', { name: 'Open project' }).click();
   await expect(pageText(page)).toHaveText(/^project p1/);
@@ -71,6 +72,10 @@ test('a link to a spot on the page keeps the page and Back', async ({ page }) =>
 });
 
 test('the desktop app keeps the page after #', async ({ page }, testInfo) => {
+  await page.goto(`${E2E_ORIGIN}/e2e/navigation/#/orca`);
+  await expect(pageText(page)).toHaveText(/^home\s*$/);
+  expect(await hash(page)).toBe('#/orca');
+
   await page.goto(`${E2E_ORIGIN}/e2e/navigation/#/orca/settings/members`);
   await expect(pageText(page)).toHaveText(/^settings\s+members/);
 

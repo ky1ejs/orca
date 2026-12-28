@@ -403,7 +403,7 @@ test('a late quick-answer refusal leaves the user on their new page', async ({ p
     .click();
   await expect.poll(() => state.mutations.length).toBe(1);
   await page.getByRole('button', { name: 'Orca', exact: true }).click();
-  await expect(page).toHaveURL(/\/acme$/);
+  await expect(page).toHaveURL(/\/acme\/initiatives$/);
   state.approvals[1].blockedTaskCount = 5;
   const response = page.waitForResponse(
     (result) => result.request().postDataJSON()?.operationName === 'AnswerDecision',
@@ -419,7 +419,7 @@ test('a late quick-answer refusal leaves the user on their new page', async ({ p
       }),
   );
   await expect(page.getByText('Relaunch the website').first()).toBeVisible();
-  await expect(page).toHaveURL(/\/acme$/);
+  await expect(page).toHaveURL(/\/acme\/initiatives$/);
 });
 
 test('four blockers allow guarded answers and five require opening', async ({ page }) => {
