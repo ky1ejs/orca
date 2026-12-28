@@ -266,7 +266,8 @@ function useDecisionQueryRefresh(
       }, attempt.retryDelay);
       return () => window.clearTimeout(retry);
     }
-    attempt.retryDelay = 0;
+    // A later transient failure in this connection still needs a retry.
+    attempt.retryDelay = 250;
   }, [readiness, result.fetching, result.stale, result.error, reexecute]);
 }
 
