@@ -6,6 +6,7 @@ import type { Prisma } from '../__generated__/prisma/client.js';
 import { verifyJwt } from '../auth/jwt.js';
 import { createPrismaClient } from '../db/create-prisma-client.js';
 import { createLoaders } from '../loaders.js';
+import { pubsub } from '../pubsub.js';
 import { schema } from './index.js';
 
 describe('Home GraphQL against Postgres', () => {
@@ -27,6 +28,7 @@ describe('Home GraphQL against Postgres', () => {
       prisma,
       userId: request.headers.get('x-test-viewer') ?? userId,
       loaders: createLoaders(prisma),
+      pubsub,
     }),
   });
 
@@ -436,5 +438,79 @@ describe('Home GraphQL against Postgres', () => {
     expect(all.lastVisitedAt).toBe(previous.toISOString());
     expect(all.sinceLastVisit.items).toMatchObject([{ id: finished.id }]);
     await expect(verifyJwt(all.visitToken!)).rejects.toThrow('Token is scoped to another resource');
+  });
+
+  it('allows a Projects overview and creation only in the viewer’s workspaces', async () => {
+    const visible = await project('Visible outcome', 'second', {
+      doneWhen: [{ text: 'Ship the change', met: false }],
+    });
+    const started = await task('Started work', 'second', {
+      projectId: visible.id,
+      status: 'IN_PROGRESS',
+      pullRequestsChangedAt: recent,
+    });
+    await task('Archived work', 'second', { projectId: visible.id, archivedAt: cutoff });
+    const blocker = await decision('Approval', 'second', {
+      blockedTasks: { connect: [{ id: started.id }] },
+      blockedProjects: { connect: [{ id: visible.id }] },
+    });
+    await project('Private outcome', 'private');
+    await project('Deleted workspace project', 'deleted');
+
+    const result = await query(`{
+      me { id }
+      workspaces {
+        id
+        initiatives { id }
+        projects {
+          id doneWhen { met }
+          blockingDecisions { id status decider { id } }
+          tasks {
+            id status pullRequestsChangedAt
+            blockingDecisions { id status decider { id } }
+          }
+        }
+      }
+    }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.me).toEqual({ id: userId });
+    const rows = result.data?.workspaces as { id: string; projects: unknown[] }[];
+    expect(rows.map(({ id }) => id).sort()).toEqual([workspaces.member, workspaces.second].sort());
+    const linked = [{ id: blocker.id, status: 'OPEN', decider: { id: userId } }];
+    expect(rows.find(({ id }) => id === workspaces.second)?.projects).toContainEqual({
+      id: visible.id,
+      doneWhen: [{ met: false }],
+      blockingDecisions: linked,
+      tasks: [
+        {
+          id: started.id,
+          status: 'IN_PROGRESS',
+          pullRequestsChangedAt: recent.toISOString(),
+          blockingDecisions: linked,
+        },
+      ],
+    });
+
+    const create = `mutation ($input: CreateProjectInput!) {
+      createProject(input: $input) { name workspaceId doneWhen { met } }
+    }`;
+    const allowed = await query(create, {
+      input: { name: 'New list', workspaceId: workspaces.second },
+    });
+    expect(allowed.errors).toBeUndefined();
+    expect(allowed.data?.createProject).toEqual({
+      name: 'New list',
+      workspaceId: workspaces.second,
+      doneWhen: [],
+    });
+    const forbidden = await query(create, {
+      input: { name: 'Private list', workspaceId: workspaces.private },
+    });
+    expect(forbidden.errors).toBeDefined();
+    expect(
+      await prisma.project.findFirst({
+        where: { name: 'Private list', workspaceId: workspaces.private },
+      }),
+    ).toBeNull();
   });
 });

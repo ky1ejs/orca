@@ -17,6 +17,7 @@ describe('invalidateForDecision', () => {
       { fieldName: 'myDecisions', arguments: { status: 'OPEN' } },
       { fieldName: 'decisions', arguments: { workspaceId: 'ws-1', status: 'ANSWERED' } },
       { fieldName: 'workspace', arguments: { slug: 'orca' } },
+      { fieldName: 'workspaces', arguments: null },
     ]);
 
     invalidateForDecision(cache, { blockedTasks: [{ id: 't1' }, { id: 't2' }] });
@@ -25,6 +26,7 @@ describe('invalidateForDecision', () => {
       ['Query', 'myDecisions', { status: 'OPEN' }],
       ['Query', 'decisions', { workspaceId: 'ws-1', status: 'ANSWERED' }],
       ['Query', 'workspace', { slug: 'orca' }],
+      ['Query', 'workspaces', null],
       [{ __typename: 'Task', id: 't1' }, 'blockingDecisions'],
       [{ __typename: 'Task', id: 't2' }, 'blockingDecisions'],
     ]);

@@ -276,10 +276,7 @@ export const projectResolvers = {
     doneWhen: (parent) => projectChecks.parse(parent.doneWhen),
     metadata: (parent) => metadataEntries(parent),
     blockingDecisions: (parent, _args, context) =>
-      context.prisma.decision.findMany({
-        where: { blockedProjects: { some: { id: parent.id } } },
-        orderBy: [{ status: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
-      }),
+      context.loaders.blockingDecisionsByProjectId.load(parent.id),
     attachments: async (parent, _, context) =>
       (await context.loaders.attachmentsByProjectId.load(parent.id)).map((row) =>
         withKind({ ...row, reference: reference(row.id) }),

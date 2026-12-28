@@ -21,7 +21,7 @@ export function DoneProjectsToggle({
       onClick={onToggle}
       aria-expanded={isOpen}
       data-testid="done-projects-toggle"
-      className={`flex items-center gap-1 text-label-sm text-fg-faint hover:text-fg-muted transition-colors ${className}`}
+      className={`flex items-center gap-1 text-label-sm text-fg-muted hover:text-fg transition-colors ${className}`}
     >
       <Chevron className={iconSize.xs} />
       {count} done
