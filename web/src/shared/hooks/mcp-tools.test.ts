@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createServer, type Server } from 'node:http';
@@ -33,12 +34,11 @@ describe('MCP tools', () => {
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
       });
+      res.once('close', () => {
+        void mcpServer.close();
+      });
       await mcpServer.connect(transport);
       await transport.handleRequest(req, res);
-      res.on('close', () => {
-        transport.close();
-        mcpServer.close();
-      });
     });
 
     await new Promise<void>((resolve) => {
@@ -51,6 +51,7 @@ describe('MCP tools', () => {
   afterEach(async () => {
     await new Promise<void>((resolve, reject) => {
       httpServer.close((err) => (err ? reject(err) : resolve()));
+      httpServer.closeAllConnections();
     });
     vi.restoreAllMocks();
   });
@@ -64,10 +65,13 @@ describe('MCP tools', () => {
   }> {
     const client = new Client({ name: 'test', version: '1.0.0' });
     const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${serverPort}/`));
-    await client.connect(transport);
-    const result = await client.callTool({ name, arguments: args });
-    await client.close();
-    return result as { content: Array<{ type: string; text: string }>; isError?: boolean };
+    try {
+      await client.connect(transport);
+      const result = await client.callTool({ name, arguments: args });
+      return result as { content: Array<{ type: string; text: string }>; isError?: boolean };
+    } finally {
+      await client.close();
+    }
   }
 
   describe('get_current_task', () => {
@@ -2050,38 +2054,37 @@ describe('MCP tools', () => {
 
       const documents: Array<{ tool: string; query: string }> = [];
       let currentTool = '';
-      const backend = createServer((req, res) => {
-        let body = '';
-        req.on('data', (chunk) => (body += chunk));
-        req.on('end', () => {
+      await withMockBackend(
+        (body) => {
           documents.push({ tool: currentTool, query: JSON.parse(body).query });
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ data: {} }));
-        });
-      });
-      await new Promise<void>((done) => backend.listen(0, '127.0.0.1', () => done()));
-      const addr = backend.address();
-      deps.backendUrl = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
-
-      try {
-        const client = new Client({ name: 'test', version: '1.0.0' });
-        await client.connect(
-          new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${serverPort}/`)),
-        );
-        const { tools } = await client.listTools();
-        for (const tool of tools.filter((t) => remoteTools.includes(t.name))) {
-          currentTool = tool.name;
-          for (const args of argumentSets(tool.inputSchema as JsonSchema)) {
-            await client.callTool({ name: tool.name, arguments: args });
+          return { data: {} };
+        },
+        async () => {
+          // Keep the SDK handshake and tool dispatch. The HTTP-specific tests exercise
+          // the streamable transport separately, so the sweep needs only the backend hop.
+          const server = createMcpServer(deps);
+          const client = new Client({ name: 'test', version: '1.0.0' });
+          const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+          try {
+            await server.connect(serverTransport);
+            await client.connect(clientTransport);
+            const { tools } = await client.listTools();
+            for (const tool of tools.filter((t) => remoteTools.includes(t.name))) {
+              currentTool = tool.name;
+              for (const args of argumentSets(tool.inputSchema as JsonSchema)) {
+                await client.callTool({ name: tool.name, arguments: args });
+              }
+            }
+          } finally {
+            await Promise.all([client.close(), server.close()]);
           }
-        }
-        await client.close();
-      } finally {
-        await new Promise<void>((done) => backend.close(() => done()));
-      }
+        },
+      );
 
       // Every remote tool except get_docs reaches the backend.
-      expect(new Set(documents.map((d) => d.tool)).size).toBe(remoteTools.length - 1);
+      expect(new Set(documents.map((d) => d.tool))).toEqual(
+        new Set(remoteTools.filter((name) => name !== 'get_docs')),
+      );
       for (const { tool, query } of documents) {
         const errors = validate(schema, parse(query)).map((e) => e.message);
         expect(errors, `${tool}: ${query}`).toEqual([]);
