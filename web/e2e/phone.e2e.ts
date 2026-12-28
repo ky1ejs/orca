@@ -886,3 +886,17 @@ test('keeps valid files in an answer when another dropped file is rejected', asy
   await expect(page.getByRole('button', { name: 'Remove notes.txt' })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'notes.exe' })).toBeVisible();
 });
+
+test('the initiative parent button returns to the overview on a phone', async ({ page }) => {
+  const overview = `${PHONE_ORIGIN}/acme/initiatives`;
+  await page.goto(overview);
+
+  const main = page.locator('main');
+  await main.getByRole('button', { name: /Relaunch the website/ }).tap();
+  await expect(page).toHaveURL(/\/acme\/initiatives\/[^/]+$/);
+  await expect(main.getByRole('heading', { name: 'Relaunch the website' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Go to parent' }).tap();
+  await expect(page).toHaveURL(overview);
+  await expect(main.getByRole('heading', { name: 'Initiatives & Projects' })).toBeVisible();
+});

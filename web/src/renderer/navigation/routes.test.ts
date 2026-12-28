@@ -3,7 +3,8 @@ import { HOME, fromPath, isSamePage, toPath, type NavigationState } from './rout
 
 describe('toPath and fromPath', () => {
   const pages: [NavigationState, string][] = [
-    [HOME, '/orca'],
+    [HOME, '/orca/home'],
+    [{ view: 'initiatives' }, '/orca/initiatives'],
     [{ view: 'initiative', id: 'i1' }, '/orca/initiatives/i1'],
     [{ view: 'projects' }, '/orca/projects'],
     [{ view: 'project', id: 'p1' }, '/orca/projects/p1'],
@@ -77,6 +78,12 @@ describe('toPath and fromPath', () => {
   });
 
   it('opens the workspace home for an address it does not know', () => {
+    expect(fromPath('/orca')).toEqual({ workspaceSlug: 'orca', entry: HOME });
+    expect(fromPath('/orca/home')).toEqual({ workspaceSlug: 'orca', entry: HOME });
+    expect(fromPath('/orca/initiatives')).toEqual({
+      workspaceSlug: 'orca',
+      entry: { view: 'initiatives' },
+    });
     expect(fromPath('/orca/nowhere')).toEqual({ workspaceSlug: 'orca', entry: HOME });
     expect(fromPath('/orca/tasks/ORCA-7/history')).toEqual({ workspaceSlug: 'orca', entry: HOME });
     expect(fromPath('/orca/projects/p1/extra')).toEqual({ workspaceSlug: 'orca', entry: HOME });

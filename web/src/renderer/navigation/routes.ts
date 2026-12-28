@@ -53,7 +53,7 @@ export interface NavigationState {
   fromView?: 'my-tasks';
 }
 
-export const HOME: NavigationState = { view: 'initiatives' };
+export const HOME: NavigationState = { view: 'home' };
 
 /** The entry with a first-tab `tab` left out, so `/tasks/X` and `/tasks/X/details` are one page. */
 export function normalizeEntry(entry: NavigationState): NavigationState {
@@ -93,7 +93,7 @@ const enc = encodeURIComponent;
 
 /**
  * The page's address under its workspace, such as `/orca/tasks/ORCA-42/graph`.
- * The workspace's home is `/orca`.
+ * The workspace's home is `/orca/home`. The root `/orca` also opens Home.
  */
 export function toPath(workspaceSlug: string, entry: NavigationState): string {
   const base = `/${enc(workspaceSlug)}`;
@@ -102,9 +102,9 @@ export function toPath(workspaceSlug: string, entry: NavigationState): string {
     case 'home':
       return `${base}/home`;
     case 'initiatives':
-      return base;
+      return `${base}/initiatives`;
     case 'initiative':
-      return e.id ? `${base}/initiatives/${enc(e.id)}` : base;
+      return e.id ? `${base}/initiatives/${enc(e.id)}` : `${base}/initiatives`;
     case 'projects':
       return `${base}/projects`;
     case 'project':
@@ -160,7 +160,7 @@ export function fromPath(path: string): ParsedLocation {
       return at(ref === undefined ? { view: 'home' } : HOME);
     case 'initiatives':
       if (tab !== undefined) return at(HOME);
-      return at(ref ? { view: 'initiative', id: ref } : HOME);
+      return at(ref ? { view: 'initiative', id: ref } : { view: 'initiatives' });
     case 'projects':
       if (tab !== undefined) return at(HOME);
       return at(ref ? { view: 'project', id: ref } : { view: 'projects' });

@@ -46,7 +46,7 @@ for (const [state, edit] of [
         contentType: 'image/png',
       });
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(`${PHONE_ORIGIN}/acme`);
+    await page.goto(`${PHONE_ORIGIN}/acme/initiatives`);
     const sidebar = page.getByTestId('sidebar');
     const main = page.locator('main');
     await expect(sidebar.getByRole('button', { name: 'Relaunch the website' })).toBeVisible();

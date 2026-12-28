@@ -67,14 +67,14 @@ function TestNavigationConsumer() {
 }
 
 describe('NavigationProvider', () => {
-  it('starts with initiatives view', () => {
+  it('starts with Home', () => {
     render(
       <NavigationProvider>
         <TestNavigationConsumer />
       </NavigationProvider>,
     );
 
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
+    expect(screen.getByTestId('view')).toHaveTextContent('home');
     expect(screen.getByTestId('id')).toHaveTextContent('none');
     expect(screen.getByTestId('can-go-to-parent')).toHaveTextContent('no');
   });
@@ -140,7 +140,7 @@ describe('NavigationProvider', () => {
       screen.getByText('Go to Parent').click();
     });
 
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
+    expect(screen.getByTestId('view')).toHaveTextContent('home');
     expect(screen.getByTestId('can-go-to-parent')).toHaveTextContent('no');
   });
 
@@ -151,7 +151,7 @@ describe('NavigationProvider', () => {
       </NavigationProvider>,
     );
 
-    // Navigate: projects -> project -> task
+    // Navigate: Home -> project -> task
     act(() => {
       screen.getByText('Go to Project').click();
     });
@@ -167,7 +167,7 @@ describe('NavigationProvider', () => {
     expect(screen.getByTestId('view')).toHaveTextContent('project');
     expect(screen.getByTestId('id')).toHaveTextContent('p1');
 
-    // Go to parent (project -> projects)
+    // Go to parent (project -> initiatives)
     act(() => {
       screen.getByText('Go to Parent').click();
     });
@@ -248,7 +248,7 @@ function click(name: string) {
 describe('Navigation address', () => {
   it('gives each page its own address', () => {
     renderIn();
-    expect(pathname()).toBe('/orca');
+    expect(pathname()).toBe('/orca/home');
 
     click('Go to Project');
     expect(pathname()).toBe('/orca/projects/p1');
@@ -329,8 +329,33 @@ describe('Navigation address', () => {
       </NavigationProvider>,
     );
 
-    expect(pathname()).toBe('/orca');
+    expect(pathname()).toBe('/orca/home');
     expect(window.location.search).toBe('?task=ORCA-1');
+  });
+
+  it.each([
+    ['path', '/', '/orca/home'],
+    ['hash', '/index.html', '/index.html#/orca/home'],
+  ] as const)('restores old unscoped %s history to Home', (addressMode, initialUrl, homeUrl) => {
+    const legacy = { orcaNav: { entry: { view: 'initiatives' }, index: 2 } };
+    window.history.replaceState(legacy, '', initialUrl);
+    const { rerender } = renderIn(null, { addressMode });
+
+    expect(screen.getByTestId('view')).toHaveTextContent('home');
+
+    rerender(
+      <NavigationProvider workspaceSlug="orca" addressMode={addressMode}>
+        <TestNavigationConsumer />
+      </NavigationProvider>,
+    );
+
+    expect(window.location.pathname + window.location.hash).toBe(homeUrl);
+    expect(window.history.state.orcaNav).toEqual({ entry: { view: 'home' }, index: 2 });
+
+    window.history.replaceState(legacy, '', initialUrl);
+    act(() => window.dispatchEvent(new PopStateEvent('popstate', { state: legacy })));
+    expect(window.location.pathname + window.location.hash).toBe(homeUrl);
+    expect(window.history.state.orcaNav).toEqual({ entry: { view: 'home' }, index: 2 });
   });
 
   it('changes the address when the workspace changes', () => {
@@ -356,6 +381,14 @@ describe('Navigation address', () => {
     expect(window.location.hash).toBe('#/orca/projects/p1');
   });
 
+  it('opens Home by default in the desktop app', () => {
+    window.history.replaceState(null, '', '/index.html');
+    renderIn('orca', { addressMode: 'hash' });
+
+    expect(screen.getByTestId('view')).toHaveTextContent('home');
+    expect(window.location.hash).toBe('#/orca/home');
+  });
+
   it('opens the page named after # in the desktop app', () => {
     window.history.replaceState(null, '', '/index.html#/orca/settings/members');
     renderIn('orca', { addressMode: 'hash' });
@@ -376,8 +409,8 @@ describe('Navigation history (back/forward)', () => {
     expect(pathname()).toBe('/orca/projects/p1');
 
     click('Go Back');
-    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('initiatives'));
-    expect(pathname()).toBe('/orca');
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('home'));
+    expect(pathname()).toBe('/orca/home');
 
     click('Go Forward');
     await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('project'));
@@ -390,7 +423,7 @@ describe('Navigation history (back/forward)', () => {
 
     act(() => window.history.back());
 
-    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('initiatives'));
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('home'));
   });
 
   it('moves between task tabs', async () => {
@@ -511,8 +544,8 @@ describe('Navigation to a workspace the user cannot open', () => {
       </NavigationProvider>,
     );
 
-    expect(pathname()).toBe('/orca');
-    expect(screen.getByTestId('view')).toHaveTextContent('initiatives');
+    expect(pathname()).toBe('/orca/home');
+    expect(screen.getByTestId('view')).toHaveTextContent('home');
   });
 
   it('opens the home page when back lands in a workspace that is gone', async () => {
@@ -527,8 +560,8 @@ describe('Navigation to a workspace the user cannot open', () => {
 
     click('Go Back');
 
-    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('initiatives'));
-    expect(pathname()).toBe('/orca');
+    await waitFor(() => expect(screen.getByTestId('view')).toHaveTextContent('home'));
+    expect(pathname()).toBe('/orca/home');
   });
 });
 

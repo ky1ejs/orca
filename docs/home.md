@@ -91,9 +91,10 @@ mutation HomeVisited($visitToken: String!) {
 
 ## Home screen
 
-Open Home from the navigation or at `/:workspace/home`. The workspace root
-continues to open the initiatives and projects page. Home starts with Everywhere
-and its workspace selector scopes every section to one workspace.
+Open Home from the navigation, at `/:workspace/home`, or at the workspace root
+(`/:workspace`). Initiatives remain available at `/:workspace/initiatives`.
+Home starts with Everywhere and its workspace selector scopes every section to
+one workspace.
 
 Home refetches after decision changes, every 15 seconds while visible, and when
 the window comes back into focus. It acknowledges an all-workspace snapshot

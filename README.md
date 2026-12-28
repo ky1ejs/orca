@@ -2,11 +2,14 @@
 
 [**Download the latest release**](https://github.com/ky1ejs/orca/releases/latest)
 
-![](./docs/orca-screenshot.png)
+![Orca Home showing decisions and work across projects](./docs/orca-screenshot.png)
 
 ## What is Orca?
 
-Orca brings project management and agent orchestration into one tool.
+Orca is a work management app for supervising agent work. Home puts decisions,
+to-dos, work in progress, quiet projects and recent completions in one view.
+Projects and tasks keep outcomes, status, relationships and pull requests
+together, while desktop Orca also manages local agent terminals and Git worktrees.
 
 ## Why is Orca?
 
@@ -34,12 +37,14 @@ Orca injects context into both local and background agents sessions so that agen
 
 ## Features
 
-1. **Project & Task Management**: Create workspaces, projects, and tasks with rich metadata (status, priority, labels, assignees). Real-time collaboration via GraphQL subscriptions.
-2. **Agent Terminal Integration**: Launch Claude Code agents directly from tasks, with live output streaming in a tabbed terminal view. Status indicators and output replay for session management.
-3. **PTY Daemon**: Agent processes run in a separate daemon that survives Electron restarts.
-4. **GitHub PR Integration**: Orca's backend auto-link tasks to GitHub PRs, with status sync and quick access to code reviews. Agents are also aware of PR context when working on related tasks.
-5. **Agent status tracking**: Orca detects when agents are waiting for user input vs. actively working, and surfaces this in the UI via status indicators, dock icon badge and menu bar status tracking to help you prioritize your attention.
-6. **Orca CLI, MCP and API**: Agents can acccess project data and context and update it as they work (e.g. if agents identify further work that is too big to include in the work you're doing, they can automatically create projects and tasks to handle this separately.)
+1. **Home**: See decisions that need an answer, actionable work, moving and quiet projects, and recent completions across workspaces.
+2. **Projects & Tasks**: Organize work with outcomes, checks, statuses, relationships, comments, attachments and linked pull requests.
+3. **Decision queue**: Review decisions in order of how much active work they block, then continue to the next decision.
+4. **Agent Terminal Integration**: Launch Claude Code agents from tasks, with live output in a tabbed terminal view, status indicators and output replay.
+5. **PTY Daemon**: Agent processes run in a separate daemon that survives Electron restarts.
+6. **GitHub PR Integration**: Orca links tasks to GitHub pull requests, syncs status and provides quick access to code reviews. Agents can read pull request context for related work.
+7. **Agent status tracking**: Orca detects when agents need input or are working, and surfaces their status in the UI and dock badge. Agents can report progress and create related projects and tasks.
+8. **Orca CLI, MCP and API**: Agents can access project context and update it as they work, including creating related projects and tasks.
 
 ## Desktop App
 
@@ -50,7 +55,7 @@ Orca injects context into both local and background agents sessions so that agen
 
 ## Web App
 
-The renderer also builds as a static site, so you can use Orca from a phone or any browser: tasks, projects, initiatives and workspace settings, including API keys. Terminals, worktrees and the local daemon stay desktop-only.
+The renderer also builds as a static site, so you can use Orca from a phone or any browser: Home, decisions, tasks, projects, initiatives and workspace settings. Terminals, worktrees and the local daemon stay desktop-only.
 
 - `cd web && bun run build:web` builds it into `web/dist/web/`. `VITE_BACKEND_URL` picks the API (default `https://orca-api.fly.dev`).
 - `cd web && bun run dev:web` serves it locally on port 5174, using `web/.env` like the desktop dev build.

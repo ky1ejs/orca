@@ -273,15 +273,14 @@ function region(page: Page, name: string) {
   return page.getByRole('region', { name, exact: true });
 }
 
-test('Home keeps the existing landing page and filters every section', async ({ page }) => {
+test('Home opens at the workspace root and filters every section', async ({ page }) => {
   const { state, missing } = await fakeHome(page);
   await page.goto(`${PHONE_ORIGIN}/acme`);
-  await expect(page.getByText('Relaunch the website').first()).toBeVisible();
-  const home = page.getByRole('button', { name: 'Home', exact: true });
-  await expect(home).toHaveAccessibleDescription('8 need you across all workspaces');
-  await home.click();
-  await expect(page).toHaveURL(/\/acme\/home$/);
+  await expect(page).toHaveURL(`${PHONE_ORIGIN}/acme/home`);
   await expect(page.getByRole('heading', { name: '8 things need you' })).toBeVisible();
+  const home = page.getByRole('button', { name: 'Home', exact: true });
+  await expect(home).toHaveAttribute('aria-current', 'page');
+  await expect(home).toHaveAccessibleDescription('8 need you across all workspaces');
   await expect(page.getByText('17 tasks are waiting on your answers.')).toBeVisible();
   await expect(region(page, 'Decisions').getByRole('listitem')).toHaveCount(5);
   await expect(page.getByText('Keep the release ready for testing.').first()).toBeVisible();
@@ -403,7 +402,7 @@ test('a late quick-answer refusal leaves the user on their new page', async ({ p
     .click();
   await expect.poll(() => state.mutations.length).toBe(1);
   await page.getByRole('button', { name: 'Orca', exact: true }).click();
-  await expect(page).toHaveURL(/\/acme$/);
+  await expect(page).toHaveURL(/\/acme\/initiatives$/);
   state.approvals[1].blockedTaskCount = 5;
   const response = page.waitForResponse(
     (result) => result.request().postDataJSON()?.operationName === 'AnswerDecision',
@@ -419,7 +418,7 @@ test('a late quick-answer refusal leaves the user on their new page', async ({ p
       }),
   );
   await expect(page.getByText('Relaunch the website').first()).toBeVisible();
-  await expect(page).toHaveURL(/\/acme$/);
+  await expect(page).toHaveURL(/\/acme\/initiatives$/);
 });
 
 test('four blockers allow guarded answers and five require opening', async ({ page }) => {
