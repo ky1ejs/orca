@@ -115,7 +115,7 @@ export async function graphqlRequestWithProjectLinks(
   const [backendUrl, token, query, variables] = args;
   const result = await graphqlRequest(...args);
   const legacyQuery = /^\s*query Project\(/.test(query)
-    ? query.replace('blockingDecisions { id displayId question status decider { id name } }', '')
+    ? query.replace('blockingDecisions { id displayId question title kind status decider { id name } }', '')
     : query.replace('blockedProjects { id name }', '');
 
   if (legacyQuery === query || result.data !== undefined || !result.errors?.length) return result;

@@ -10,7 +10,7 @@ import { DecisionStatusBadge } from './DecisionStatusBadge.js';
 type TaskBlockingDecision = NonNullable<TaskQuery['task']>['blockingDecisions'][number];
 type BlockingDecision = Pick<
   TaskBlockingDecision,
-  'id' | 'displayId' | 'question' | 'status' | 'decider'
+  'id' | 'displayId' | 'question' | 'title' | 'status' | 'decider'
 >;
 
 /** The decisions a task waits on. Shows nothing when there are none. */

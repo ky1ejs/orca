@@ -826,6 +826,7 @@ export const ProjectDecisionLinksQueryDocument = /* GraphQL */ `
         id
         displayId
         question
+        ...DecisionMetadata
         status
         decider {
           id
