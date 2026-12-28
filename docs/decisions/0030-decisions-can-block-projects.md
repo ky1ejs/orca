@@ -17,7 +17,9 @@ cancelled and archived tasks do not count. The bands use the GraphQL
 `activeBlockedTaskCount` field and open the decision first when the count
 reaches five or is unavailable. Quick answers also check the current count
 in the answer transaction, so a recently reopened task can require review
-even before the band refreshes.
+even before the band refreshes. During a backend rollout, the web app retries
+task and goal reads that reject the impact field and treats the count as
+unavailable.
 
 ## Reason
 

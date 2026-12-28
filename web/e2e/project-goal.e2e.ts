@@ -6,7 +6,7 @@ import { useFakeBackend } from './phone/fake-backend.js';
 const projectId = 'cmxlmfqs7000e7dx127f2nx62';
 const fixtureDate = '2026-12-20T12:00:00.000Z';
 
-async function fakeGoal(page: Page) {
+async function fakeGoal(page: Page, previousBackend = false) {
   let viewerId = '';
   const tasks = [
     ['Preparing the rollout', 'IN_PROGRESS'],
@@ -33,6 +33,14 @@ async function fakeGoal(page: Page) {
   const missing = await useFakeBackend(page, (operation, result) => {
     if (operation === 'Me') {
       viewerId = (result as { data: { me: { id: string } } }).data.me.id;
+    }
+    if (previousBackend && operation === 'Task') {
+      const { task } = (
+        result as {
+          data: { task: { blockingDecisions: { activeBlockedTaskCount: number | string }[] } };
+        }
+      ).data;
+      for (const decision of task.blockingDecisions) decision.activeBlockedTaskCount = 'Decision';
     }
     if (operation === 'Project') {
       Object.assign((result as { data: { project: object } }).data.project, {
@@ -76,7 +84,7 @@ async function fakeGoal(page: Page) {
       options: [{ __typename: 'DecisionOption', key: 'A', title: 'Yes, start the pilot' }],
       decider: { __typename: 'User', id: viewerId },
       updatedAt: fixtureDate,
-      activeBlockedTaskCount: 5,
+      activeBlockedTaskCount: previousBackend ? 'Decision' : 5,
     };
     return route.fulfill({
       json: {
@@ -122,6 +130,39 @@ async function fakeGoal(page: Page) {
   });
   return missing;
 }
+
+test('keeps project goals and tasks usable during a backend rollout', async ({ page }) => {
+  const missing = await fakeGoal(page, true);
+  const rejected = new Set<string>();
+  const retried = new Set<string>();
+  await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
+    const { operationName, query } = route.request().postDataJSON();
+    if (operationName !== 'Task' && operationName !== 'ProjectGoal') return route.fallback();
+    if (/activeBlockedTaskCount:\s*__typename/.test(query)) {
+      retried.add(operationName);
+      return route.fallback();
+    }
+    rejected.add(operationName);
+    return route.fulfill({
+      json: {
+        errors: [{ message: 'Cannot query field "activeBlockedTaskCount" on type "Decision".' }],
+      },
+    });
+  });
+
+  const main = page.locator('main');
+  await page.goto(`${PHONE_ORIGIN}/acme/projects/${projectId}`);
+  await expect(main.getByRole('region', { name: 'Task progress' })).toBeVisible();
+  await expect(main.getByText('Review before answering')).toBeVisible();
+
+  await page.goto(`${PHONE_ORIGIN}/acme/tasks/ACME-1`);
+  await expect(main.getByText('Customers drop off at this step.')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Open decision', exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Keep until cleared' })).toHaveCount(0);
+  expect(rejected).toEqual(new Set(['ProjectGoal', 'Task']));
+  expect(retried).toEqual(rejected);
+  expect(missing).toEqual([]);
+});
 
 test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
