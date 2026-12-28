@@ -8,3 +8,12 @@ export function httpOrigin(address: string | null | undefined): string | null {
     return null;
   }
 }
+
+/**
+ * The web app's origin, from `ORCA_APP_URL`, or null when that is unset or not
+ * http(s). The one place that reads it: every link to the web app, in emails
+ * and on the task link page, starts from here.
+ */
+export function webAppOrigin(): string | null {
+  return httpOrigin(process.env.ORCA_APP_URL);
+}

@@ -1,6 +1,6 @@
 import { escapeHtml, renderPage } from './render-page.js';
 import { isDisplayId } from './display-id-parser.js';
-import { httpOrigin } from '../http-origin.js';
+import { webAppOrigin } from '../http-origin.js';
 
 export const TASK_LINK_PATH_PREFIX = '/tasks/';
 
@@ -104,7 +104,7 @@ const SCRIPT = `(function () {
  * http(s) links clickable, so `orca://` links can't go in a PR body directly.
  * The page shows no task data and makes no database lookup: anyone who can
  * read the PR can open it, so it only hands the ID on to the desktop app
- * (`orca://task/ID`) or the web app (`WEB_APP_URL/?task=ID`), which sign in
+ * (`orca://task/ID`) or the web app (`ORCA_APP_URL/?task=ID`), which sign in
  * and check access as usual. Which one opens is the reader's choice, which
  * their browser can remember (decision record 0025).
  */
@@ -124,7 +124,7 @@ export function handleTaskLinkPage(request: Request, pathname: string): Response
 
   const id = displayId.toUpperCase();
   const appLink = `orca://task/${encodeURIComponent(id)}`;
-  const webOrigin = httpOrigin(process.env.WEB_APP_URL);
+  const webOrigin = webAppOrigin();
   const webLink = webOrigin ? `${webOrigin}/?task=${encodeURIComponent(id)}` : null;
 
   const buttons = [

@@ -11,6 +11,7 @@ import { verifyJwt } from './auth/jwt.js';
 import { clientIpFromRequest } from './auth/sign-in-limiter.js';
 import { handleGitHubWebhook } from './webhooks/github.js';
 import { handleGitHubCallback } from './webhooks/github-callback.js';
+import { webAppOrigin } from './http-origin.js';
 import { TASK_LINK_PATH_PREFIX, handleTaskLinkPage } from './webhooks/task-link-page.js';
 import { handleGitHubOAuthCallback } from './webhooks/github-oauth.js';
 import type { ServerContext } from './context.js';
@@ -263,10 +264,16 @@ setInterval(sweepIdempotencyKeys, IDEMPOTENCY_SWEEP_INTERVAL_MS).unref();
 
 const NOTIFICATION_EMAIL_INTERVAL_MS = 30 * 1000;
 
+const appUrl = webAppOrigin();
+console.log(
+  appUrl
+    ? 'Web app links: on'
+    : "Web app links are off, so task link pages and emails can't open the web app; set ORCA_APP_URL to its http(s) address to turn them on",
+);
+
 const mailer = mailerFromEnv();
 setMailer(mailer);
 if (mailer) {
-  const appUrl = process.env.ORCA_APP_URL?.trim() || null;
   // A round can outlast the interval when sends are slow; skip a tick rather than overlap.
   let sendingNotificationEmails = false;
   setInterval(() => {

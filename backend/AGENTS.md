@@ -21,7 +21,8 @@ cp .env.example .env
 # attachment references and OAuth.
 # PUBLIC_URL: origin used in OAuth metadata. Required when NODE_ENV=production;
 # optional locally (defaults to the request's host)
-# RESEND_API_KEY, EMAIL_FROM, ORCA_APP_URL: notification emails (optional, see below)
+# ORCA_APP_URL: the web app's address, for links to it from emails and task link pages (optional, see below)
+# RESEND_API_KEY, EMAIL_FROM: notification emails (optional, see below)
 # WEBHOOK_SIGNING_KEY, WEBHOOK_ALLOW_PRIVATE_URLS: outgoing webhooks (optional, see below)
 
 # 4. Generate Prisma client
@@ -193,7 +194,7 @@ Each open PR linked to a task starts with a block that links to the task:
 
 Writing the body needs the GitHub App's **Pull requests: Read and write** permission; without it the write gets a 403 and a log line says so.
 
-GitHub only makes http(s) links clickable, so the link points at `GET /tasks/:displayId` (`webhooks/task-link-page.ts`). That page needs no sign-in, looks nothing up and shows only the ID. It offers `orca://task/ID` for the desktop app and, when `WEB_APP_URL` is set, `WEB_APP_URL/?task=ID` for the web app. It never picks one itself: a "Remember my choice" tick saves the reader's pick in that browser's `localStorage`, later visits open it (the web app after a 1.5 second pause, which any key or pointer press cancels, so "Choose again" can clear it) ([decision 0025](../docs/decisions/0025-task-link-choice.md)). Both apps sign in and check access as usual (`web/src/renderer/hooks/useTaskLinks.ts`).
+GitHub only makes http(s) links clickable, so the link points at `GET /tasks/:displayId` (`webhooks/task-link-page.ts`). That page needs no sign-in, looks nothing up and shows only the ID. It offers `orca://task/ID` for the desktop app and, when `ORCA_APP_URL` is set (the setting emails use too), `ORCA_APP_URL/?task=ID` for the web app. The server logs at startup whether web app links are on. It never picks one itself: a "Remember my choice" tick saves the reader's pick in that browser's `localStorage`, later visits open it (the web app after a 1.5 second pause, which any key or pointer press cancels, so "Choose again" can clear it) ([decision 0025](../docs/decisions/0025-task-link-choice.md)). Both apps sign in and check access as usual (`web/src/renderer/hooks/useTaskLinks.ts`).
 
 ## Schema Workflow
 
