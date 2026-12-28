@@ -1,0 +1,249 @@
+import { expect, test } from './fixtures.js';
+import { E2E_ORIGIN } from './origin.js';
+
+const gallery = `${E2E_ORIGIN}/e2e/component-gallery/`;
+
+for (const width of [1440, 375]) {
+  test(`Fathom gallery at ${width}px`, async ({ page }, testInfo) => {
+    test.skip(process.platform !== 'linux', 'The screenshot baselines use Linux Chromium.');
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    // The app fonts come from CDNs. Use Chromium's local fallbacks so the
+    // same baseline works offline and when the font service is slow.
+    await page.route(/fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net/, (route) =>
+      route.abort(),
+    );
+    try {
+      await page.goto(gallery);
+      await page.addStyleTag({
+        content: ':root { --font-sans: "Liberation Sans"; --font-mono: "Liberation Mono"; }',
+      });
+      const dark = page.getByRole('region', { name: 'Dark' });
+      const light = page.getByRole('region', { name: 'Light' });
+      await expect(dark.getByRole('button', { name: 'Start loop' })).toBeVisible();
+      await expect(light.getByRole('button', { name: 'Start loop' })).toBeVisible();
+      await expect(light).not.toHaveCSS(
+        'background-color',
+        await dark.evaluate((panel) => getComputedStyle(panel).backgroundColor),
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const darkPrimary = dark.getByRole('button', { name: 'Start loop' });
+      const lightPrimary = light.getByRole('button', { name: 'Start loop' });
+      await expect(lightPrimary).not.toHaveCSS(
+        'background-color',
+        await darkPrimary.evaluate((button) => getComputedStyle(button).backgroundColor),
+      );
+      async function capture(name: string) {
+        await expect(page).toHaveScreenshot(`${name}.png`, {
+          fullPage: true,
+          maxDiffPixelRatio: 0.002,
+        });
+        await testInfo.attach(name, {
+          body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
+          contentType: 'image/png',
+        });
+      }
+
+      for (const [theme, panel] of [
+        ['dark', dark],
+        ['light', light],
+      ] as const) {
+        const prefix = `fathom-${width}-${theme}`;
+        await page.mouse.move(0, 0);
+        await panel.getByRole('button', { name: 'File actions' }).press('ArrowDown');
+        await expect(panel.getByRole('menuitem', { name: 'Download' })).toBeFocused();
+        await capture(prefix);
+        await page.keyboard.press('Escape');
+
+        const primary = panel.getByRole('button', { name: 'Start loop' });
+        const secondary = panel.getByRole('button', { name: 'Attach files' });
+        await primary.press('Tab');
+        await expect(secondary).toBeFocused();
+        await expect(secondary).toHaveCSS('outline-width', '2px');
+        await primary.hover();
+        await capture(`${prefix}-buttons`);
+
+        const title = panel.getByRole('textbox', { name: 'Title' });
+        await panel.getByRole('button', { name: 'File actions' }).press('Tab');
+        await expect(title).toBeFocused();
+        await expect(title).toHaveCSS('outline-width', '2px');
+        await secondary.hover();
+        await capture(`${prefix}-field-focus`);
+
+        await title.hover();
+        await panel.getByRole('button', { name: 'Assignee' }).press('ArrowDown');
+        await expect(panel.getByRole('option', { name: 'Nobody' })).toBeFocused();
+        await capture(`${prefix}-select`);
+        await page.keyboard.press('Escape');
+      }
+    } finally {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+}
+
+test('buttons expose labels, focus, disabled and busy states without resizing', async ({
+  page,
+}) => {
+  await page.goto(gallery);
+  const dark = page.getByRole('region', { name: 'Dark' });
+  const main = dark.getByRole('button', { name: 'Start loop' });
+  await page.keyboard.press('Tab');
+  await expect(main).toBeFocused();
+  await expect(main).toHaveCSS('outline-width', '2px');
+  const idleColor = await main.evaluate((button) => getComputedStyle(button).backgroundColor);
+  await main.hover();
+  await expect(main).not.toHaveCSS('background-color', idleColor);
+  const download = dark.getByRole('button', { name: 'Download' });
+  await expect(download).toHaveAttribute('title', 'Download');
+  await download.press('Enter');
+  await expect(dark.getByRole('status').filter({ hasText: 'Download' })).toBeVisible();
+  await expect(dark.getByRole('button', { name: 'Disabled' })).toBeDisabled();
+  const busy = dark.getByRole('button', { name: 'Saving…' });
+  await expect(busy).toBeDisabled();
+  await expect(busy).toHaveAttribute('aria-busy', 'true');
+  const width = await busy.evaluate((button) => button.getBoundingClientRect().width);
+  await busy.evaluate((button) => {
+    const [idle, saving] = button.children;
+    idle.classList.remove('invisible');
+    idle.removeAttribute('aria-hidden');
+    saving.classList.add('invisible');
+    saving.setAttribute('aria-hidden', 'true');
+  });
+  await expect(dark.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(
+    await busy
+      .page()
+      .getByRole('region', { name: 'Dark' })
+      .getByRole('button', { name: 'Save' })
+      .evaluate((button) => button.getBoundingClientRect().width),
+  ).toBe(width);
+});
+
+test('action menu handles navigation, selection, dismissal and focus return', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(gallery);
+  const light = page.getByRole('region', { name: 'Light' });
+  const trigger = light.getByRole('button', { name: 'File actions' });
+  const menu = light.getByRole('menu', { name: 'File actions' });
+  const download = menu.getByRole('menuitem', { name: 'Download' });
+  const copy = menu.getByRole('menuitem', { name: 'Copy link' });
+  const remove = menu.getByRole('menuitem', { name: 'Remove' });
+  await trigger.press('ArrowDown');
+  await expect(download).toBeFocused();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const menuBox = (await menu.boundingBox())!;
+  const triggerBox = (await trigger.boundingBox())!;
+  expect(menuBox.y - (triggerBox.y + triggerBox.height)).toBe(4);
+  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(375);
+  await page.keyboard.press('ArrowDown');
+  await expect(copy).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(download).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(download).toBeFocused();
+  await page.keyboard.press('c');
+  await expect(copy).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(light.getByRole('status').filter({ hasText: 'Copy link' })).toBeVisible();
+  await trigger.press('ArrowUp');
+  await expect(remove).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(menu).toBeVisible();
+  await light.getByRole('heading', { name: 'Menu', exact: true }).click();
+  await expect(menu).toBeHidden();
+  await trigger.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(menu).toBeHidden();
+  await expect(light.getByRole('textbox', { name: 'Title' })).toBeFocused();
+});
+
+test('menus work without Array.toSorted and keep initial keyboard focus in view', async ({
+  page,
+}) => {
+  await page.addInitScript(() => Reflect.deleteProperty(Array.prototype, 'toSorted'));
+  await page.setViewportSize({ width: 375, height: 500 });
+  await page.goto(gallery);
+  const light = page.getByRole('region', { name: 'Light' });
+  const trigger = light.getByRole('button', { name: 'File actions' });
+  await trigger.evaluate((button) => {
+    window.scrollBy(0, button.getBoundingClientRect().bottom - window.innerHeight + 5);
+  });
+  const triggerBox = (await trigger.boundingBox())!;
+  expect(triggerBox.y + triggerBox.height).toBeCloseTo(495, 0);
+  await trigger.press('ArrowDown');
+
+  const firstItem = light.getByRole('menuitem', { name: 'Download' });
+  await expect(firstItem).toBeFocused();
+  await expect(firstItem).toBeInViewport({ ratio: 1 });
+});
+
+test('Escape reveals the select trigger after scrolling through options', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 500 });
+  await page.goto(`${gallery}?long-select`);
+  const select = page
+    .getByRole('region', { name: 'Dark' })
+    .getByRole('button', { name: 'Assignee' });
+  await select.press('ArrowDown');
+  await page.keyboard.press('End');
+  await expect(page.getByRole('option', { name: 'Person 38' })).toBeFocused();
+  await expect(select).not.toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(select).toBeFocused();
+  await expect(select).toBeInViewport({ ratio: 1 });
+});
+
+test('fields support editing, selection, disabled, saving and error feedback', async ({ page }) => {
+  await page.goto(gallery);
+  const dark = page.getByRole('region', { name: 'Dark' });
+  const title = dark.getByRole('textbox', { name: 'Title' });
+  await expect(title).toHaveAttribute('placeholder', 'Untitled task');
+  await title.press('A');
+  await expect(title).toHaveValue('A');
+  const limit = dark.getByRole('spinbutton', { name: 'Review limit' });
+  await limit.press('ArrowUp');
+  await expect(limit).toHaveValue('4');
+  const date = dark.getByLabel('Due date');
+  await expect(date).toHaveValue('2026-12-31');
+  await date.press('ArrowUp');
+  await expect(date).not.toHaveValue('2026-12-31');
+  await expect(date).not.toHaveValue('');
+  const select = dark.getByRole('button', { name: 'Assignee' });
+  await expect(select).toHaveText('Nobody');
+  await expect(select).toHaveAccessibleDescription('Nobody');
+  await select.press('Space');
+  const list = dark.getByRole('listbox', { name: 'Assignee' });
+  await expect(list.getByRole('option', { name: 'Nobody' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('r');
+  await page.keyboard.press('Enter');
+  await expect(select).toHaveText('Robin');
+  await expect(select).toHaveAccessibleDescription('Robin');
+  await select.press('ArrowDown');
+  await expect(list.getByRole('option', { name: 'Robin' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(list.getByRole('option', { name: 'Robin' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(select).toBeFocused();
+  await expect(dark.getByRole('textbox', { name: 'Status' })).toBeDisabled();
+  await expect(dark.getByRole('textbox', { name: 'Project' })).toHaveAccessibleDescription(
+    'Saving…',
+  );
+  const invalid = dark.getByRole('textbox', { name: 'Branch' });
+  await expect(invalid).toHaveAttribute('aria-invalid', 'true');
+  await expect(invalid).toHaveAccessibleDescription('Branch names cannot include spaces.');
+});

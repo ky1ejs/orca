@@ -8,6 +8,9 @@
  * Adapts to light/dark mode via OS preference by default.
  * Users can override via Settings > Appearance.
  *
+ * Shared controls: Button, IconButton, Menu and Field in components/ui.
+ * Development gallery: /e2e/component-gallery/ (vite.e2e.config.ts).
+ *
  * Usage:
  *   Colors   → bg-gray-950, text-gray-400, etc. (neutral gray overrides)
  *   Surface  → bg-surface, bg-surface-raised, bg-surface-band, bg-surface-overlay
@@ -229,6 +232,7 @@
 
 /* Force light mode when .light class is on <html>.
  * KEEP IN SYNC: duplicates the light values from the media query above. */
+.fathom-gallery .light,
 :root.light {
   color-scheme: light;
 
@@ -364,18 +368,6 @@
   --color-gray-900: #161616;
   --color-gray-950: #0e0e0e;
 
-  /* -----------------------------------------------------------
-   * Accent — Monochromatic
-   *
-   * Primary actions use light-on-dark contrast. No color needed.
-   * White buttons with dark text on dark backgrounds.
-   * References CSS custom properties so they flip with light/dark mode.
-   * ----------------------------------------------------------- */
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-active: var(--accent-active);
-  --color-on-accent: var(--on-accent);
-
   /* Subtle accent for secondary interactive elements */
   --color-accent-muted: var(--accent-muted);
 
@@ -413,7 +405,6 @@
   --color-success-strong: #166534;
 
   /* Error — Errors, destructive, danger */
-  --color-error: var(--error-text);
   --color-error-muted: var(--error-muted);
   --color-error-strong: #7f1d1d;
 
@@ -423,7 +414,6 @@
   --color-warning-strong: #78350f;
 
   /* Info — Informational, in progress */
-  --color-info: var(--info-text);
   --color-info-muted: var(--info-muted);
   --color-info-strong: #1e3a5f;
 
@@ -501,6 +491,14 @@
  * write bg-surface, text-fg, border-edge, etc. in components.
  * ------------------------------------------------------------------- */
 @theme inline {
+  /* Accent and semantic colors resolve inside each themed panel. */
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-active: var(--accent-active);
+  --color-on-accent: var(--on-accent);
+  --color-error: var(--error-text);
+  --color-info: var(--info-text);
+
   --color-surface: var(--surface);
   --color-surface-raised: var(--surface-raised);
   --color-surface-band: var(--surface-band);
