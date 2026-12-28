@@ -110,7 +110,7 @@ export const commentResolvers = {
         if (Array.from(headline).length > MAX_HEADLINE_LENGTH) {
           throw invalidInput(`headline is longer than ${MAX_HEADLINE_LENGTH} characters`);
         }
-        if (/[\r\n]/.test(headline)) {
+        if (/[\r\n\u2028\u2029]/.test(headline)) {
           throw invalidInput('headline must be one line');
         }
         const unsafe = unsafeTextCharacter(headline);

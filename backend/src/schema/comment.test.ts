@@ -115,9 +115,11 @@ describe('addComment', () => {
     await expect(
       addComment(ctx, { taskId: 't1', body: 'too long', headline: '🙂'.repeat(121) }),
     ).rejects.toThrow(/headline is longer than 120/);
-    await expect(
-      addComment(ctx, { taskId: 't1', body: 'line break', headline: 'first\nsecond' }),
-    ).rejects.toThrow(/headline must be one line/);
+    for (const separator of ['\n', '\r', '\u2028', '\u2029']) {
+      await expect(
+        addComment(ctx, { taskId: 't1', body: 'line break', headline: `first${separator}second` }),
+      ).rejects.toThrow(/headline must be one line/);
+    }
     await expect(
       addComment(ctx, { taskId: 't1', body: 'control', headline: `hidden\u009b` }),
     ).rejects.toThrow(/unsafe character U\+009B/);
