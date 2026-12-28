@@ -392,7 +392,9 @@ for (const theme of ['light', 'dark'] as const) {
     const activityHeading = page.getByRole('heading', { name: 'Activity', exact: true });
     await activityHeading.scrollIntoViewIfNeeded();
     const commentBox = page.getByLabel('New comment');
-    const headline = page.getByRole('button', { name: /Build agent Unified activity is ready/ });
+    const headline = page.getByRole('button', {
+      name: 'Build agent: Unified activity is ready',
+    });
     const personComment = page.getByText(
       'The product review is complete and the activity order looks right.',
     );
@@ -406,6 +408,10 @@ for (const theme of ['light', 'dark'] as const) {
         return Boolean(box?.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING);
       }),
     ).toBe(true);
+    await testInfo.attach(`task-activity-1440-${theme}`, {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: 'image/png',
+    });
     await headline.click();
     await expect(
       page.getByText('Build finished cleanly with the new unified activity list.'),
