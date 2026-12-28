@@ -214,7 +214,7 @@ export function useMyOpenDecisions() {
     requestPolicy: 'cache-and-network',
   });
   const [readiness, setReadiness] = useState(0);
-  const lastRefreshed = useRef(0);
+  const catchUp = useRef({ generation: 0, retryDelay: 0 });
   useLayoutEffect(() => {
     const refetch = () => reexecute({ requestPolicy: 'network-only' });
     const markReady = () => setReadiness((previous) => previous + 1);
@@ -228,10 +228,26 @@ export function useMyOpenDecisions() {
   useEffect(() => {
     // urql deduplicates an in-flight query. Let that response finish, then make
     // a new request even if readiness arrived before the cache had any data.
-    if (readiness === lastRefreshed.current || result.fetching || result.stale) return;
-    lastRefreshed.current = readiness;
-    reexecute({ requestPolicy: 'network-only' });
-  }, [readiness, result.fetching, result.stale, reexecute]);
+    if (result.fetching || result.stale) return;
+    const attempt = catchUp.current;
+    if (attempt.generation !== readiness) {
+      catchUp.current = { generation: readiness, retryDelay: 250 };
+      reexecute({ requestPolicy: 'network-only' });
+      return;
+    }
+    if (attempt.retryDelay === 0) return;
+
+    const status = result.error?.response?.status ?? 0;
+    const retryableStatus = status >= 500 || status === 408 || status === 429;
+    if (retryableStatus || (status < 400 && result.error?.networkError)) {
+      const retry = window.setTimeout(() => {
+        attempt.retryDelay = Math.min(attempt.retryDelay * 2, 30_000);
+        reexecute({ requestPolicy: 'network-only' });
+      }, attempt.retryDelay);
+      return () => window.clearTimeout(retry);
+    }
+    attempt.retryDelay = 0;
+  }, [readiness, result.fetching, result.stale, result.error, reexecute]);
   return { ...result, refetch: reexecute };
 }
 

@@ -353,9 +353,17 @@ describe('App smoke test', () => {
     const realFetch = globalThis.fetch;
     let releaseInitialResponse: (() => void) | undefined;
     let originalQuery = true;
+    let failCatchUp = false;
+    let failedCatchUp = false;
     vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
       const body = args[1]?.body;
-      const hold = originalQuery && typeof body === 'string' && body.includes('query MyDecisions');
+      const isDecisionQuery = typeof body === 'string' && body.includes('query MyDecisions');
+      if (failCatchUp && isDecisionQuery) {
+        failCatchUp = false;
+        failedCatchUp = true;
+        return new Response('Temporarily unavailable', { status: 503 });
+      }
+      const hold = originalQuery && isDecisionQuery;
       if (hold) originalQuery = false;
       const response = await realFetch(...args);
       if (hold) {
@@ -447,8 +455,10 @@ describe('App smoke test', () => {
       expect(screen.queryByText(missed)).not.toBeInTheDocument();
       expect(screen.queryByTitle(badge)).not.toBeInTheDocument();
       holdSubscription = false;
+      failCatchUp = true;
       sendSubscription!();
       await screen.findByText(missed, undefined, { timeout: 5000 });
+      expect(failedCatchUp).toBe(true);
       expect(waiting().getByText(missed)).toBeInTheDocument();
       expect(screen.getByTitle(badge)).toHaveTextContent('1');
       expect(window.location.hash).toBe(`#/${active.slug}/decisions`);
