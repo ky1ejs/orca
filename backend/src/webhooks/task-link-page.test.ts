@@ -1,15 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleTaskLinkPage } from './task-link-page.js';
 
 function get(path: string, method = 'GET') {
   return handleTaskLinkPage(new Request(`https://orca.test${path}`, { method }), path);
 }
 
-describe('handleTaskLinkPage', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
+// vitest loads backend/.env, which may set the web app's address.
+beforeEach(() => {
+  vi.stubEnv('ORCA_APP_URL', '');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
+describe('handleTaskLinkPage', () => {
   it('offers the desktop app for a display ID', async () => {
     const res = get('/tasks/pillar-12');
     expect(res.status).toBe(200);
@@ -145,10 +149,6 @@ async function runPage({
 }
 
 describe('task link page script', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it('shows both buttons and the remember tick on a first visit, with no redirect', async () => {
     const { elements, location } = await runPage();
     expect(location.href).toBe('https://orca.test/tasks/PILLAR-12');
