@@ -7,10 +7,12 @@ import { followThemeColor } from './utils/theme-color.js';
 followThemeColor();
 
 // Chromium marks clicked text fields :focus-visible so they can accept typing.
-// Remember pointer input before the default focus action runs.
+// Keep the ring hidden until keyboard input actually moves focus.
+let pointerInput = false;
 document.addEventListener(
   'pointerdown',
   () => {
+    pointerInput = true;
     document.documentElement.setAttribute('data-pointer-focus', '');
   },
   { capture: true },
@@ -19,8 +21,16 @@ document.addEventListener(
   'keydown',
   (event) => {
     if (!event.altKey && !event.ctrlKey && !event.metaKey) {
-      document.documentElement.removeAttribute('data-pointer-focus');
+      pointerInput = false;
     }
+  },
+  { capture: true },
+);
+
+document.addEventListener(
+  'focusin',
+  () => {
+    document.documentElement.toggleAttribute('data-pointer-focus', pointerInput);
   },
   { capture: true },
 );

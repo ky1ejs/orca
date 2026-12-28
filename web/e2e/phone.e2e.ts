@@ -186,6 +186,10 @@ for (const theme of ['light', 'dark'] as const) {
     await title.click();
     await expect(title).toBeFocused();
     await expect(title).toHaveCSS('outline-style', 'none');
+    await page.keyboard.type('x');
+    await expect(title).toHaveValue('x');
+    await expect(title).toBeFocused();
+    await expect(title).toHaveCSS('outline-style', 'none');
     await testInfo.attach(`task-title-pointer-${theme}`, {
       body: await page.screenshot({ animations: 'disabled' }),
       contentType: 'image/png',
