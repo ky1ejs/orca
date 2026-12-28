@@ -6,13 +6,17 @@ const gallery = `${E2E_ORIGIN}/e2e/component-gallery/`;
 test('SectionHeading titles are semibold and counts stay regular', async ({ page }) => {
   await page.goto(gallery);
 
-  for (const title of ['Attachments', 'Related tasks']) {
-    const heading = page.getByRole('heading', { name: title, exact: false });
-    await expect(heading.locator('span').first()).toHaveCSS('font-weight', '600');
+  for (const theme of ['Dark', 'Light']) {
+    const panel = page.getByRole('region', { name: theme });
+    for (const [title, count] of [
+      ['Attachments', '2'],
+      ['Related tasks', '3'],
+    ]) {
+      const heading = panel.getByRole('heading', { name: `${title} ${count}`, exact: true });
+      await expect(heading.getByText(title, { exact: true })).toHaveCSS('font-weight', '600');
+      await expect(heading.getByText(count, { exact: true })).toHaveCSS('font-weight', '400');
+    }
   }
-  await expect(
-    page.getByRole('heading', { name: 'Attachments 2' }).locator('span').nth(1),
-  ).toHaveCSS('font-weight', '400');
 });
 
 for (const width of [1440, 375]) {
@@ -301,7 +305,7 @@ test('property fields and section headings support keyboard editing and remember
   await expect(dark.getByText('Two files attached to this review.')).toBeHidden();
   await expect(subtasks).toHaveAttribute('aria-expanded', 'true');
   await expect(dark.getByText('Draft, review, revise and merge.')).toBeVisible();
-  await expect(dark.getByRole('heading', { name: 'Related tasks' })).toBeVisible();
+  await expect(dark.getByRole('heading', { name: 'Related tasks 3', exact: true })).toBeVisible();
   await expect(dark.getByRole('button', { name: 'Related tasks' })).toHaveCount(0);
 });
 

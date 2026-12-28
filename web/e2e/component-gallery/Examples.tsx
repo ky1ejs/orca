@@ -119,7 +119,7 @@ export function Examples({ theme }: { theme: string }) {
         >
           <p className="mb-3 text-body text-fg-secondary">Draft, review, revise and merge.</p>
         </SectionHeading>
-        <SectionHeading title="Related tasks" count={0} />
+        <SectionHeading title="Related tasks" count={3} />
       </Row>
       <Row label="StateBand">
         <div className="grid gap-2">
