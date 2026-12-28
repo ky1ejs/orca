@@ -357,9 +357,20 @@ for (const olderBackend of [false, true]) {
       await expect(news.getByRole('alert')).toContainText('Couldn’t load more completions');
       return;
     }
+    state.completions.unshift({
+      ...source,
+      id: 'arrived-during-paging',
+      title: 'Completed during paging',
+      completedAt: answeredAt,
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(news.getByText('Completed during paging', { exact: true })).toBeVisible();
+    await expect(news.getByText('Backlog project 101', { exact: true })).toHaveCount(0);
+    expect(state.visits).toEqual([]);
+
     await more.click();
     await expect(news.getByText('Backlog project 101', { exact: true })).toBeVisible();
-    await expect(news.getByRole('listitem')).toHaveCount(101);
+    await expect(news.getByRole('listitem')).toHaveCount(102);
     await expect.poll(() => state.visits).toEqual(['paged-visit-proof']);
   });
 }

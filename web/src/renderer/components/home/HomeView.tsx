@@ -220,15 +220,11 @@ export function HomeView({
     const pagedRows = page.rows.filter((item) =>
       workspaces.some(({ id }) => id === item.workspaceId),
     );
-    if (page.nextCursor) {
-      displayedCompletions = pagedRows;
-    } else {
-      const seen = new Set(pagedRows.map(completionKey));
-      const other = scopedCompletions.filter((item) => !seen.has(completionKey(item)));
-      displayedCompletions = [...pagedRows, ...other].sort(
-        (a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt),
-      );
-    }
+    const seen = new Set(pagedRows.map(completionKey));
+    const other = scopedCompletions.filter((item) => !seen.has(completionKey(item)));
+    displayedCompletions = [...pagedRows, ...other].sort(
+      (a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt),
+    );
   }
 
   const needsYou = home?.needsYou.totalCount;
