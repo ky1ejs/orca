@@ -234,6 +234,57 @@ test('a decision answer stays above the tabs while the document scrolls', async 
   expect((await tabs.boundingBox())!.y).toBeCloseTo(nav.y, 0);
 });
 
+test('an answer rejected from the top of a long decision reveals the error', async ({ page }) => {
+  test.skip(
+    Boolean(process.env.ORCA_E2E_RECORD_BACKEND),
+    'Uses a long option and a rejected answer',
+  );
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  missingFixtures = await useFakeBackend(page, (operation, answer) => {
+    if (operation === 'Decision') {
+      const fixture = answer as { data: { decision: { options: Array<{ consequence: string }> } } };
+      fixture.data.decision.options[0].consequence = 'More information about this option. '.repeat(
+        150,
+      );
+    }
+    return answer;
+  });
+  await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    if (route.request().postDataJSON().operationName !== 'AnswerDecision') return route.fallback();
+    return route.fulfill({ json: { errors: [{ message: 'Workspace access has changed.' }] } });
+  });
+  await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
+  const answer = page.getByRole('button', { name: 'Answer and open next' });
+  const note = page.getByRole('textbox', { name: 'Add a note (optional)' });
+  await expect(answer).toBeEnabled();
+  await expect(note).not.toBeInViewport();
+  expect((await scrollState(page)).page).toBe(0);
+  await answer.tap();
+  const alert = page.getByRole('alert').filter({ hasText: 'Workspace access has changed.' });
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  const actionBox = (await answer.boundingBox())!;
+  const alertBox = (await alert.boundingBox())!;
+  expect(alertBox.y + alertBox.height).toBeLessThan(actionBox.y);
+  expect((await scrollState(page)).inner).toEqual([]);
+  await expect(answer).toBeEnabled();
+});
+
+test('expanded decision details give comment and linked controls 44px targets', async ({
+  page,
+}) => {
+  await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
+  const details = page.locator('details').filter({ hasText: 'Read the details' });
+  const summary = details.getByText('Read the details', { exact: true });
+  await expectTapHeight(summary);
+  await summary.tap();
+  await expectTapHeight(details.getByRole('textbox', { name: 'New comment' }));
+  await expectTapHeight(details.getByText('Attach files', { exact: true }));
+  await expectTapHeight(details.getByRole('button', { name: 'Comment', exact: true }));
+  await expectTapHeight(details.getByRole('button', { name: 'Cancel decision' }));
+  await expectTapHeight(details.getByRole('button', { name: /Save the cart between visits/ }));
+});
+
 test('a decision for another member has no fixed answer action', async ({ page }) => {
   test.skip(Boolean(process.env.ORCA_E2E_RECORD_BACKEND), 'Uses a different signed-in member');
   await page.unrouteAll({ behavior: 'ignoreErrors' });

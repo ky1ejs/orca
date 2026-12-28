@@ -136,7 +136,7 @@ export function AttachmentItem({
                 type="button"
                 aria-label={`Open ${name}`}
                 onClick={onOpen}
-                className="focus-ring grid h-9 w-14 shrink-0 place-items-center overflow-hidden rounded-md border border-edge-control bg-surface-raised"
+                className="focus-ring grid h-9 w-14 shrink-0 touch:min-h-11 place-items-center overflow-hidden rounded-md border border-edge-control bg-surface-raised"
               >
                 {url ? (
                   <img src={url} alt="" className="size-full object-cover object-top" />

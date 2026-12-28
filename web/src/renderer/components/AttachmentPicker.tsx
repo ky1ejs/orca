@@ -43,7 +43,7 @@ export function AttachmentPicker({
 }) {
   return (
     <div className="my-2 text-body-sm text-fg-muted">
-      <label className="inline-flex cursor-pointer rounded-md border border-edge-control px-2 py-1 hover:bg-surface-hover focus-within:ring-2">
+      <label className="inline-flex cursor-pointer items-center rounded-md touch:min-h-11 border border-edge-control px-2 py-1 hover:bg-surface-hover focus-within:ring-2">
         Attach files
         <input
           type="file"
@@ -61,7 +61,7 @@ export function AttachmentPicker({
         <button
           type="button"
           key={index}
-          className="ml-2 break-all hover:text-fg"
+          className="ml-2 break-all hover:text-fg touch:min-h-11"
           disabled={disabled}
           aria-label={`Remove ${file.name}`}
           onClick={() => picker.remove(index)}

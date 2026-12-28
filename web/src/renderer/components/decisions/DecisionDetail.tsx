@@ -224,15 +224,21 @@ export function DecisionDetailContent({
   const chosen = selectionInvalid ? null : (selection?.key ?? null);
   const selectOption = (key: string) => setSelection({ key, meaning: optionMeaning(key) });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; reveal: boolean } | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const optionGroup = useId();
 
-  const run = async (action: () => Promise<string | null>) => {
+  // The pinned answer button can submit while the inline feedback is offscreen.
+  useEffect(() => {
+    if (error?.reveal) errorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+  }, [error]);
+
+  const run = async (action: () => Promise<string | null>, reveal = false) => {
     setBusy(true);
     setError(null);
     const message = await action().catch(() => 'Submission failed. Try again.');
     setBusy(false);
-    setError(message);
+    setError(message ? { message, reveal } : null);
     return message;
   };
 
@@ -371,19 +377,21 @@ export function DecisionDetailContent({
           busy={busy}
           onSkip={onSkip}
           onAnswer={(answer, files) =>
-            run(async () =>
-              actions.onAnswer({
-                ...(!isAction &&
-                  chosen &&
-                  (chosen === NONE_OF_THESE
-                    ? { noneOfTheOptions: true }
-                    : { chosenOption: chosen })),
-                ...(answer && { answer }),
-                ifUpdatedAt: decision.updatedAt,
-                ...(files.length > 0 && {
-                  uploadIds: await uploadFiles('DECISION_ANSWER', decision.id, files),
+            run(
+              async () =>
+                actions.onAnswer({
+                  ...(!isAction &&
+                    chosen &&
+                    (chosen === NONE_OF_THESE
+                      ? { noneOfTheOptions: true }
+                      : { chosenOption: chosen })),
+                  ...(answer && { answer }),
+                  ifUpdatedAt: decision.updatedAt,
+                  ...(files.length > 0 && {
+                    uploadIds: await uploadFiles('DECISION_ANSWER', decision.id, files),
+                  }),
                 }),
-              }),
+              true,
             )
           }
           onCancel={() => run(actions.onCancel)}
@@ -399,8 +407,8 @@ export function DecisionDetailContent({
       )}
 
       {error && (
-        <p className="text-body text-error" role="alert">
-          {error}
+        <p ref={errorRef} className="text-body text-error" role="alert">
+          {error.message}
         </p>
       )}
 
