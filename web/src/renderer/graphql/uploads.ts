@@ -12,6 +12,7 @@ class AttachmentRequestError extends Error {
   constructor(
     message: string,
     readonly retryable: boolean,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -41,6 +42,7 @@ async function mutate<T, V>(document: TypedDocumentNode<T, V>, variables: NoInfe
     throw new AttachmentRequestError(
       error?.message ?? 'Attachment request failed.',
       !permanent && (response.ok || response.status >= 500 || response.status === 429),
+      error?.extensions?.code,
     );
   }
   return result.data;
@@ -96,7 +98,11 @@ export function createAttachmentUploader() {
       return result.finalizeAttachmentUpload.id;
     } catch (error) {
       // Expired staging can be sent again, while ambiguous failures must replay the claim.
-      if (error instanceof AttachmentRequestError && /expir/i.test(error.message)) {
+      if (
+        error instanceof AttachmentRequestError &&
+        error.code === 'BAD_USER_INPUT' &&
+        error.message === 'Uploads not found or expired'
+      ) {
         pending.delete(file);
         throw new AttachmentRequestError('The upload link expired.', true);
       }

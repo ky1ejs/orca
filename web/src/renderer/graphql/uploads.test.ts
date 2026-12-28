@@ -167,7 +167,12 @@ it('does not offer to retry or PUT a file when access is denied at preparation',
   expect(request).toHaveBeenCalledTimes(1);
 });
 
-it('requests a new upload only after the previous finalization ticket has expired', async () => {
+const finalizationErrors = [
+  ['Uploads not found or expired', 'The upload link expired.', true],
+  ['"expired.png" is not a valid PNG file', '"expired.png" is not a valid PNG file', false],
+] as const;
+
+it.each(finalizationErrors)('handles %s', async (message, reason, retryable) => {
   const finalized: string[] = [];
   let prepared = 0;
   const request = vi.fn(async (_url: string, options: RequestInit) => {
@@ -179,7 +184,7 @@ it('requests a new upload only after the previous finalization ticket has expire
           prepareAttachmentUpload: {
             uploadId: String(++prepared),
             uploadUrl: 'https://bucket.test',
-            requiredHeaders: { contentType: 'text/plain' },
+            requiredHeaders: { contentType: 'image/png' },
           },
         },
       });
@@ -187,17 +192,20 @@ it('requests a new upload only after the previous finalization ticket has expire
     finalized.push(variables.uploadId);
     if (finalized.length === 1) {
       return Response.json({
-        errors: [
-          { message: 'Uploads not found or expired', extensions: { code: 'BAD_USER_INPUT' } },
-        ],
+        errors: [{ message, extensions: { code: 'BAD_USER_INPUT' } }],
       });
     }
-    return Response.json({ data: { finalizeAttachmentUpload: { id: 'saved-log' } } });
+    return Response.json({ data: { finalizeAttachmentUpload: { id: 'saved-image' } } });
   });
   vi.stubGlobal('fetch', request);
   const upload = createAttachmentUploader();
-  const file = new File(['log'], 'session.log');
-  await expect(upload('TASK', 'task', file)).rejects.toMatchObject({ retryable: true });
-  await expect(upload('TASK', 'task', file)).resolves.toBe('saved-log');
-  expect(finalized).toEqual(['1', '2']);
+  const file = new File(['invalid bytes'], 'expired.png');
+  await expect(upload('TASK', 'task', file)).rejects.toMatchObject({
+    message: reason,
+    retryable,
+  });
+  if (retryable) {
+    await expect(upload('TASK', 'task', file)).resolves.toBe('saved-image');
+    expect(finalized).toEqual(['1', '2']);
+  }
 });
