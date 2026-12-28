@@ -171,10 +171,14 @@ it('returns to the saved labels and reports a failed save', async () => {
   await user.click(option);
   expect(option).toHaveAttribute('aria-checked', 'false');
   expect(onChange).toHaveBeenCalledWith([]);
-  fireEvent.keyDown(document.activeElement ?? trigger, { key: 'Escape' });
 
   await act(() => save.reject(new Error('Save failed')));
-  expect(trigger).toHaveAccessibleDescription('Bug');
+  expect(option).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByRole('menu')).toContainElement(screen.getByRole('alert'));
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not save labels');
+
+  fireEvent.keyDown(document.activeElement ?? trigger, { key: 'Escape' });
+  expect(trigger).toHaveAccessibleDescription('Bug Could not save labels. Try again.');
   expect(screen.getByRole('alert')).toHaveTextContent('Could not save labels');
 });
 

@@ -20,11 +20,14 @@ export function LabelPicker({ workspaceId, selectedLabels, onChange }: LabelPick
   const { data } = useLabels(workspaceId);
   const labels = data?.labels ?? [];
   const valueId = useId();
+  const errorId = useId();
+  const [open, setOpen] = useState(false);
   const pending = useRef<Label[] | null>(null);
   const [preview, setPreview] = useState<Label[] | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const currentLabels = preview ?? selectedLabels;
   const emptyPrompt = 'Add labels';
+  const saveError = 'Could not save labels. Try again.';
 
   const toggleLabel = async (label: Label) => {
     const previous = pending.current;
@@ -60,10 +63,10 @@ export function LabelPicker({ workspaceId, selectedLabels, onChange }: LabelPick
   };
 
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
       <DropdownMenu.Trigger
         aria-label="Labels"
-        aria-describedby={valueId}
+        aria-describedby={saveFailed && !open ? `${valueId} ${errorId}` : valueId}
         className="group inline-flex min-h-10 w-full min-w-0 items-center gap-1.5 rounded-md border border-edge-control bg-surface-raised px-2 text-left text-body-sm text-fg transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-info focus-visible:outline-offset-2 data-[state=open]:bg-surface-hover max-sm:min-h-11 touch:min-h-11"
         data-testid="label-picker-toggle"
       >
@@ -126,11 +129,14 @@ export function LabelPicker({ workspaceId, selectedLabels, onChange }: LabelPick
               </DropdownMenu.CheckboxItem>
             );
           })}
+          <div role="alert">
+            {saveFailed && <p className="px-3 py-2 text-body-sm text-error">{saveError}</p>}
+          </div>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
-      {saveFailed && (
-        <p role="alert" className="mt-1 text-body-sm text-error">
-          Could not save labels. Try again.
+      {saveFailed && !open && (
+        <p id={errorId} role="alert" className="mt-1 text-body-sm text-error">
+          {saveError}
         </p>
       )}
     </DropdownMenu.Root>
