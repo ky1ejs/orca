@@ -1161,6 +1161,7 @@
       "task": {
         "id": "cmxlmfqu500107dx1d29z7ue7",
         "__typename": "Task",
+        "pullRequests": [],
         "activity": {
           "pageInfo": {
             "hasNextPage": false,
@@ -1268,6 +1269,7 @@
       "task": {
         "id": "cmxlmfqvc001c7dx1y8y3qp74",
         "__typename": "Task",
+        "pullRequests": [],
         "activity": {
           "pageInfo": {
             "hasNextPage": false,
@@ -1327,6 +1329,7 @@
       "task": {
         "id": "cmxlmfqx3001s7dx14t4chtw8",
         "__typename": "Task",
+        "pullRequests": [],
         "activity": {
           "pageInfo": {
             "hasNextPage": false,
@@ -1362,6 +1365,7 @@
       "task": {
         "id": "cmxlmfqxz00207dx1uple6d9w",
         "__typename": "Task",
+        "pullRequests": [],
         "activity": {
           "pageInfo": {
             "hasNextPage": false,

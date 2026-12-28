@@ -32,7 +32,6 @@ import { TaskRelationshipList } from './TaskRelationshipList.js';
 import { TaskSubTaskList } from './TaskSubTaskList.js';
 import { TaskParentLink } from './TaskParentLink.js';
 import { TaskActivityFeed } from '../activity/TaskActivityFeed.js';
-import { CommentsSection } from '../comments/CommentsSection.js';
 import { TaskDetailHeader } from './TaskDetailHeader.js';
 import { TaskDetailDescription } from './TaskDetailDescription.js';
 import { TaskDetailSidebar } from './TaskDetailSidebar.js';
@@ -271,8 +270,7 @@ export function TaskDetail({ taskId, sessions, refreshSessions }: TaskDetailProp
   const activity = (
     <section className="space-y-6" aria-labelledby="task-activity-heading">
       <SectionHeading id="task-activity-heading" title="Activity" />
-      <CommentsSection subject={{ kind: 'task', id: taskId }} />
-      <TaskActivityFeed taskId={taskId} />
+      <TaskActivityFeed key={taskId} taskId={taskId} />
     </section>
   );
   const project = task.project;
