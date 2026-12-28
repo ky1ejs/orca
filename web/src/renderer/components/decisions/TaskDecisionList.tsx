@@ -4,7 +4,7 @@ import { iconSize } from '../../tokens/icon-size.js';
 import { DecisionStatus, type TaskQuery } from '../../graphql/__generated__/generated.js';
 import { stillBlocks } from '../../graphql/decision-cache.js';
 import { useNavigation } from '../../navigation/context.js';
-import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 import { DecisionStatusBadge } from './DecisionStatusBadge.js';
 
 type TaskBlockingDecision = NonNullable<TaskQuery['task']>['blockingDecisions'][number];
@@ -44,7 +44,7 @@ export function BlockingDecisionList({
 
   return (
     <section aria-labelledby={`${target}-decisions-heading`} data-testid={`${target}-decisions`}>
-      <TaskSectionHeading id={`${target}-decisions-heading`} title="Decisions" count={open} />
+      <SectionHeading id={`${target}-decisions-heading`} title="Decisions" count={open} />
       <div className="space-y-1.5">
         {decisions.map((decision) => (
           <button

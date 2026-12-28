@@ -8,7 +8,9 @@
  * Adapts to light/dark mode via OS preference by default.
  * Users can override via Settings > Appearance.
  *
- * Shared controls: Button, IconButton, Menu and Field in components/ui.
+ * Shared controls in components/ui: Button, IconButton, Menu, Field,
+ * PropertyRow, SectionHeading, StateBand, StageBar, OptionCard,
+ * ConfirmInPlace, FileTile, FileRow, DropSlot and Dialog.
  * Development gallery: /e2e/component-gallery/ (vite.e2e.config.ts).
  *
  * Usage:
@@ -414,12 +416,9 @@
   --color-warning-strong: #78350f;
 
   /* Info — Informational, in progress */
-  --color-info-muted: var(--info-muted);
   --color-info-strong: #1e3a5f;
 
   /* Permission — Awaiting permission (orange) */
-  --color-permission: var(--permission-text);
-  --color-permission-muted: var(--permission-muted);
   --color-permission-dot: var(--permission-dot);
 
   /* Merged — PR merged state (purple) */
@@ -498,6 +497,9 @@
   --color-on-accent: var(--on-accent);
   --color-error: var(--error-text);
   --color-info: var(--info-text);
+  --color-info-muted: var(--info-muted);
+  --color-permission: var(--permission-text);
+  --color-permission-muted: var(--permission-muted);
 
   --color-surface: var(--surface);
   --color-surface-raised: var(--surface-raised);

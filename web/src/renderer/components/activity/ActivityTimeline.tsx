@@ -9,7 +9,7 @@ import { Skeleton } from '../layout/Skeleton.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { STATUS_LABELS, PRIORITY_LABELS } from '../../utils/task-status.js';
 import { linkifyTaskIds } from '../../utils/linkifyTaskIds.js';
-import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 
 type ActivityEdge = ActivityConnectionFragment['edges'][number];
 type ActivityNode = ActivityEdge['node'];
@@ -134,7 +134,7 @@ export function ActivityTimeline({
   if (!loading && edges.length === 0) {
     return (
       <section>
-        <TaskSectionHeading title="Activity" />
+        <SectionHeading title="Activity" />
         <p className="text-fg-faint text-body-sm italic">No activity recorded yet</p>
       </section>
     );
@@ -142,7 +142,7 @@ export function ActivityTimeline({
 
   return (
     <section>
-      <TaskSectionHeading title="Activity" />
+      <SectionHeading title="Activity" />
       {loading && edges.length === 0 ? (
         <div className="space-y-3">
           <Skeleton className="h-4 w-64" />

@@ -14,7 +14,7 @@ import {
 import { graphQLErrorMessage } from '../../utils/graphql-error.js';
 import { formatRelativeTime } from '../../utils/formatRelativeTime.js';
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer.js';
-import { TaskSectionHeading } from '../tasks/TaskSectionHeading.js';
+import { SectionHeading } from '../ui/SectionHeading.js';
 
 /** Comments on a task, project or decision, with a box to add one. */
 export function CommentsSection({ subject }: { subject: CommentSubject }) {
@@ -78,7 +78,7 @@ export function CommentsSectionContent({
 
   return (
     <section data-testid="comments">
-      <TaskSectionHeading title="Comments" count={comments.length} />
+      <SectionHeading title="Comments" count={comments.length} />
       {loadError && (
         <p className="text-error text-body-sm mb-3" role="alert">
           Couldn't load comments: {loadError}
