@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, memo } from 'react';
+import { useState, useRef, useLayoutEffect, memo } from 'react';
 import { Pencil } from 'lucide-react';
 import type { CombinedError } from 'urql';
 import type { UpdateTaskInput } from '../../graphql/__generated__/generated.js';
@@ -34,7 +34,7 @@ export const TaskDetailHeader = memo(function TaskDetailHeader({
   const pendingRef = useRef(false);
   const restoreFocus = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (editing) {
       inputRef.current?.select();
     } else if (restoreFocus.current) {
