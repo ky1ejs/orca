@@ -50,6 +50,8 @@ The `electron` package downloads Electron's binary the first time its command ru
 
 After backend `schema.graphql` changes, run `bun run codegen` in web too.
 
+Use `components/ui` before writing a control, and add missing shared controls there.
+
 ## Source Structure
 
 ```
