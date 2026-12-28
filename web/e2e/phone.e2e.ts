@@ -1,6 +1,6 @@
 import type { CDPSession, Page } from '@playwright/test';
 import { expect, test } from './fixtures.js';
-import { PHONE_ORIGIN } from './origin.js';
+import { PHONE_BACKEND_ORIGIN, PHONE_ORIGIN } from './origin.js';
 import { saveRecording, useFakeBackend } from './phone/fake-backend.js';
 
 /**
@@ -462,24 +462,79 @@ test('settings opened from their address show the workspace', async ({ page }) =
   await expect(page.locator('main input').first()).toHaveValue('Acme');
 });
 
-test('project attachment selection fits a phone and can be cancelled', async ({
+test('drops an attachment on the project page and shows progress on a phone', async ({
   page,
 }, testInfo) => {
   await openCheckout(page);
-  const picker = page.getByRole('main').getByLabel('Attach files').first();
-  await picker.setInputFiles({
-    name: 'checkout-design.png',
-    mimeType: 'image/png',
-    buffer: await page.screenshot(),
+  const image = await page.screenshot();
+  const staged = `${PHONE_BACKEND_ORIGIN}/test-upload`;
+  const requests: string[] = [];
+  let finishPut!: () => void;
+  const pendingPut = new Promise<void>((resolve) => {
+    finishPut = resolve;
   });
-  const upload = page.getByRole('button', { name: 'Upload to project' });
-  await expect(upload).toBeVisible();
-  await upload.scrollIntoViewIfNeeded();
-  await expectNoSidewaysScroll(page);
-  await testInfo.attach('Project attachment selection', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
+  const headers = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'authorization, content-type',
+    'Access-Control-Allow-Methods': 'POST, PUT, OPTIONS',
+  };
+  await page.route(`${PHONE_BACKEND_ORIGIN}/graphql`, (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON();
+    if (body.query?.includes('prepareAttachmentUpload')) {
+      requests.push(body.variables.targetType);
+      return route.fulfill({
+        headers,
+        json: {
+          data: {
+            prepareAttachmentUpload: {
+              uploadId: 'test-upload',
+              uploadUrl: staged,
+              requiredHeaders: { contentType: 'image/png' },
+            },
+          },
+        },
+      });
+    }
+    if (body.query?.includes('finalizeAttachmentUpload')) {
+      requests.push(body.variables.uploadId);
+      return route.fulfill({
+        headers,
+        json: { data: { finalizeAttachmentUpload: { id: 'test-image' } } },
+      });
+    }
+    return route.fallback();
   });
-  await page.getByRole('button', { name: 'Remove checkout-design.png' }).click();
-  await expect(upload).toHaveCount(0);
+  await page.route(staged, async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    await pendingPut;
+    await route.fulfill({ status: 200, headers });
+  });
+  await page.route(`${PHONE_BACKEND_ORIGIN}/attachments/test-image`, (route) =>
+    route.fulfill({ headers, contentType: 'image/png', body: image }),
+  );
+  try {
+    const transfer = await page.evaluateHandle((base64) => {
+      const data = new DataTransfer();
+      const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+      data.items.add(new File([bytes], 'checkout-design.png', { type: 'image/png' }));
+      return data;
+    }, image.toString('base64'));
+    const project = page.getByRole('heading', { name: 'Checkout', exact: true });
+    await project.dispatchEvent('dragenter', { dataTransfer: transfer });
+    await expect(page.getByText('Drop to attach 1 file')).toBeVisible();
+    await project.dispatchEvent('drop', { dataTransfer: transfer });
+    const progress = page.getByRole('progressbar', { name: 'Uploading checkout-design.png' });
+    await expect(progress).toBeVisible();
+    await progress.scrollIntoViewIfNeeded();
+    await expectNoSidewaysScroll(page);
+    await testInfo.attach('Project attachment upload', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+  } finally {
+    finishPut();
+  }
+  await expect(page.getByRole('img', { name: 'checkout-design.png' })).toBeVisible();
+  expect(requests).toEqual(['PROJECT', 'test-upload']);
 });
