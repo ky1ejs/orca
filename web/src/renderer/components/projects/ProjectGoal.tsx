@@ -60,7 +60,8 @@ function stage(task: Task, details: TaskDetails | undefined, pr: PullRequest | u
   if (pr?.status === PullRequestStatus.Merged || loopStage === 'merged') return 2;
   if (
     task.status === TaskStatus.InReview ||
-    loopStage === 'review' ||
+    loopStage === 'in review' ||
+    loopStage === 'actioning review' ||
     (pr?.status === PullRequestStatus.Open && !pr.draft)
   )
     return 1;
@@ -116,9 +117,11 @@ function ProjectBlocker({ decision }: { decision: ProjectGoalDecisionFragment })
       >
         {decision.recommendationReason ||
           decision.background ||
-          (decision.title
+          (decision.title && decision.title !== decision.question
             ? decision.question
-            : `${affected.size} ${affected.size === 1 ? 'task waits' : 'tasks wait'} for your answer`)}
+            : affected.size > 0
+              ? `${affected.size} ${affected.size === 1 ? 'task waits' : 'tasks wait'} for your answer`
+              : 'The project waits for your answer')}
       </StateBand>
       {error && (
         <p role="alert" className="mt-2 text-body text-error">

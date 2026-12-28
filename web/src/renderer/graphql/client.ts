@@ -219,6 +219,7 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
           MetadataEntry: () => null,
           // Outcome checks live inside their project.
           ProjectCheck: () => null,
+          AuditEventChange: () => null,
           // Both tasks of a link list it under one id, each with the other
           // task as `relatedTask`. Kept by id, a change to one task would
           // make the other list itself, so each task keeps its own copy.
@@ -387,6 +388,11 @@ export async function createGraphQLClient(): Promise<GraphQLClientHandle> {
                 // only a graph whose links no longer match is fetched again.
                 invalidateGraphsForLinks(cache, task);
                 invalidateComments(cache, { __typename: 'Task', id: task.id });
+                const goalHistory = { first: 100 };
+                const taskKey = { __typename: 'Task', id: task.id };
+                if (cache.resolve(taskKey, 'activity', goalHistory)) {
+                  cache.invalidate(taskKey, 'activity', goalHistory);
+                }
 
                 // graphcache auto-normalization already updated this task entity
                 // with the subscription data. Do NOT invalidate the entity — that

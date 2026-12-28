@@ -13,7 +13,7 @@ async function fakeGoal(page: Page) {
     ['Build in review', 'IN_REVIEW'],
     ['Merged build', 'IN_REVIEW'],
     ['Notify the pilot team', 'TODO'],
-    ['Check the rollout', 'TODO'],
+    ['Goal task from the earlier run', 'TODO'],
     ...Array.from({ length: 7 }, (_, index) => [`Finished step ${index + 1}`, 'DONE']),
   ].map(([title, status], index) => ({
     __typename: 'Task',
@@ -157,6 +157,12 @@ for (const width of [1440, 375]) {
         'https://github.com/example/checkout/pull/91',
       );
       await expect(main.getByText('ACME-103 · Waiting for ACME-101')).toBeVisible();
+      await expect(
+        main.getByRole('button', { name: 'Goal task from the earlier run' }),
+      ).toBeVisible();
+      await expect(main.getByRole('heading', { name: 'Attachments' })).toBeVisible();
+      await expect(main.getByRole('heading', { name: 'Comments' })).toBeVisible();
+      await expect(main.getByRole('heading', { name: 'Activity' })).toBeVisible();
       const done = main.getByRole('region', { name: 'Done', exact: true });
       await expect(done.getByRole('listitem')).toHaveCount(5);
       await expect(done.getByRole('listitem').first()).toContainText('Finished step 7');
