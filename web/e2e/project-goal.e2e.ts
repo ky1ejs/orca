@@ -27,7 +27,8 @@ async function fakeGoal(page: Page) {
     pullRequestCount: index === 1 || index === 2 ? 1 : 0,
     labels: [],
     createdAt: fixtureDate,
-    updatedAt: fixtureDate,
+    // Edits made after completion must not determine the Done order.
+    updatedAt: index === 5 ? '2026-12-27T12:00:00.000Z' : fixtureDate,
   }));
   const missing = await useFakeBackend(page, (operation, result) => {
     if (operation === 'Me') {
@@ -86,25 +87,7 @@ async function fakeGoal(page: Page) {
               id: task.id,
               __typename: 'Task',
               metadata: [],
-              activity: {
-                __typename: 'AuditEventConnection',
-                edges:
-                  index >= 5
-                    ? [
-                        {
-                          __typename: 'AuditEventEdge',
-                          node: {
-                            __typename: 'AuditEvent',
-                            id: `goal-finish-${index}`,
-                            createdAt: `2026-12-${index + 10}T12:00:00.000Z`,
-                            changes: [
-                              { __typename: 'AuditEventChange', field: 'status', newValue: 'DONE' },
-                            ],
-                          },
-                        },
-                      ]
-                    : [],
-              },
+              finishedAt: index >= 5 ? `2026-12-${index + 10}T12:00:00.000Z` : null,
               blockingDecisions: index === 1 ? [blocker] : [],
               relationships:
                 index === 3

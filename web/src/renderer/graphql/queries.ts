@@ -949,18 +949,7 @@ export const ProjectGoalQueryDocument = /* GraphQL */ `
       }
       tasks {
         id
-        activity(first: 100) {
-          edges {
-            node {
-              id
-              createdAt
-              changes {
-                field
-                newValue
-              }
-            }
-          }
-        }
+        finishedAt
         metadata {
           key
           value

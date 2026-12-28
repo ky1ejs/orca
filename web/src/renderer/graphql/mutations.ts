@@ -154,6 +154,7 @@ export const UpdateTaskDocument = /* GraphQL */ `
       title
       description
       status
+      finishedAt
       isBlocked
       priority
       projectId

@@ -354,6 +354,8 @@ type Task {
   title: String!
   description: String
   status: TaskStatus!
+  "When the task entered its current finished status (done or cancelled). Null while active."
+  finishedAt: DateTime
   priority: TaskPriority!
   projectId: ID
   project: Project

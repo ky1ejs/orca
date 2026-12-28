@@ -162,14 +162,8 @@ export function ProjectGoal({
   const upcoming = project.tasks.filter(
     (task) => !inFlight(task) && !isTerminalStatus(task.status),
   );
-  const finishedAt = (task: Task) => {
-    const transition = taskDetails
-      .get(task.id)
-      ?.activity?.edges.find(({ node }) =>
-        node.changes.some(({ field, newValue }) => field === 'status' && newValue === task.status),
-      );
-    return Date.parse(transition?.node.createdAt ?? task.updatedAt);
-  };
+  const finishedAt = (task: Task) =>
+    Date.parse(taskDetails.get(task.id)?.finishedAt ?? task.updatedAt);
   const done = project.tasks
     .filter((task) => isTerminalStatus(task.status))
     .sort((a, b) => finishedAt(b) - finishedAt(a) || a.id.localeCompare(b.id));

@@ -100,4 +100,51 @@ describe('Project goal GraphQL against Postgres', () => {
       doneWhen: checks,
     });
   });
+
+  it('keeps a task’s finish time through unrelated edits, clears it on reopen and exposes it through the project', async () => {
+    const project = await prisma.project.create({ data: { name: 'Goal tasks', workspaceId } });
+    const task = await prisma.task.create({
+      data: {
+        title: 'Do the work',
+        status: 'IN_REVIEW',
+        workspaceId,
+        projectId: project.id,
+        sequenceNumber: 1,
+        displayId: `${slug}-1`,
+      },
+    });
+    expect(task.finishedAt).toBeNull();
+    const finish = await query(
+      `mutation($id: ID!) {
+        updateTask(id: $id, input: { status: DONE }) { id status finishedAt }
+      }`,
+      { id: task.id },
+    );
+    const complete = await prisma.task.findUniqueOrThrow({ where: { id: task.id } });
+    expect(complete.finishedAt).toBeInstanceOf(Date);
+    expect(finish.data?.updateTask).toEqual({
+      id: task.id,
+      status: 'DONE',
+      finishedAt: complete.finishedAt?.toISOString(),
+    });
+    const edit = await prisma.task.update({
+      where: { id: task.id },
+      data: { title: 'Did the work', status: 'DONE' },
+    });
+    expect(edit.finishedAt).toEqual(complete.finishedAt);
+    const read = await query(
+      'query($id: ID!) { project(id: $id) { tasks { id status finishedAt } } }',
+      { id: project.id },
+    );
+    expect(read.data?.project).toEqual({
+      tasks: [{ id: task.id, status: 'DONE', finishedAt: complete.finishedAt?.toISOString() }],
+    });
+    const reopened = await prisma.task.update({ where: { id: task.id }, data: { status: 'TODO' } });
+    expect(reopened.finishedAt).toBeNull();
+    const cancelled = await prisma.task.update({
+      where: { id: task.id },
+      data: { status: 'CANCELLED' },
+    });
+    expect(cancelled.finishedAt?.getTime()).toBeGreaterThanOrEqual(complete.finishedAt!.getTime());
+  });
 });

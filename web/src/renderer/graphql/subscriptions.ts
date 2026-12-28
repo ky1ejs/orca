@@ -77,6 +77,7 @@ export const TaskChangedDocument = /* GraphQL */ `
       title
       description
       status
+      finishedAt
       isBlocked
       priority
       projectId
