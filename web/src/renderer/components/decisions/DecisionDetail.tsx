@@ -226,6 +226,7 @@ export function DecisionDetailContent({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; reveal: boolean } | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const answerStart = useRef<HTMLElement>(null);
   const optionGroup = useId();
 
   // The pinned answer button can submit while the inline feedback is offscreen.
@@ -275,7 +276,29 @@ export function DecisionDetailContent({
         {decision.title !== decision.question && (
           <p className="text-body text-fg-secondary">{decision.question}</p>
         )}
+        <p className="text-body-sm text-fg-muted">
+          {decision.displayId} · Asked by <DecisionAsker asker={decision.askedBy} /> · Decider:{' '}
+          {isDecider ? `${decision.decider.name} (you)` : decision.decider.name}
+        </p>
+        {isOpen && isDecider && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              answerStart.current?.focus({ preventScroll: true });
+              answerStart.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
+            }}
+          >
+            Go to your answer
+          </Button>
+        )}
       </header>
+
+      {decision.background && (
+        <section aria-label={isAction ? 'Steps' : 'Background'} className="space-y-3">
+          <SectionHeading title={isAction ? 'Steps' : 'Background'} />
+          <MarkdownRenderer content={decision.background} />
+        </section>
+      )}
 
       {decision.earlierAnswers.length > 0 && (
         <section
@@ -301,126 +324,113 @@ export function DecisionDetailContent({
         </section>
       )}
 
-      {isAction && decision.background && (
-        <section aria-label="Steps">
-          <SectionHeading title="Steps" />
-          <MarkdownRenderer content={decision.background} />
-        </section>
-      )}
-
-      {!isAction && decision.options.length > 0 && (
-        <section>
-          <SectionHeading title={canChoose ? 'Your answer' : 'Options'} />
-          {canChoose ? (
-            <div role="radiogroup" aria-label="Your answer options" className="space-y-2">
-              {decision.options.map((option) => (
+      <section ref={answerStart} tabIndex={-1} aria-label="Answer controls" className="space-y-5">
+        {!isAction && decision.options.length > 0 && (
+          <section>
+            <SectionHeading title={canChoose ? 'Your answer' : 'Options'} />
+            {canChoose ? (
+              <div role="radiogroup" aria-label="Your answer options" className="space-y-2">
+                {decision.options.map((option) => (
+                  <OptionCard
+                    key={option.key}
+                    name={optionGroup}
+                    value={option.key}
+                    title={option.title}
+                    detail={option.consequence ?? undefined}
+                    recommended={option.key === recommended}
+                    recommendationReason={decision.recommendationReason ?? ''}
+                    checked={chosen === option.key}
+                    disabled={busy}
+                    onChange={selectOption}
+                  />
+                ))}
                 <OptionCard
-                  key={option.key}
                   name={optionGroup}
-                  value={option.key}
-                  title={option.title}
-                  detail={option.consequence ?? undefined}
-                  recommended={option.key === recommended}
-                  recommendationReason={decision.recommendationReason ?? ''}
-                  checked={chosen === option.key}
+                  value={NONE_OF_THESE}
+                  title="None of these"
+                  detail="Say what you want instead."
+                  checked={chosen === NONE_OF_THESE}
                   disabled={busy}
                   onChange={selectOption}
                 />
-              ))}
-              <OptionCard
-                name={optionGroup}
-                value={NONE_OF_THESE}
-                title="None of these"
-                detail="Say what you want instead."
-                checked={chosen === NONE_OF_THESE}
-                disabled={busy}
-                onChange={selectOption}
-              />
-            </div>
-          ) : (
-            <ul className="space-y-2">
-              {decision.options.map((option) => (
-                <li
-                  key={option.key}
-                  className="rounded-lg border border-edge bg-surface-raised p-3"
-                >
-                  <p className="text-label-md">
-                    {option.title}
-                    {decision.status === DecisionStatus.Answered &&
-                      option.key === decision.chosenOption && (
-                        <span className="ml-2 text-success">Chosen</span>
-                      )}
-                  </p>
-                  {option.consequence && (
-                    <p className="text-body text-fg-secondary">{option.consequence}</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+              </div>
+            ) : (
+              <ul className="space-y-2">
+                {decision.options.map((option) => (
+                  <li
+                    key={option.key}
+                    className="rounded-lg border border-edge bg-surface-raised p-3"
+                  >
+                    <p className="text-label-md">
+                      {option.title}
+                      {decision.status === DecisionStatus.Answered &&
+                        option.key === decision.chosenOption && (
+                          <span className="ml-2 text-success">Chosen</span>
+                        )}
+                    </p>
+                    {option.consequence && (
+                      <p className="text-body text-fg-secondary">{option.consequence}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
-      {canChoose && selectionInvalid && (
-        <p role="status" className="text-body text-fg-secondary">
-          The options changed. Choose an option again before answering.
-        </p>
-      )}
+        {canChoose && selectionInvalid && (
+          <p role="status" className="text-body text-fg-secondary">
+            The options changed. Choose an option again before answering.
+          </p>
+        )}
 
-      {isOpen ? (
-        <OpenDecisionActions
-          key={isAction ? 'action' : decision.options.length ? 'choice' : 'text'}
-          decision={decision}
-          isDecider={isDecider}
-          isAction={isAction}
-          chosen={chosen}
-          busy={busy}
-          onSkip={onSkip}
-          onAnswer={(answer, files) =>
-            run(
-              async () =>
-                actions.onAnswer({
-                  ...(!isAction &&
-                    chosen &&
-                    (chosen === NONE_OF_THESE
-                      ? { noneOfTheOptions: true }
-                      : { chosenOption: chosen })),
-                  ...(answer && { answer }),
-                  ifUpdatedAt: decision.updatedAt,
-                  ...(files.length > 0 && {
-                    uploadIds: await uploadFiles('DECISION_ANSWER', decision.id, files),
+        {isOpen ? (
+          <OpenDecisionActions
+            key={isAction ? 'action' : decision.options.length ? 'choice' : 'text'}
+            decision={decision}
+            isDecider={isDecider}
+            isAction={isAction}
+            chosen={chosen}
+            busy={busy}
+            onSkip={onSkip}
+            onAnswer={(answer, files) =>
+              run(
+                async () =>
+                  actions.onAnswer({
+                    ...(!isAction &&
+                      chosen &&
+                      (chosen === NONE_OF_THESE
+                        ? { noneOfTheOptions: true }
+                        : { chosenOption: chosen })),
+                    ...(answer && { answer }),
+                    ifUpdatedAt: decision.updatedAt,
+                    ...(files.length > 0 && {
+                      uploadIds: await uploadFiles('DECISION_ANSWER', decision.id, files),
+                    }),
                   }),
-                }),
-              true,
-            )
-          }
-          onCancel={() => run(actions.onCancel)}
-        />
-      ) : (
-        <ClosedDecision
-          decision={decision}
-          isAsker={isAsker}
-          busy={busy}
-          onReopen={() => run(actions.onReopen)}
-          onAcknowledge={() => run(actions.onAcknowledge)}
-        />
-      )}
+                true,
+              )
+            }
+            onCancel={() => run(actions.onCancel)}
+          />
+        ) : (
+          <ClosedDecision
+            decision={decision}
+            isAsker={isAsker}
+            busy={busy}
+            onReopen={() => run(actions.onReopen)}
+            onAcknowledge={() => run(actions.onAcknowledge)}
+          />
+        )}
 
-      {error && (
-        <p ref={errorRef} className="text-body text-error" role="alert">
-          {error.message}
-        </p>
-      )}
+        {error && (
+          <p ref={errorRef} className="text-body text-error" role="alert">
+            {error.message}
+          </p>
+        )}
+      </section>
 
-      <details className="space-y-4 border-t border-edge pt-3">
-        <summary className="cursor-pointer py-2 text-label-md touch:min-h-11">
-          Read the details
-        </summary>
-        <p className="text-body-sm text-fg-muted">
-          {decision.displayId} · Asked by <DecisionAsker asker={decision.askedBy} /> · Decider:{' '}
-          {isDecider ? `${decision.decider.name} (you)` : decision.decider.name}
-        </p>
-        {!isAction && decision.background && <MarkdownRenderer content={decision.background} />}
+      <div className="space-y-4 border-t border-edge pt-4" data-testid="decision-support">
         {decision.blockedTasks.length > 0 && (
           <section>
             <SectionHeading title="Linked tasks" count={decision.blockedTasks.length} />
@@ -437,7 +447,7 @@ export function DecisionDetailContent({
             Cancel decision
           </Button>
         )}
-      </details>
+      </div>
     </article>
   );
 }

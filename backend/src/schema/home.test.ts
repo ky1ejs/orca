@@ -242,7 +242,13 @@ describe('Home GraphQL against Postgres', () => {
 
     const full = await query(`{
       home(limit: 1, includeFullDecisionQueue: true) {
-        needsYou { totalCount items { blockedTaskCount decision { id } } }
+        needsYou {
+          totalCount
+          items {
+            blockedTaskCount
+            decision { id createdAt workspace { id name } askedBy { name type } }
+          }
+        }
         decisions { items { decision { id } } }
         actions { items { decision { id } } }
       }
@@ -252,11 +258,19 @@ describe('Home GraphQL against Postgres', () => {
       needsYou: {
         totalCount: 4,
         items: [
-          { decision: { id: top.id }, blockedTaskCount: 2 },
-          { decision: { id: older.id }, blockedTaskCount: 1 },
-          { decision: { id: newer.id }, blockedTaskCount: 1 },
-          { decision: { id: across.id }, blockedTaskCount: 0 },
-        ],
+          { item: top, workspace: 'member', date: cutoff, blockedTaskCount: 2 },
+          { item: older, workspace: 'member', date: cutoff, blockedTaskCount: 1 },
+          { item: newer, workspace: 'member', date: recent, blockedTaskCount: 1 },
+          { item: across, workspace: 'second', date: cutoff, blockedTaskCount: 0 },
+        ].map(({ item, workspace, date, blockedTaskCount }) => ({
+          decision: {
+            id: item.id,
+            createdAt: date.toISOString(),
+            workspace: { id: workspaces[workspace], name: workspace },
+            askedBy: { name: 'home', type: 'PERSON' },
+          },
+          blockedTaskCount,
+        })),
       },
       decisions: { items: [{ decision: { id: top.id } }] },
       actions: { items: [{ decision: { id: older.id } }] },

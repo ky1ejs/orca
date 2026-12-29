@@ -193,6 +193,7 @@ export function AppShell({ onLogout }: AppShellProps) {
   const { loading: workspaceLoading, workspaces } = useWorkspace();
   const { projects, fetching: projectsFetching } = useWorkspaceData();
   const { data: meData } = useMe();
+  const splitDecisionView = current.view === 'decision' || current.view === 'decisions';
   const taskId = current.view === 'task' ? current.id : undefined;
   const showTerminal = !!taskId && platform.kind === 'electron';
   const { sessions, refresh } = useTerminalSessions(taskId);
@@ -490,11 +491,12 @@ export function AppShell({ onLogout }: AppShellProps) {
   }
 
   return (
-    // The page itself scrolls, not a box inside it, so a phone's browser bars
-    // collapse as it scrolls and no inner scroller can catch a swipe. The
-    // header, the desktop sidebar and the desktop app's terminal stay put by
-    // being sticky.
-    <div className="flex min-h-dvh bg-surface text-fg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    // Phone content scrolls with the document so the browser bars can collapse.
+    // On wide decision routes the shell instead gives the two panes the space
+    // left below the header and any desktop update banner.
+    <div
+      className={`flex min-h-dvh bg-surface text-fg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${splitDecisionView ? 'md:h-dvh' : ''}`}
+    >
       {desktopDrawer && drawerOpen && (
         <div
           className="fixed inset-0 bg-surface-overlay z-modal-backdrop animate-fade-in"
@@ -546,7 +548,7 @@ export function AppShell({ onLogout }: AppShellProps) {
             className={
               phone
                 ? 'phone-main flex-1 overflow-x-clip'
-                : 'flex-1 overflow-x-clip pb-[env(safe-area-inset-bottom)]'
+                : `flex-1 overflow-x-clip pb-[env(safe-area-inset-bottom)] ${splitDecisionView ? 'md:min-h-0' : ''}`
             }
           >
             <MainContent

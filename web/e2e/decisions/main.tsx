@@ -25,7 +25,7 @@ const orca = { __typename: 'Workspace' as const, id: 'ws-1', name: 'Orca', slug:
 const pillar = { __typename: 'Workspace' as const, id: 'ws-2', name: 'Pillar', slug: 'pillar' };
 
 const blockedProject = { __typename: 'Project' as const, id: 'p1', name: 'Mail client' };
-let syncEngine = testDecision();
+let syncEngine = testDecision({ updatedAt: ago(0.1) });
 const pillarBeta = testDecision({
   kind: DecisionKind.Check,
   background: '1. Install the beta.\n2. Verify that it opens.',
@@ -42,7 +42,7 @@ const pillarBeta = testDecision({
   options: [],
   recommendedOption: null,
   blockedTasks: [],
-  createdAt: ago(26),
+  createdAt: ago(1),
 });
 const noRecommendation = testDecision({
   id: 'd5',
@@ -50,6 +50,7 @@ const noRecommendation = testDecision({
   title: 'What should we call the tracker?',
   recommendedOption: null,
   recommendationReason: null,
+  createdAt: ago(0.5),
 });
 const rename = testDecision({
   id: 'd3',
@@ -77,6 +78,26 @@ const answered = testDecision({
 
 const mine = new Map([syncEngine, pillarBeta, noRecommendation].map((d) => [d.id, d]));
 const params = new URLSearchParams(location.search);
+if (params.has('longQueue')) {
+  syncEngine = {
+    ...syncEngine,
+    background: `${syncEngine.background}\n\n${'Supporting context for the offline queue.\n\n'.repeat(35)}`,
+  };
+  mine.set(syncEngine.id, syncEngine);
+  for (let i = 1; i <= 24; i++) {
+    const filler = testDecision({
+      id: `filler-${i}`,
+      displayId: `PILLAR-D${i + 10}`,
+      title: i === 24 ? 'A long decision ' + 'titlewithoutbreaks'.repeat(8) : `Other decision ${i}`,
+      createdAt: ago(100 + i),
+      workspace: pillar,
+      askedBy: { ...pillarBeta.askedBy, name: i === 24 ? '' : pillarBeta.askedBy.name },
+      blockedTasks: [],
+    });
+    mine.set(filler.id, filler);
+  }
+}
+
 const decisionChanges = makeSubject<DemoDecision>();
 type DemoDecision = ReturnType<typeof testDecision>;
 const impact = new Map([
@@ -222,7 +243,7 @@ function respond(operation: Operation): Source<unknown> {
             needsYou: {
               items: [...mine.values()]
                 .filter((d) => d.status === DecisionStatus.Open)
-                .map((decision) => ({ decision, blockedTaskCount: impact.get(decision.id) })),
+                .map((decision) => ({ decision, blockedTaskCount: impact.get(decision.id) ?? 0 })),
             },
           },
         },
@@ -332,7 +353,7 @@ function Shell() {
   const { currentWorkspace } = useWorkspace();
   return (
     <NavigationProvider workspaceSlug={currentWorkspace?.slug ?? null} addressMode="hash">
-      <div className="py-6">
+      <div className="md:h-dvh">
         <Page />
       </div>
     </NavigationProvider>

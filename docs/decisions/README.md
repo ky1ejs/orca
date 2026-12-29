@@ -38,3 +38,4 @@ To add one, copy the shape of an existing record, give it the next number, and a
 | [0030](0030-decisions-can-block-projects.md)    | A decision can block a project while its tasks keep their own blocking status                   |
 | [0031](0031-decision-kinds-and-titles.md)       | Decisions have optional kinds and short titles, with legacy kinds left unset                    |
 | [0032](0032-fathom-controls.md)                 | Shared controls use one component layer on Fathom                                               |
+| [0033](0033-decision-queue-reading.md)        | Decision queue sorting, row context and independent desktop scrolling                        |

@@ -17,7 +17,7 @@ Use `reopenDecision` with `UndoDecisionInput` to undo an exact answer. Only its 
 
 ## Decision queue
 
-The queue uses Home's order across workspaces: unfinished tasks held up, then oldest first. Answering opens the next decision. Skipping holds a decision for later in the current queue visit. During a backend rollout, the queue can use the older open-decisions list and count direct task links. Each answer receipt offers that guarded Undo. Reopening retains the answer and its attachments. The page shows earlier answers and summarizes edits by the asker recorded in the decision's activity since the latest reopen.
+By default, the queue uses Home’s order across workspaces, ranked by unfinished tasks held up and then by age. The optional newest-first order and reading layout are recorded in [0033](0033-decision-queue-reading.md). Answering opens the next decision in the current order. Skipping holds a decision for later in the current queue visit. During a backend rollout, the queue can use the older open-decisions list and count direct task links. Each answer receipt offers that guarded Undo. Reopening retains the answer and its attachments. The page shows earlier answers and summarizes edits by the asker recorded in the decision's activity since the latest reopen.
 
 DO and CHECK show the requested steps and accept a written completion without choosing an option. The Done button records the note if provided, or “Done” if blank. See [0031](0031-decision-kinds-and-titles.md).
 

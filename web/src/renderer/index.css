@@ -32,7 +32,7 @@
  * The page
  * ------------------------------------------------------------------- */
 
-/* The document is the one scroller (see AppShell). Its background fills the
+/* The document scrolls phone pages (see AppShell). Its background fills the
  * whole window, the strips under a phone's status bar, notch and browser bars
  * included, so nothing shows white past the app in dark mode. */
 html {
