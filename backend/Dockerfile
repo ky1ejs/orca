@@ -1,6 +1,6 @@
 # Bun is pinned to the version in .bun-version (scripts/engineering/check-bun-pins.sh
 # fails CI when they differ) and to the image digest, so a rebuild gets the same image.
-FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS build
 WORKDIR /app
 
 # Copy and install all dependencies (including dev)
@@ -11,7 +11,7 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN bunx prisma generate
 
-FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8
 WORKDIR /app
 
 # Install production dependencies only
