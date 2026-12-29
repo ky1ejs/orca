@@ -247,7 +247,7 @@ test('Home opens an independently scrolling decision view in a short desktop win
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 420 });
   await page.goto(`${PHONE_ORIGIN}/acme/home`);
-  await page.getByRole('link', { name: /Open decision for Should saved carts/ }).click();
+  await page.getByRole('link', { name: 'Clear them one by one' }).click();
   await expect(page).toHaveURL(/ACME-D1$/);
   const main = page.getByRole('main');
   const queue = main.getByRole('complementary', { name: 'Decision queue' });
