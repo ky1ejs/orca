@@ -1,7 +1,7 @@
 # 0011: The page scrolls, not a box inside it
 
 - **Date:** 2026-12-13
-- **Status:** accepted
+- **Status:** accepted, with the desktop decision queue exception in [0033](0033-decision-queue-reading.md)
 
 ## Context
 

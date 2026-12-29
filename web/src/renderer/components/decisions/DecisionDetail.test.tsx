@@ -5,6 +5,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import {
+  AttachmentKind,
   DecisionAskerType,
   DecisionKind,
   DecisionStatus,
@@ -82,6 +83,28 @@ describe('DecisionDetailContent', () => {
     expect(screen.getByText(/Recommended:/)).toBeInTheDocument();
     expect(screen.getByText(/You asked for seamless offline/)).toBeInTheDocument();
     expect(screen.getByText('Build the offline queue')).toBeInTheDocument();
+  });
+
+  it('shows formatted background and a recorded answer’s attachment once', () => {
+    renderDecision(
+      answeredDecision({
+        attachments: [
+          {
+            __typename: 'MessageImage',
+            id: 'answer-notes',
+            filename: 'answer-notes.txt',
+            mimeType: 'text/plain',
+            kind: AttachmentKind.Text,
+            byteSize: 7,
+          },
+        ],
+      }),
+    );
+
+    const background = screen.getByRole('region', { name: 'Background' });
+    expect(background.querySelector('strong')).toHaveTextContent('every');
+    expect(screen.getAllByText('answer-notes.txt')).toHaveLength(1);
+    expect(background).not.toHaveTextContent('answer-notes.txt');
   });
 
   it('marks the tasks waiting on it that are blocked', () => {

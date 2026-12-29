@@ -710,6 +710,15 @@ export const DecisionQueueQueryDocument = /* GraphQL */ `
             ...DecisionMetadata
             status
             updatedAt
+            createdAt
+            workspace {
+              id
+              name
+            }
+            askedBy {
+              type
+              name
+            }
           }
         }
       }

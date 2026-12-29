@@ -8,60 +8,113 @@ const BETA = 'Ship the beta to TestFlight this week?';
 
 for (const width of [1440, 375]) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`the ranked queue scrolls with the page at ${width}px in ${theme}`, async ({
+    test(`decision queue reading and scrolling at ${width}px in ${theme}`, async ({
       page,
     }, info) => {
-      await page.setViewportSize({ width, height: 620 });
+      await page.setViewportSize({ width, height: 530 });
       await page.emulateMedia({ colorScheme: theme });
-      await page.goto(`${PAGE}#/orca/decisions`);
+      await page.goto(`${PAGE}?longQueue#/orca/decisions`);
+      const detail = page.getByTestId('decision-detail');
+      const pane = page.getByRole('region', { name: 'Selected decision' });
+      const queue = page.getByRole('complementary', { name: 'Decision queue' });
+      const title = detail.getByRole('heading', { level: 1 });
+      const rows = page.getByTestId('queue-decision').filter({ visible: true });
+      await expect(title).toHaveText(SYNC);
+      await expect(
+        detail.getByText('The offline queue has to replay', { exact: false }),
+      ).toHaveCount(1);
+      const background = detail.getByRole('region', { name: 'Background' });
+      await expect(background).toBeVisible();
+      await expect(background.locator('strong')).toHaveText('every');
+      await page.screenshot({ path: info.outputPath(`queue-${width}-${theme}.png`) });
+
       if (width === 375) {
-        await expect(
-          page.getByTestId('decision-detail').getByRole('heading', { level: 1 }),
-        ).toHaveText(SYNC);
-        await info.attach(`queue-phone-${theme}`, {
-          body: await page.screenshot({ fullPage: true }),
-          contentType: 'image/png',
-        });
-        await page.locator('summary').filter({ hasText: '3 decisions left' }).click();
+        await page.locator('summary').filter({ hasText: '27 decisions left' }).click();
       }
-      const rows = page.locator('[data-testid="queue-decision"]:visible');
-      await expect(rows).toHaveCount(3);
+      await expect(rows).toHaveCount(27);
       await expect(rows.first()).toContainText(SYNC);
       await expect(rows.first()).toHaveAttribute('aria-current', 'true');
-      await expect(rows.first()).toHaveAccessibleName(/6 tasks held up/);
-      const detail = page.getByTestId('decision-detail');
-      await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
-      await expect(
-        detail.getByRole('radio', { name: 'Local queue with IMAP fallback' }),
-      ).toBeChecked();
-      await expect(detail.getByText(/Recommended: You asked/)).toBeVisible();
-      await expect(
-        detail.getByText('The offline queue has to replay', { exact: false }),
-      ).toBeHidden();
-      const capture = info.outputPath(`queue-${width}-${theme}.png`);
-      await page.screenshot({ path: capture, fullPage: true });
-      await info.attach(`queue-${width}-${theme}`, {
-        path: capture,
-        contentType: 'image/png',
-      });
-      await detail.getByText('Read the details').click();
-      await expect(
-        detail.getByText('The offline queue has to replay', { exact: false }),
-      ).toBeVisible();
+      await expect(rows.first()).toHaveAccessibleName(/Orca.*Asked by.*Raised.*6 tasks held up/);
+      await expect(rows.last()).toHaveAccessibleName(/Pillar.*Raised.*No tasks held up/);
+      await expect(rows.last()).not.toContainText('Asked by');
+      const sort = page.getByLabel('Sort by');
+      await sort.selectOption({ label: 'Newest first' });
+      await expect(rows.first()).toContainText('What should we call the tracker?');
+      await expect(rows.nth(2)).toHaveAttribute('aria-current', 'true');
+      await expect(title).toHaveText(SYNC);
+      await sort.selectOption({ label: 'Most blocked tasks' });
+      await expect(rows.first()).toHaveAttribute('aria-current', 'true');
+
+      const top = (element: HTMLElement) => element.scrollTop;
+      if (width === 1440) {
+        await rows.last().focus();
+        await expect.poll(() => queue.evaluate(top)).toBeGreaterThan(0);
+        expect(await pane.evaluate(top)).toBe(0);
+        await rows.last().press('Enter');
+        await expect(title).toHaveText(/A long decision/);
+        await rows.first().focus();
+        await rows.first().press('Enter');
+        await expect(title).toHaveText(SYNC);
+        await pane.focus();
+        await page.keyboard.press('PageDown');
+        await expect.poll(() => pane.evaluate(top)).toBeGreaterThan(0);
+        expect(await queue.evaluate(top)).toBe(0);
+        await rows.nth(1).click();
+        await expect(title).toHaveText(BETA);
+        await expect.poll(() => pane.evaluate(top)).toBe(0);
+        await expect(title).toBeInViewport();
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      } else {
+        await rows.last().click();
+        await expect(title).toHaveText(/A long decision/);
+        await expect(rows).toHaveCount(0);
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+        expect(await queue.evaluate(top)).toBe(0);
+        expect(await pane.evaluate(top)).toBe(0);
+      }
       expect(
-        await page.evaluate(() => {
-          const root = document.documentElement;
-          return (
-            root.scrollWidth <= root.clientWidth && (document.scrollingElement?.scrollTop ?? 0) > 0
-          );
-        }),
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
       ).toBe(true);
-      const priorTop = (await rows.first().boundingBox())!.y;
-      await page.evaluate(() => window.scrollBy(0, -100));
-      expect((await rows.first().boundingBox())!.y).toBeGreaterThan(priorTop);
     });
   }
 }
+
+test('changing sort keeps a linked decision and draft, advances in that order and supports Undo', async ({
+  page,
+}) => {
+  await page.goto(`${PAGE}#/orca/decisions/ORCA-D1`);
+  const detail = page.getByTestId('decision-detail');
+  const note = detail.getByRole('textbox', { name: 'Add a note (optional)' });
+  await detail.getByRole('button', { name: 'Go to your answer' }).click();
+  await expect(detail.getByRole('radiogroup')).toBeInViewport();
+  await note.fill('Keep the offline queue.');
+  await detail
+    .getByRole('region', { name: 'Answer controls' })
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'sort-draft.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Draft attachment'),
+    });
+  const sort = page.getByLabel('Sort by');
+  await sort.selectOption({ label: 'Newest first' });
+  await expect(note).toHaveValue('Keep the offline queue.');
+  await expect(detail.getByText('sort-draft.txt')).toBeVisible();
+  await expect(page).toHaveURL(/ORCA-D1$/);
+  // Remove the draft file because the composited fake server has no upload endpoint.
+  await detail.getByRole('button', { name: 'Remove sort-draft.txt' }).click();
+  await detail.getByRole('button', { name: 'Answer and open next' }).click();
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(
+    'What should we call the tracker?',
+  );
+  await expect(sort).toHaveValue('newest');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
+  await expect(sort).toHaveValue('newest');
+});
 
 test('answers open the next decision, undo reopens a selected answer, and skips return on request', async ({
   page,
@@ -288,7 +341,6 @@ test('project and decision pages work before the backend supports links', async 
   await page.goto(`${PAGE}?legacyBackend#/orca/decisions/ORCA-D1`);
   const detail = page.getByTestId('decision-detail');
   await expect(detail.getByRole('heading', { level: 1 })).toBeVisible();
-  await detail.getByText('Read the details').click();
   await expect(detail.getByText('Build the offline queue')).toBeVisible();
   await expect(detail.getByRole('button', { name: 'Project Mail client' })).toHaveCount(0);
   await detail.getByRole('button', { name: 'Answer and open next' }).click();

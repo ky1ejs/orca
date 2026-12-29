@@ -242,6 +242,30 @@ test('the featured card opens decisions that block at least five tasks', async (
   await expect(page.getByRole('button', { name: 'Answer and open next' })).toBeEnabled();
 });
 
+test('Home opens an independently scrolling decision view in a short desktop window', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await page.goto(`${PHONE_ORIGIN}/acme/home`);
+  await page.getByRole('link', { name: /Open decision for Should saved carts/ }).click();
+  await expect(page).toHaveURL(/ACME-D1$/);
+  const main = page.getByRole('main');
+  const queue = main.getByRole('complementary', { name: 'Decision queue' });
+  const pane = main.getByRole('region', { name: 'Selected decision' });
+  await expect(queue.getByRole('button', { name: /Asked by Checkout loop/ })).toBeVisible();
+  await expect(pane.getByRole('heading', { level: 1 })).toHaveText(/Should saved carts/);
+  await expect(page.getByRole('navigation', { name: 'Phone navigation' })).toHaveCount(0);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.screenshot({ path: testInfo.outputPath(`desktop-app-1440-${theme}.png`) });
+  }
+  await pane.focus();
+  await page.keyboard.press('PageDown');
+  await expect.poll(() => pane.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await queue.evaluate((element) => element.scrollTop)).toBe(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 test('a decision answer stays above the tabs while the document scrolls', async ({ page }) => {
   await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
   const answer = page.getByRole('button', { name: 'Answer and open next' });
@@ -251,7 +275,6 @@ test('a decision answer stays above the tabs while the document scrolls', async 
   const nav = (await tabs.boundingBox())!;
   expect(first.y + first.height).toBeLessThan(nav.y);
   expect(nav.y - (first.y + first.height)).toBeLessThan(12);
-  await page.getByText('Read the details').tap();
   await page.mouse.move(PHONE.width / 2, PHONE.height / 2);
   await page.mouse.wheel(0, 800);
   await expect.poll(async () => (await scrollState(page)).page).toBeGreaterThan(0);
@@ -296,14 +319,9 @@ test('an answer rejected from the top of a long decision reveals the error', asy
   await expect(answer).toBeEnabled();
 });
 
-test('expanded decision details give comment and linked controls 44px targets', async ({
-  page,
-}) => {
+test('visible decision details give comment and linked controls 44px targets', async ({ page }) => {
   await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
-  const details = page.locator('details').filter({ hasText: 'Read the details' });
-  const summary = details.getByText('Read the details', { exact: true });
-  await expectTapHeight(summary);
-  await summary.tap();
+  const details = page.getByTestId('decision-support');
   await expectTapHeight(details.getByRole('textbox', { name: 'New comment' }));
   await expectTapHeight(details.getByText('Attach files', { exact: true }));
   await expectTapHeight(details.getByRole('button', { name: 'Comment', exact: true }));
@@ -687,7 +705,6 @@ test('a decision’s task shows its title in full and that it is blocked', async
   page,
 }, testInfo) => {
   await page.goto(`${PHONE_ORIGIN}/acme/decisions/ACME-D1`);
-  await page.getByText('Read the details').click();
   const row = page.locator('main').getByRole('button', { name: /Save the cart between visits/ });
   await expect(row.getByText('Blocked', { exact: true })).toBeVisible();
   const title = row.getByText('Save the cart between visits');
@@ -881,7 +898,7 @@ test('keeps valid files in an answer when another dropped file is rejected', asy
     return data;
   });
   await answer.dispatchEvent('dragenter', { dataTransfer: transfer });
-  await expect(page.getByText('To your answer')).toBeVisible();
+  await expect(page.getByText('To your answer', { exact: true })).toBeVisible();
   await answer.dispatchEvent('drop', { dataTransfer: transfer });
   await expect(page.getByRole('button', { name: 'Remove notes.txt' })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'notes.exe' })).toBeVisible();

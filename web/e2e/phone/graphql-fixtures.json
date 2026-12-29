@@ -109,7 +109,18 @@
                 "status": "OPEN",
                 "kind": null,
                 "__typename": "Decision",
-                "updatedAt": "2026-12-13T09:08:23.254Z"
+                "updatedAt": "2026-12-13T09:08:23.254Z",
+                "createdAt": "2026-12-13T09:08:23.254Z",
+                "workspace": {
+                  "id": "cmxlmfqre00067dx1j70ttnon",
+                  "name": "Acme",
+                  "__typename": "Workspace"
+                },
+                "askedBy": {
+                  "type": "AGENT",
+                  "name": "Checkout loop",
+                  "__typename": "DecisionAsker"
+                }
               },
               "__typename": "HomeDecision"
             },
@@ -122,7 +133,18 @@
                 "status": "OPEN",
                 "kind": null,
                 "__typename": "Decision",
-                "updatedAt": "2026-12-13T09:08:23.266Z"
+                "updatedAt": "2026-12-13T09:08:23.266Z",
+                "createdAt": "2026-12-13T09:08:23.266Z",
+                "workspace": {
+                  "id": "cmxlmfqre00067dx1j70ttnon",
+                  "name": "Acme",
+                  "__typename": "Workspace"
+                },
+                "askedBy": {
+                  "type": "PERSON",
+                  "name": "Sam Rivera",
+                  "__typename": "DecisionAsker"
+                }
               },
               "__typename": "HomeDecision"
             }
