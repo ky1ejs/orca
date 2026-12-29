@@ -281,7 +281,13 @@ export function DecisionDetailContent({
           {isDecider ? `${decision.decider.name} (you)` : decision.decider.name}
         </p>
         {isOpen && isDecider && (
-          <Button variant="secondary" onClick={() => answerStart.current?.focus()}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              answerStart.current?.focus({ preventScroll: true });
+              answerStart.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
+            }}
+          >
             Go to your answer
           </Button>
         )}

@@ -87,6 +87,34 @@ for (const width of [1440, 375]) {
   }
 }
 
+for (const [width, height] of [
+  [1440, 300],
+  [768, 420],
+]) {
+  test(`jumping to the answer shows the first choice at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${PAGE}?longQueue#/orca/decisions/ORCA-D1`);
+    const shortcut = page.getByRole('button', { name: 'Go to your answer' });
+    const controls = page.getByRole('region', { name: 'Answer controls' });
+    await shortcut.focus();
+    await shortcut.press('Enter');
+
+    await expect(controls).toBeFocused();
+    await expect(controls.getByRole('heading', { name: 'Your answer' })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(controls.locator('label').filter({ hasText: 'Gmail history API' })).toBeInViewport(
+      {
+        ratio: 1,
+      },
+    );
+    await page.keyboard.press('Tab');
+    await expect(
+      controls.getByRole('radio', { name: 'Local queue with IMAP fallback' }),
+    ).toBeFocused();
+  });
+}
+
 test('changing sort keeps a linked decision and draft, advances in that order and supports Undo', async ({
   page,
 }) => {
