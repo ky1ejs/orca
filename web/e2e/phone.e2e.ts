@@ -257,7 +257,12 @@ test('Home opens an independently scrolling decision view in a short desktop win
   await expect(page.getByRole('navigation', { name: 'Phone navigation' })).toHaveCount(0);
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    await page.screenshot({ path: testInfo.outputPath(`desktop-app-1440-${theme}.png`) });
+    const capture = testInfo.outputPath(`desktop-app-1440-${theme}.png`);
+    await page.screenshot({ path: capture });
+    await testInfo.attach(`Desktop decision in ${theme} at 1440 × 420px`, {
+      path: capture,
+      contentType: 'image/png',
+    });
   }
   await pane.focus();
   await page.keyboard.press('PageDown');

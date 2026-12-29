@@ -153,18 +153,10 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
         </div>
         <OtherDecisions workspaceId={currentWorkspace?.id ?? ''} />
       </aside>
-      {/* A new decision gets its own scroller. A pending keyboard scroll or
-          scroll anchor from the prior decision must not move the new one. */}
-      <section
-        key={ref}
-        ref={detailPane}
-        aria-label="Selected decision"
-        tabIndex={0}
-        className="focus-ring min-w-0 px-5 pb-10 md:overflow-y-auto md:overscroll-y-contain md:p-8"
-      >
-        <div className="mx-auto max-w-[45rem]">
-          {receipts.length > 0 && (
-            <ul className="mb-4 space-y-2" aria-label="Answers recorded">
+      <div className="min-w-0 md:flex md:min-h-0 md:flex-col">
+        {receipts.length > 0 && (
+          <div className="px-5 md:max-h-[35dvh] md:shrink-0 md:overflow-y-auto md:overscroll-y-contain md:px-8 md:pt-5">
+            <ul className="mx-auto max-w-[45rem] space-y-2" aria-label="Answers recorded">
               {[...receipts].reverse().map((receipt) => (
                 <AnswerReceipt
                   key={receipt.answeredAt + receipt.id}
@@ -179,52 +171,64 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
                 />
               ))}
             </ul>
-          )}
-          {result.error && (
-            <p role="alert" className="mb-4 text-body text-error">
-              Couldn't load the queue.{' '}
-              <Button variant="quiet" onClick={refetch}>
-                Try again
-              </Button>
-            </p>
-          )}
-          {ref ? (
-            <DecisionDetail
-              key={decisionRef ?? current?.decision.id ?? ref}
-              decisionRef={ref}
-              followWorkspace={!!decisionRef}
-              blockedTaskCount={current?.blockedTaskCount}
-              onSkip={(id) => {
-                setSkipped((ids) => (ids.includes(id) ? ids : [...ids, id]));
-                next(id);
-              }}
-              onAnswered={(receipt) => {
-                setReceipts((items) => [...items, receipt]);
-                // Recording can finish after the decider opens another row.
-                if (activeRef.current === receipt.displayId || activeRef.current === receipt.id) {
-                  next(receipt.id);
-                }
-                refetch();
-              }}
-            />
-          ) : result.items ? (
-            <section className="space-y-3">
-              <h1 className="text-heading-lg font-semibold">
-                {open.length ? 'Decisions saved for later' : 'You’re all caught up'}
-              </h1>
-              {open.length ? (
-                <Button onClick={() => setSkipped([])}>Resume skipped decisions</Button>
-              ) : (
-                <Button variant="quiet" onClick={() => navigate({ view: 'my-tasks' })}>
-                  See your to-dos
+          </div>
+        )}
+        {/* Only the reading pane remounts on selection, so the next decision
+            starts at the top and pending Undo confirmations stay mounted. */}
+        <section
+          key={ref}
+          ref={detailPane}
+          aria-label="Selected decision"
+          tabIndex={0}
+          className="focus-ring min-w-0 px-5 pb-10 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-y-contain md:p-8"
+        >
+          <div className="mx-auto max-w-[45rem]">
+            {result.error && (
+              <p role="alert" className="mb-4 text-body text-error">
+                Couldn't load the queue.{' '}
+                <Button variant="quiet" onClick={refetch}>
+                  Try again
                 </Button>
-              )}
-            </section>
-          ) : !result.error ? (
-            <p role="status">Loading decisions…</p>
-          ) : null}
-        </div>
-      </section>
+              </p>
+            )}
+            {ref ? (
+              <DecisionDetail
+                key={decisionRef ?? current?.decision.id ?? ref}
+                decisionRef={ref}
+                followWorkspace={!!decisionRef}
+                blockedTaskCount={current?.blockedTaskCount}
+                onSkip={(id) => {
+                  setSkipped((ids) => (ids.includes(id) ? ids : [...ids, id]));
+                  next(id);
+                }}
+                onAnswered={(receipt) => {
+                  setReceipts((items) => [...items, receipt]);
+                  // Recording can finish after the decider opens another row.
+                  if (activeRef.current === receipt.displayId || activeRef.current === receipt.id) {
+                    next(receipt.id);
+                  }
+                  refetch();
+                }}
+              />
+            ) : result.items ? (
+              <section className="space-y-3">
+                <h1 className="text-heading-lg font-semibold">
+                  {open.length ? 'Decisions saved for later' : 'You’re all caught up'}
+                </h1>
+                {open.length ? (
+                  <Button onClick={() => setSkipped([])}>Resume skipped decisions</Button>
+                ) : (
+                  <Button variant="quiet" onClick={() => navigate({ view: 'my-tasks' })}>
+                    See your to-dos
+                  </Button>
+                )}
+              </section>
+            ) : !result.error ? (
+              <p role="status">Loading decisions…</p>
+            ) : null}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

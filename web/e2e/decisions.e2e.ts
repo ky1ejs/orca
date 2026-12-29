@@ -26,7 +26,12 @@ for (const width of [1440, 375]) {
       const background = detail.getByRole('region', { name: 'Background' });
       await expect(background).toBeVisible();
       await expect(background.locator('strong')).toHaveText('every');
-      await page.screenshot({ path: info.outputPath(`queue-${width}-${theme}.png`) });
+      const capture = info.outputPath(`queue-${width}-${theme}.png`);
+      await page.screenshot({ path: capture });
+      await info.attach(`Decision queue at ${width}px in ${theme}`, {
+        path: capture,
+        contentType: 'image/png',
+      });
 
       if (width === 375) {
         await page.locator('summary').filter({ hasText: '27 decisions left' }).click();
@@ -152,7 +157,7 @@ test('answers open the next decision, undo reopens a selected answer, and skips 
   await expect(page.getByRole('heading', { name: 'My Tasks' })).toBeVisible();
 });
 
-test('Undo warns about acknowledgement before reopening and shows the earlier answer and edits', async ({
+test('an acknowledged Undo stays visible across selection and shows the earlier answer and edits', async ({
   page,
 }) => {
   await page.goto(`${PAGE}?acknowledged&changed#/orca/decisions/ORCA-D1`);
@@ -161,6 +166,14 @@ test('Undo warns about acknowledgement before reopening and shows the earlier an
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText(/The asker has already acknowledged/)).toBeVisible();
   await expect(detail.getByRole('heading', { level: 1 })).toHaveText(BETA);
+  await page
+    .getByTestId('decisions-waiting-on-you')
+    .getByRole('button', { name: /What should we call the tracker/ })
+    .click();
+  await expect(detail.getByRole('heading', { level: 1 })).toHaveText(
+    'What should we call the tracker?',
+  );
+  await expect(page.getByText(/The asker has already acknowledged/)).toBeVisible();
   await page.getByRole('button', { name: 'Reopen anyway' }).click();
   await expect(detail.getByRole('heading', { level: 1 })).toHaveText(SYNC);
   await expect(detail.getByTestId('decision-earlier-answers')).toContainText('Kyle chose B');
