@@ -67,10 +67,7 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
   const focusDetail = useRef(false);
   const activeRef = useRef(activeId);
   useLayoutEffect(() => {
-    if (detailPane.current) {
-      detailPane.current.scrollTo?.({ top: 0, behavior: 'instant' });
-      if (focusDetail.current) detailPane.current.focus({ preventScroll: true });
-    }
+    if (focusDetail.current) detailPane.current?.focus({ preventScroll: true });
     focusDetail.current = false;
   }, [ref]);
   useLayoutEffect(() => {
@@ -156,7 +153,10 @@ export function DecisionsView({ decisionRef }: { decisionRef?: string }) {
         </div>
         <OtherDecisions workspaceId={currentWorkspace?.id ?? ''} />
       </aside>
+      {/* A new decision gets its own scroller. A pending keyboard scroll or
+          scroll anchor from the prior decision must not move the new one. */}
       <section
+        key={ref}
         ref={detailPane}
         aria-label="Selected decision"
         tabIndex={0}
